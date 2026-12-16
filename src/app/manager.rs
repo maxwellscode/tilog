@@ -40,7 +40,7 @@ impl App {
 
     /// The source that `:edit` changes: the row highlighted in the sources box, else the one
     /// whose tab is open, else the one selected on the overview.
-    fn managed_index(&self) -> usize {
+    pub(super) fn managed_index(&self) -> usize {
         match &self.sources_box {
             Some(sources_box) => sources_box.highlighted,
             None => self.tab.checked_sub(1).unwrap_or(self.selected),
@@ -93,6 +93,15 @@ impl App {
             message += " (:merge again to update the merged timeline)";
         }
         Ok(message)
+    }
+
+    /// The path `:edit` would change, to start the prompt from: `None` for standard input
+    /// and the merged timeline, which have none.
+    pub(super) fn editable_path(&self) -> Option<&str> {
+        self.sources
+            .get(self.managed_index())
+            .filter(|source| !source.is_stdin() && !source.is_merged())
+            .map(Source::path)
     }
 
     /// Closes source `index`. The tab that is showing and the selection stay on the sources

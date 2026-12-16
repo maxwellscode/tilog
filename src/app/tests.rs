@@ -872,3 +872,44 @@ fn new_asks_only_when_something_is_not_saved() {
     assert!(app.has_unsaved_changes());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn edit_picked_from_the_menu_starts_from_the_current_path() {
+    let (dir, paths) = logs("edit-menu", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.sources.push(Source::fake_stdin());
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let pick_edit = |app: &mut App| {
+        key(app, KeyCode::Char(':'));
+        for c in "ed".chars() {
+            key(app, KeyCode::Char(c));
+        }
+        key(app, KeyCode::Tab);
+        app.prompt.input.text()
+    };
+
+    // The selected source's path, ready to be changed.
+    let text = pick_edit(&mut app);
+    assert!(
+        text.starts_with("edit /") && text.ends_with("log0.log"),
+        "{text}"
+    );
+    key(&mut app, KeyCode::Esc);
+
+    // Standard input has no path: just the command.
+    app.selected = 1;
+    assert_eq!(pick_edit(&mut app), "edit ");
+    key(&mut app, KeyCode::Esc);
+
+    // Typed by hand, nothing is put in.
+    key(&mut app, KeyCode::Char(':'));
+    for c in "edit ".chars() {
+        key(&mut app, KeyCode::Char(c));
+    }
+    assert_eq!(app.prompt.input.text(), "edit ");
+    std::fs::remove_dir_all(dir).unwrap();
+}

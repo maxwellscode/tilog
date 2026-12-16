@@ -136,7 +136,14 @@ impl App {
     /// Tab: write the command's name into the prompt (plus a space if it takes arguments).
     pub(super) fn complete(&mut self, spec: &Spec) {
         let space = if spec.takes_args() { " " } else { "" };
-        self.prompt.input.set(&format!("{}{space}", spec.name()));
+        // `edit` starts from the path it changes: a new path is usually a small change to it.
+        let path = match spec.name() {
+            "edit" => self.editable_path().unwrap_or_default(),
+            _ => "",
+        };
+        self.prompt
+            .input
+            .set(&format!("{}{space}{path}", spec.name()));
     }
 
     /// Enter on a menu entry: run it, unless it can't run without arguments, then wait for them.
