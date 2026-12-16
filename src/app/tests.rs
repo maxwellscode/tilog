@@ -1256,7 +1256,7 @@ fn reload_says_which_config_file_it_read_or_how_to_make_one() {
     assert_eq!(
         commands::reloaded(&path),
         format!(
-            "no config file, the defaults apply (tilog --print-config > {} makes one)",
+            "no config file (tilog --print-config > {} makes one)",
             path.display()
         )
     );

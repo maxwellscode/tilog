@@ -442,6 +442,6 @@ pub(super) fn reloaded(path: &std::path::Path) -> String {
     if path.exists() {
         format!("config reloaded from {shown}")
     } else {
-        format!("no config file, the defaults apply (tilog --print-config > {shown} makes one)")
+        format!("no config file (tilog --print-config > {shown} makes one)")
     }
 }
