@@ -16,12 +16,9 @@ impl App {
     ) {
         let page = height.saturating_sub(1).max(1) as u64;
         let half = (height / 2).max(1) as u64;
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
 
         match key.code {
-            KeyCode::Char('c') if ctrl => self.quit = true,
-
             // Tabs: Alt+arrows, or digits (0 = overview, 1 = first source, ...).
             KeyCode::Left if alt => self.go_to_tab(rotate(self.tab, self.tab_count(), -1)),
             KeyCode::Right if alt => self.go_to_tab(rotate(self.tab, self.tab_count(), 1)),

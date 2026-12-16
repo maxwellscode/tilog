@@ -35,7 +35,6 @@ impl App {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 
         match key.code {
-            KeyCode::Char('c') if ctrl => self.quit = true,
             KeyCode::Esc => self.close_prompt(),
             // What was typed before: Ctrl+P and Ctrl+N always, as in a shell.
             KeyCode::Char('p') if ctrl => self.recall_older(prompt),

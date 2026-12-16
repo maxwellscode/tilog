@@ -95,7 +95,7 @@ const KEYS: &[(&str, &str)] = &[
     ("Esc", "clear the search; then go back to the overview"),
     (
         "q",
-        "back to the overview; on the overview quit (Ctrl+C always quits)",
+        "back to the overview; on the overview quit (or Ctrl+C twice, anywhere)",
     ),
     (
         "mouse",

@@ -63,7 +63,7 @@ struct Notice {
 
 /// How long a message stays on the status line if no key is pressed. An error stays longer: it
 /// is usually longer, and the one you must not miss.
-const INFO_SECONDS: u64 = 3;
+pub(super) const INFO_SECONDS: u64 = 3;
 const ERROR_SECONDS: u64 = 5;
 
 impl Notice {
@@ -189,6 +189,8 @@ pub struct App {
     /// How far the help screen is scrolled.
     help_scroll: usize,
     quit: bool,
+    /// When Ctrl+C was pressed, if it was the last key: a second one soon after quits.
+    quit_asked: Option<Instant>,
     last_sample: Instant,
     /// `NO_COLOR` is set: the screen is drawn without color (see `ui::mono`).
     no_color: bool,
@@ -211,6 +213,7 @@ impl App {
             show_help: false,
             help_scroll: 0,
             quit: false,
+            quit_asked: None,
             last_sample: Instant::now(),
             no_color: ui::mono::requested(),
         }

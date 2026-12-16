@@ -621,3 +621,40 @@ fn earlier_searches_and_commands_come_back_with_up_and_down() {
     key(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
     assert_eq!(app.prompt.input.text(), "top", "there is no older command");
 }
+
+#[test]
+fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
+    let mut app = App::new();
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+
+    // The first one backs out of the open prompt and says how to quit.
+    press(&mut app, KeyCode::Char(':'));
+    app.on_key(ctrl_c, &areas);
+    assert!(!app.quit && app.prompt.open.is_none());
+    assert!(
+        info_text(&app).contains("Ctrl+C again"),
+        "{}",
+        info_text(&app)
+    );
+
+    // Another key in between starts over.
+    press(&mut app, KeyCode::Char('j'));
+    app.on_key(ctrl_c, &areas);
+    assert!(!app.quit);
+
+    // So does waiting too long.
+    let first = app.quit_asked.unwrap();
+    app.on_ctrl_c(first + keys::QUIT_WINDOW);
+    assert!(!app.quit);
+
+    // Twice in a row quits, from the help screen too.
+    press(&mut app, KeyCode::Char('?'));
+    app.on_key(ctrl_c, &areas);
+    assert!(!app.quit && !app.show_help);
+    app.on_key(ctrl_c, &areas);
+    assert!(app.quit);
+}

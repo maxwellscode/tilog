@@ -8,8 +8,13 @@ mod mouse;
 mod normal;
 mod prompt;
 
-use crate::app::{App, Areas};
+use crate::app::{App, Areas, INFO_SECONDS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::time::{Duration, Instant};
+
+/// How soon the second Ctrl+C must follow the first to quit: as long as the notice saying so
+/// stays on the status line.
+pub(super) const QUIT_WINDOW: Duration = Duration::from_secs(INFO_SECONDS);
 
 /// What the open prompt is for.
 #[derive(Clone, Copy, PartialEq)]
@@ -34,16 +39,15 @@ impl Prompt {
 
 impl App {
     /// While a source of the overview (or the tab that is open) asks `ssh`'s question, typing
-    /// answers it: Enter sends, Esc gives up. Tab, Ctrl+C and the Alt keys still work, so another
-    /// tile can be chosen or the program left. Returns whether the key was used.
+    /// answers it: Enter sends, Esc gives up. Tab and the Alt keys still work, so another tile can be
+    /// chosen (Ctrl+C never gets here). Returns whether the key was used.
     fn answer_question(&mut self, key: KeyEvent) -> bool {
         let Some(index) = self.asking_index() else {
             return false;
         };
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
-        let leaves = ctrl && key.code == KeyCode::Char('c');
-        if alt || leaves || matches!(key.code, KeyCode::Tab | KeyCode::BackTab) {
+        if alt || matches!(key.code, KeyCode::Tab | KeyCode::BackTab) {
             return false;
         }
         let Some(tile) = self
@@ -64,6 +68,11 @@ impl App {
     }
 
     pub(super) fn on_key(&mut self, key: KeyEvent, areas: &Areas) {
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+            self.on_ctrl_c(Instant::now());
+            return;
+        }
+        self.quit_asked = None;
         if self.show_help {
             self.on_help_key(key, areas);
             return;
@@ -88,16 +97,34 @@ impl App {
         self.refresh_preview();
     }
 
+    /// Ctrl+C is easy to press by accident, so one alone does not quit: it backs out of what is
+    /// open (a prompt, the help) and says how to quit. A second one right after does.
+    pub(super) fn on_ctrl_c(&mut self, now: Instant) {
+        if self
+            .quit_asked
+            .is_some_and(|first| now.duration_since(first) < QUIT_WINDOW)
+        {
+            self.quit = true;
+            return;
+        }
+        self.selection = None;
+        self.show_help = false;
+        if self.prompt.open.is_some() {
+            self.close_prompt();
+            self.prompt.candidates.clear();
+        }
+        self.quit_asked = Some(now);
+        self.info("press Ctrl+C again to quit (or q on the overview)");
+    }
+
     fn on_help_key(&mut self, key: KeyEvent, areas: &Areas) {
         let total = super::ui::help_lines(super::ui::help_inner_width(areas.screen.width)).len();
         let visible = (total + 2)
             .min(usize::from(areas.screen.height))
             .saturating_sub(2);
         let max = total.saturating_sub(visible);
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 
         match key.code {
-            KeyCode::Char('c') if ctrl => self.quit = true,
             KeyCode::Char('q' | '?') | KeyCode::Esc => self.show_help = false,
             KeyCode::Char('j') | KeyCode::Down | KeyCode::Enter => self.help_scroll += 1,
             KeyCode::Char('k') | KeyCode::Up => {
