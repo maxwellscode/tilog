@@ -124,14 +124,14 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["add", "a"],
         usage: ":add <source>",
-        help: "open: app.log · ssh:web1:/var/log/app.log · kube:prod/api-0",
+        help: "add a source. e.g. ssh:web1:/var/log/app.log · kube:prod/api-0",
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| (!args.is_empty()).then(|| Command::Add(args.join(" "))),
     },
     Spec {
         names: &["edit", "e"],
         usage: ":edit <source>",
-        help: "point elsewhere, filters stay: kube:prod/api-7f9c2",
+        help: "change the selected source. e.g. kube:prod/api-7f9c2",
         build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
     },
     Spec {
@@ -143,7 +143,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["sources"],
         usage: ":sources",
-        help: "list, open, change, close and move sources (S)",
+        help: "list and manage the open sources (S)",
         build: |args| args.is_empty().then_some(Command::Sources),
     },
     Spec {
@@ -156,7 +156,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["filter"],
         usage: ":filter [-a] [-r] [-i] [-v] <text>",
-        help: "tile of matches: ERROR · -i timeout · -v health · -a ERROR",
+        help: "open a tile of matches. e.g. ERROR · -i timeout · -a ERROR",
         build: |args| {
             let (flags, rest) = split_flags(args);
             // Words were split on whitespace, so runs of spaces in the pattern collapse to one.
@@ -180,7 +180,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["highlight", "hl"],
         usage: ":highlight [-r] [-i] [text]",
-        help: "mark text everywhere: order-4711 · -r 5\\d\\d · no text clears",
+        help: "mark text in every tile. e.g. order-4711 · -r 5\\d\\d",
         build: |args| {
             let (flags, rest) = split_flags(args);
             let pattern = (!rest.is_empty()).then(|| rest.join(" "));
@@ -195,7 +195,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["goto", "g"],
         usage: ":goto <line | time | -5m>",
-        help: "jump: 1200 · 08:16 · 2026-10-03 08:16 · -5m · +30s",
+        help: "jump to a line or time. e.g. 1200 · 08:16 · -5m · +30s",
         // Slice pattern: matches a slice with exactly one element and names it `n`.
         build: |args| match args {
             [n] if n.parse::<u64>().is_ok() => n.parse().ok().map(Command::Goto),
@@ -213,7 +213,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["follow", "f"],
         usage: ":follow [all]",
-        help: "back to the newest line and follow (all: every tile)",
+        help: "follow the newest line (all: every tile)",
         build: |args| match args {
             [] => Some(Command::Follow { all: false }),
             ["all"] => Some(Command::Follow { all: true }),
@@ -239,14 +239,14 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["group"],
         usage: ":group [auto|off|regex]",
-        help: "what one entry is: auto · off · ^\\d{4}-",
+        help: "set what one entry is. e.g. auto · off · ^\\d{4}-",
         build: |args| Some(Command::Group((!args.is_empty()).then(|| args.join(" ")))),
     },
     // Several sources.
     Spec {
         names: &["merge"],
         usage: ":merge [source...]",
-        help: "one timeline by timestamp: 1 3 · api web (nothing: all)",
+        help: "merge into one timeline (none: all). e.g. 1 3 · api web",
         build: |args| {
             Some(Command::Merge(
                 args.iter().map(|word| (*word).to_string()).collect(),
@@ -256,7 +256,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["offset"],
         usage: ":offset <+2h | -90s>",
-        help: "shift this source's clock, then :merge: +2h · -90s",
+        help: "shift this source's clock for :merge. e.g. +2h · -90s",
         build: |args| match args {
             [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
             _ => None,
@@ -266,7 +266,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["write", "w"],
         usage: ":write [-f] <file>",
-        help: "save the tile's lines: errors.txt · -f errors.txt",
+        help: "save the tile's lines. e.g. errors.txt · -f errors.txt",
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| {
             let (force, rest) = match args {
@@ -282,7 +282,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["save"],
         usage: ":save [name]",
-        help: "save the session: deploy (no name: the loaded one)",
+        help: "save the session (none: the loaded one). e.g. deploy",
         build: |args| match args {
             [] => Some(Command::Save(None)),
             [name] => Some(Command::Save(Some((*name).to_string()))),
@@ -292,7 +292,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["load"],
         usage: ":load <name>",
-        help: "load a session: deploy (Tab lists them)",
+        help: "load a session (Tab lists them). e.g. deploy",
         build: |args| match args {
             [name] => Some(Command::Load((*name).to_string())),
             _ => None,
@@ -314,13 +314,13 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["help", "h", "?"],
         usage: ":help",
-        help: "all keys and commands",
+        help: "show all keys and commands",
         build: |args| args.is_empty().then_some(Command::Help),
     },
     Spec {
         names: &["quit", "q", "exit"],
         usage: ":quit",
-        help: "quit (q on the overview)",
+        help: "quit tilog",
         build: |args| args.is_empty().then_some(Command::Quit),
     },
 ];
