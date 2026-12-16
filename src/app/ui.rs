@@ -51,14 +51,15 @@ impl App {
                 Line::from("Add one with :add <file | ssh:host:/path | docker:name | kube:pod>")
                     .dark_gray(),
                 Line::from("or restore a session with :load <name>").dark_gray(),
+                Line::from("(tilog --continue starts where you last quit)").dark_gray(),
             ])
             .alignment(Alignment::Center);
             let body = areas.body;
             let area = Rect::new(
                 body.x,
-                body.y + body.height.saturating_sub(3) / 2,
+                body.y + body.height.saturating_sub(4) / 2,
                 body.width,
-                3,
+                4,
             );
             frame.render_widget(hint, area);
             return;
