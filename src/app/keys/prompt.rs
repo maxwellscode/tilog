@@ -143,9 +143,11 @@ impl App {
     pub(super) fn complete(&mut self, spec: &Spec) {
         let space = if spec.takes_args() { " " } else { "" };
         // `edit` starts from the path it changes: a new path is usually a small change to it.
+        // `write` starts from a name made of the source, the filter and the time.
         let path = match spec.name() {
-            "edit" => self.editable_path().unwrap_or_default(),
-            _ => "",
+            "edit" => self.editable_path().unwrap_or_default().to_string(),
+            "write" => self.suggested_file(),
+            _ => String::new(),
         };
         self.prompt
             .input
@@ -195,6 +197,12 @@ impl App {
         let Some((kind, head, partial)) = self.completion_context() else {
             return;
         };
+        // Tab after `write ` with nothing typed puts in the suggested name.
+        if matches!(head.trim_end(), "write" | "w") && partial.is_empty() {
+            let name = self.suggested_file();
+            self.prompt.input.set(&format!("{head}{name}"));
+            return;
+        }
 
         // What the completion is, what stands before and after a chosen match, and the folder
         // the matches are in.
@@ -234,6 +242,7 @@ impl App {
                     self.sources
                         .iter()
                         .map(|source| source.name().to_string())
+                        .chain(["filters".to_string()])
                         .collect()
                 };
                 (

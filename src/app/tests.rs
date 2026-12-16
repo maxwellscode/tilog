@@ -338,7 +338,7 @@ fn write_command_reports_success_and_refuses_to_overwrite() {
         "2026-10-03 08:00:00 line from 0\n"
     );
     assert!(
-        info_text(&app).contains("wrote 1 lines"),
+        info_text(&app).contains("wrote 1 line to"),
         "{}",
         info_text(&app)
     );
@@ -346,7 +346,7 @@ fn write_command_reports_success_and_refuses_to_overwrite() {
     app.run_command_line(&format!("write {out}"));
     assert!(error_text(&app).contains("exists"), "{}", error_text(&app));
     app.run_command_line(&format!("write -f {out}"));
-    assert!(info_text(&app).contains("wrote 1 lines"));
+    assert!(info_text(&app).contains("wrote 1 line to"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1264,6 +1264,118 @@ fn reload_says_which_config_file_it_read_or_how_to_make_one() {
     assert_eq!(
         commands::reloaded(&path),
         format!("config reloaded from {}", path.display())
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn write_suggests_a_name_from_the_source_the_filter_and_the_time() {
+    let (dir, paths) = logs("write-name", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.tab = 1;
+    app.run_command_line("filter line from");
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    key(&mut app, KeyCode::Char(':'));
+    for c in "write ".chars() {
+        key(&mut app, KeyCode::Char(c));
+    }
+    key(&mut app, KeyCode::Tab);
+    let text = app.prompt.input.text();
+    let name = text.strip_prefix("write ").unwrap();
+    assert!(
+        name.starts_with("log0-line-from-20") && name.ends_with(".txt"),
+        "{name}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn clear_empties_the_view_and_close_filters_closes_the_filter_tiles() {
+    let (dir, paths) = logs("clear", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.tab = 1;
+    app.run_command_line("filter line");
+
+    app.run_command_line("clear");
+    assert_eq!(
+        info_text(&app),
+        "cleared log0.log (new lines show as they come)"
+    );
+    assert_eq!(app.sources[0].main().total_lines(), 0);
+    assert_eq!(app.sources[0].tiles().len(), 2, "the filter tile stays");
+
+    app.run_command_line("close filters");
+    assert_eq!(info_text(&app), "closed 1 filter tile");
+    assert_eq!(app.sources[0].tiles().len(), 1);
+    app.run_command_line("close filters");
+    assert_eq!(
+        error_text(&app),
+        "no filter tiles to close: open one with &"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn add_with_wildcards_opens_every_matching_file() {
+    let (dir, _) = logs("add-glob", 3);
+    std::fs::write(dir.join("notes.txt"), "x\n").unwrap();
+    let mut app = App::new();
+    let pattern = format!("{}/*.log", dir.display());
+
+    app.run_command_line(&format!("add {pattern}"));
+    assert_eq!(
+        info_text(&app),
+        "added 3 sources (Enter opens one)",
+        "{}",
+        error_text(&app)
+    );
+    assert_eq!(app.sources.len(), 3);
+    app.run_command_line(&format!("add {pattern}"));
+    assert_eq!(
+        info_text(&app),
+        "3 matching files are open already (not added again)"
+    );
+    app.run_command_line(&format!("add {}/*.gz", dir.display()));
+    assert!(
+        error_text(&app).starts_with("no files match"),
+        "{}",
+        error_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn offset_rebuilds_the_merged_timeline_at_once_and_keeps_its_filters() {
+    let (dir, paths) = logs("offset-now", 2);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.add_path(&paths[1]).unwrap();
+    app.run_command_line("merge");
+    app.run_command_line("filter line");
+    assert_eq!(app.sources[2].tiles().len(), 2);
+
+    app.tab = 0;
+    app.selected = 1;
+    app.run_command_line("offset +1h");
+    assert_eq!(
+        info_text(&app),
+        "clock offset of log1.log: +1h (the merged timeline is in step)"
+    );
+    assert!(app.sources[2].is_merged());
+    assert_eq!(app.sources[2].tiles().len(), 2, "its filter tile stays");
+
+    // Without a timeline it is kept for :merge and :sync.
+    app.selected = 0;
+    app.run_command_line("close 3");
+    app.run_command_line("offset -90s");
+    assert_eq!(
+        info_text(&app),
+        "clock offset of log0.log: -90s (:merge and :sync use it)"
     );
     std::fs::remove_dir_all(dir).unwrap();
 }

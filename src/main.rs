@@ -9,6 +9,7 @@ mod config;
 mod diag;
 mod filter;
 mod filter_view;
+mod glob;
 mod group;
 mod highlight;
 mod history;

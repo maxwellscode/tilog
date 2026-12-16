@@ -33,6 +33,10 @@ The first public version.
 - The sources box shows each source as its path, with the name first only when the path doesn't
   hold it.
 - `:close` takes a source (tab number or name); Tab puts in the one that would close.
+- `:write` suggests a file name (source, filter and time), and says `1 line`, `1,234 lines`.
+- `:clear` always empties the view, so only new lines show; `:close filters` closes the filter tiles.
+- `:add` takes wildcards in the file name: `:add /var/log/nginx/*.log`.
+- `:offset` rebuilds the merged timeline at once instead of waiting for the next `:merge`.
 - Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the
   sizes.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.

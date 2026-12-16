@@ -187,16 +187,17 @@ Commands are typed after \fB:\fR. A command that takes arguments waits for them 
 from the menu. They are listed by topic, as in the menu.
 .TP
 \fB:add\fR \fIsource\fR
-Add a source: any of the forms under \fBSOURCES\fR.
+Add a source: any of the forms under \fBSOURCES\fR. A local path with \fB*\fR or \fB?\fR in its
+file name adds every file that matches, as the shell would: \fB:add /var/log/nginx/*.log\fR.
 .TP
 \fB:edit\fR \fIsource\fR
 Point the selected source somewhere else, for example the new pod after a deploy. Its filters,
 sizes and offset stay, and so does its tab number. If the new path can't be opened, nothing
 changes.
 .TP
-\fB:close\fR [\fIsource\fR]
-Close the focused tile (a main tile closes its source), or the source given by its tab number
-or name. Tab after \fB:close\fR puts in the one that would close.
+\fB:close\fR [\fIsource\fR|\fBfilters\fR]
+Close the focused tile (a main tile closes its source), the source given by its tab number or
+name, or all filter tiles of the source. Tab after \fB:close\fR puts in the one that would close.
 .TP
 .B :sources
 Open the sources box (\fBS\fR).
@@ -226,7 +227,8 @@ Follow the newest line, or stop where you are, in the focused tile or in every t
 view shows the lines it had; what arrives meanwhile appears when following resumes.
 .TP
 .B :clear
-In a source tab, close all filter tiles. On the overview, empty the selected view.
+Empty the view of the source (on the overview, the selected one), so that only lines that come
+in from now on show: what this step of a deployment brought. Its filter tiles stay.
 .TP
 \fB:group\fR [\fBauto\fR|\fBoff\fR|\fIregex\fR]
 How lines form one entry: indented lines continue the one above (\fBauto\fR), none do (\fBoff\fR),
@@ -241,11 +243,13 @@ landed), or of the first line on screen with a time; clock offsets are taken int
 \fB:follow all\fR goes back to live.
 .TP
 \fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR
-Shift this source's timestamps, then merge again (clock skew, time zones).
+Shift this source's timestamps (clock skew, time zones) for the merged timeline, which is built
+again at once with the new shift, and for \fB:sync\fR.
 .TP
 \fB:write\fR [\fB\-f\fR] \fIfile\fR
 Save the focused tile's lines to a file. A filter saves all its matches. \fB\-f\fR replaces an
-existing file.
+existing file. Picked from the menu, or with Tab and no name typed, it suggests one made of the
+source, the filter and the time: \fBapi\-ERROR\-2026\-12\-17\-0816.txt\fR.
 .TP
 \fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:new\fR
 Save and restore sessions: which sources are open, their filters, the sizes of their tiles, and

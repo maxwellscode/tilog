@@ -22,12 +22,12 @@ pub(super) fn fit_parts(parts: &[(String, u8)], room: usize) -> String {
 }
 
 /// `count(1, "line", "lines")` is `1 line`, `count(1234, …)` is `1,234 lines`.
-pub(super) fn count(n: u64, one: &str, many: &str) -> String {
+pub(in crate::app) fn count(n: u64, one: &str, many: &str) -> String {
     format!("{} {}", thousands(n), if n == 1 { one } else { many })
 }
 
 /// `1234567` becomes `1,234,567`.
-pub(super) fn thousands(n: u64) -> String {
+pub(in crate::app) fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (i, digit) in digits.chars().enumerate() {

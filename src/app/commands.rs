@@ -1,11 +1,13 @@
 //! What the commands of the `:` prompt do.
 
+use super::ui::text::count;
 use super::{Added, App, NO_SOURCE, Replace};
 use crate::command;
 use crate::command::Command;
 use crate::completion;
 use crate::config;
 use crate::filter::FilterSpec;
+use crate::glob;
 use crate::group::GroupRule;
 use crate::highlight::Highlight;
 use crate::merge::describe_offset;
@@ -38,6 +40,7 @@ impl App {
                 Ok(message) => self.info(message),
                 Err(err) => self.error(format!("{err:#}")),
             },
+            Command::Add(pattern) if glob::has_wildcards(&pattern) => self.add_matching(&pattern),
             Command::Add(path) => match self.add_path(&path) {
                 Ok(Added::New) => {
                     self.info(format!("added {path} (Enter opens it)"));
@@ -106,6 +109,7 @@ impl App {
                 }
             }
             Command::Close(None) => self.close(),
+            Command::Close(Some(word)) if word == "filters" => self.close_filters(),
             Command::Close(Some(word)) => match self.source_index(&word) {
                 Some(index) => match self.close_source(index) {
                     Some(name) => self.info(format!("closed {name}")),
@@ -151,21 +155,44 @@ impl App {
             tile.write_to(&path, force)
                 .map(|count| (count, tile.holds_whole_log()))
         });
+        let shown = completion::with_tilde(&path);
         match result {
-            Some(Ok((count, whole))) => {
+            Some(Ok((lines, whole))) => {
                 let note = if whole {
                     ""
                 } else {
                     " (the loaded part: a filter writes all its matches)"
                 };
-                self.info(format!("wrote {count} lines to {}{note}", path.display()));
+                let lines = count(lines, "line", "lines");
+                self.info(format!("wrote {lines} to {shown}{note}"));
             }
             Some(Err(err)) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                self.error(format!("{} exists: :write -f replaces it", path.display()));
+                self.error(format!("{shown} exists: :write -f replaces it"));
             }
-            Some(Err(err)) => self.error(format!("cannot write {}: {err}", path.display())),
+            Some(Err(err)) => self.error(format!("cannot write {shown}: {err}")),
             None => self.error(NO_SOURCE),
         }
+    }
+
+    /// A file name for `:write`, from what the focused tile shows and the time, so that none
+    /// has to be thought up in a hurry: `api-ERROR-2026-12-17-0816.txt`.
+    pub(super) fn suggested_file(&self) -> String {
+        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let name = self.sources.get(index).map_or("tilog", Source::name);
+        let name = name.strip_suffix(".gz").unwrap_or(name);
+        let name = name.strip_suffix(".log").unwrap_or(name);
+        let filter = self
+            .tile_ref(self.target_index())
+            .and_then(Tile::filter)
+            .map(|filter| filter.label());
+        let mut parts: Vec<String> = [Some(name.to_string()), filter]
+            .into_iter()
+            .flatten()
+            .map(|part| file_name_part(&part))
+            .filter(|part| !part.is_empty())
+            .collect();
+        parts.push(timestamp::file_stamp(timestamp::now_ms()));
+        format!("{}.txt", parts.join("-"))
     }
 
     /// `:goto -5m`: the moment that far from the first line shown, which needs a time.
@@ -187,6 +214,53 @@ impl App {
         match config::path() {
             Ok(path) => self.info(reloaded(&path)),
             Err(_) => self.info("config reloaded"),
+        }
+    }
+
+    /// `:add logs/*.log`: every file that matches, in order, until the sources are full.
+    fn add_matching(&mut self, pattern: &str) {
+        let files = match glob::expand(pattern) {
+            Ok(files) => files,
+            Err(err) => {
+                self.error(format!("cannot add {pattern}: {err}"));
+                return;
+            }
+        };
+        if files.is_empty() {
+            self.error(format!(
+                "no files match {pattern}: check the folder with Tab"
+            ));
+            return;
+        }
+        let (mut added, mut open, mut problem) = (0, 0, None);
+        for file in &files {
+            match self.add_path(file) {
+                Ok(Added::New) => added += 1,
+                Ok(Added::Existing(_)) => open += 1,
+                Err(err) => {
+                    problem.get_or_insert(format!("{err:#}"));
+                    if self.is_full() {
+                        break;
+                    }
+                }
+            }
+        }
+        let sources = count(added, "source", "sources");
+        match problem {
+            Some(problem) => self.error(format!(
+                "added {sources} of {} files: {problem}",
+                files.len()
+            )),
+            None if added == 0 => self.info(format!(
+                "{} open already (not added again)",
+                count(open, "matching file is", "matching files are")
+            )),
+            None if open > 0 => {
+                self.info(format!(
+                    "added {sources}, {open} open already (Enter opens one)"
+                ));
+            }
+            None => self.info(format!("added {sources} (Enter opens one)")),
         }
     }
 
@@ -270,19 +344,35 @@ impl App {
     }
 
     /// In a source tab: closes all filter tiles. On the overview: empties the selected view.
+    /// `:clear`: empties the view of the source of the open tab (on the overview, the selected
+    /// one), so that only the lines that come in from now on are shown: during a deploy, what
+    /// this step brought. Its filter tiles stay.
     pub(super) fn clear(&mut self) {
-        if let Some(source) = self.current_source_mut() {
-            let closed = source.close_filters();
-            match closed {
-                0 => self.error("no filter tiles to clear"),
-                1 => self.info("closed 1 filter tile"),
-                n => self.info(format!("closed {n} filter tiles")),
-            }
+        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let Some(source) = self.sources.get_mut(index) else {
+            self.error(NO_SOURCE);
             return;
+        };
+        if source.tile_mut(0).is_some_and(Tile::clear) {
+            let name = source.name().to_string();
+            self.info(format!("cleared {name} (new lines show as they come)"));
         }
-        match self.with_target(Tile::clear) {
-            Some(_) => self.info("view cleared"),
-            None => self.error(NO_SOURCE),
+    }
+
+    /// `:close filters`: closes every filter tile of the source of the open tab (on the
+    /// overview, the selected one).
+    fn close_filters(&mut self) {
+        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let Some(source) = self.sources.get_mut(index) else {
+            self.error(NO_SOURCE);
+            return;
+        };
+        match source.close_filters() {
+            0 => self.error("no filter tiles to close: open one with &"),
+            n => self.info(format!(
+                "closed {}",
+                count(n as u64, "filter tile", "filter tiles")
+            )),
         }
     }
 
@@ -373,12 +463,27 @@ impl App {
             return;
         }
         source.set_clock_offset_ms(ms);
-        let text = format!(
-            "clock offset of {}: {} (applied by the next :merge)",
-            source.name(),
-            describe_offset(ms)
-        );
-        self.info(text);
+        let (id, name) = (source.id(), source.name().to_string());
+        let shift = describe_offset(ms);
+        // A merged timeline with this source is built again at once, filters and sizes kept.
+        let in_timeline = self
+            .sources
+            .iter()
+            .any(|source| source.is_merged() && source.members().contains(&id));
+        if !in_timeline {
+            self.info(format!(
+                "clock offset of {name}: {shift} (:merge and :sync use it)"
+            ));
+            return;
+        }
+        match self.remerge_after_edit(id, id) {
+            None => self.info(format!(
+                "clock offset of {name}: {shift} (the merged timeline is in step)"
+            )),
+            Some(problem) => self.error(format!(
+                "clock offset of {name}: {shift}, but the merged timeline kept the old one: {problem}"
+            )),
+        }
     }
 
     /// Shows or changes how lines form entries, for the open source (on the overview: the
@@ -444,4 +549,18 @@ pub(super) fn reloaded(path: &std::path::Path) -> String {
     } else {
         format!("no config file (tilog --print-config > {shown} makes one)")
     }
+}
+
+/// `text` as part of a file name: letters, digits, `.` and `_` stay, anything else becomes one
+/// `-`, and it is kept short.
+fn file_name_part(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if c.is_alphanumeric() || c == '.' || c == '_' {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').chars().take(30).collect()
 }

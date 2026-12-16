@@ -6,7 +6,7 @@ pub(in crate::app) mod mono;
 mod popups;
 mod status;
 mod tab_bar;
-mod text;
+pub(in crate::app) mod text;
 mod tile_view;
 
 pub(in crate::app) use help::{help_inner_width, help_lines};

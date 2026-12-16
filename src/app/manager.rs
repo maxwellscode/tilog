@@ -103,7 +103,7 @@ impl App {
     /// A merged timeline that had the source `old` gets the source `new` in its place, built
     /// again where it is (same tab, filters and sizes). A timeline that can't be rebuilt stays
     /// as it was, with the old source's lines; then this says why.
-    fn remerge_after_edit(&mut self, old: u64, new: u64) -> Option<String> {
+    pub(super) fn remerge_after_edit(&mut self, old: u64, new: u64) -> Option<String> {
         let mut problem = None;
         for index in 0..self.sources.len() {
             let timeline = &self.sources[index];

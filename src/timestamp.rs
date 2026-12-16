@@ -238,6 +238,28 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + day_of_era - 719_468
 }
 
+/// A time in milliseconds since 1970 as `2026-12-17-0816` (UTC), for file names.
+pub fn file_stamp(ms: i64) -> String {
+    let days = ms.div_euclid(86_400_000);
+    let minutes = ms.div_euclid(60_000).rem_euclid(1440);
+    // Howard Hinnant's `civil_from_days`, the inverse of `days_from_civil`.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let mp = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}-{:02}{:02}",
+        minutes / 60,
+        minutes % 60
+    )
+}
+
 /// The calendar year of a time given in milliseconds since 1970.
 fn civil_year(ms: i64) -> i64 {
     let days = ms.div_euclid(86_400_000) + 719_468;
@@ -372,6 +394,21 @@ mod tests {
 
     const NOW: i64 = 1_791_015_242_113; // 2026-10-03T08:14:02.113Z
     const AT_0814: i64 = 1_791_015_242_000; // 2026-10-03 08:14:02
+
+    #[test]
+    fn file_stamps_name_the_day_and_minute() {
+        assert_eq!(file_stamp(NOW), "2026-10-03-0814");
+        assert_eq!(file_stamp(0), "1970-01-01-0000");
+        // A leap day, and the last minute of a year.
+        assert_eq!(
+            file_stamp(day_start(2028, 2, 29).unwrap()),
+            "2028-02-29-0000"
+        );
+        assert_eq!(
+            file_stamp(day_start(2027, 1, 1).unwrap() - 60_000),
+            "2026-12-31-2359"
+        );
+    }
 
     #[test]
     fn the_clock_shows_utc_time_of_day() {

@@ -139,8 +139,8 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["close"],
-        usage: ":close [source]",
-        help: "close the focused tile, or a source. e.g. 2 · api.log",
+        usage: ":close [source | filters]",
+        help: "close the focused tile, a source, or all filter tiles. e.g. 2 · api.log · filters",
         build: |args| match args {
             [] => Some(Command::Close(None)),
             [source] => Some(Command::Close(Some((*source).to_string()))),
@@ -240,7 +240,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["clear"],
         usage: ":clear",
-        help: "close all filter tiles (overview: empty the selected view)",
+        help: "empty the view: from now on only new lines show",
         build: |args| args.is_empty().then_some(Command::Clear),
     },
     Spec {
@@ -269,7 +269,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["offset"],
         usage: ":offset <+2h | -90s>",
-        help: "shift this source's clock for :merge. e.g. +2h · -90s",
+        help: "shift this source's clock for :merge and :sync. e.g. +2h · -90s",
         build: |args| match args {
             [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
             _ => None,
