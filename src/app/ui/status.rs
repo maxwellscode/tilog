@@ -100,11 +100,17 @@ impl App {
                 ("q back", 2),
             ]);
         }
+        let lines = if self.short {
+            "t full lines"
+        } else {
+            "t short lines"
+        };
         if self.current_source().is_some() {
             parts(&[
                 ("/ search", 0),
                 ("& filter", 0),
                 (": command", 0),
+                (lines, 2),
                 ("? help", 0),
                 ("q back", 1),
             ])
@@ -114,6 +120,7 @@ impl App {
                 (": command", 0),
                 ("Enter open", 0),
                 ("S sources", 1),
+                (lines, 2),
                 ("? help", 0),
                 ("q quit", 1),
             ])

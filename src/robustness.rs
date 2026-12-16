@@ -16,6 +16,7 @@ use crate::highlight::Highlight;
 use crate::line::{CappedLine, strip_escapes};
 use crate::merge::parse_offset;
 use crate::session::Session;
+use crate::short;
 use crate::spec::SourceSpec;
 use crate::theme::{self, Theme};
 use crate::timestamp;
@@ -191,6 +192,28 @@ fn timestamps_and_times_of_any_text_parse_or_not_but_never_panic() {
             let _ = when.resolve(now);
         }
         let _ = parse_offset(&text);
+    });
+}
+
+#[test]
+fn any_line_has_a_short_view_or_is_kept() {
+    let (mut random, rounds) = Random::from_env();
+    let starts = [
+        "",
+        "{",
+        "{\"time\":",
+        "{\"level\":30,\"msg\":",
+        "2026-10-03T08:14:03Z ",
+        "2026-10-03T08:14:03Z level=",
+        "2026-10-03T08:14:03Z  INFO 1 --- [",
+        "03-Oct-2026 08:14:02.113 INFO [",
+        "1.2.3.4 - - [03/Oct/2026:08:14:00 +0000]",
+    ];
+    each(rounds, || {
+        let start = starts[random.below(starts.len())];
+        let text = format!("{start}{}", random.text(12));
+        let label = random.below(4);
+        let _ = short::rows(vec![text.clone(), text], label);
     });
 }
 

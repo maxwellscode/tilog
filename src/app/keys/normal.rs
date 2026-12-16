@@ -34,6 +34,14 @@ impl App {
             KeyCode::Char('&') => self.open_prompt(Prompt::Filter),
             KeyCode::Char(':') => self.open_prompt(Prompt::Command),
             KeyCode::Char('S') => self.open_sources_box(),
+            KeyCode::Char('t') => {
+                self.short = !self.short;
+                self.info(if self.short {
+                    "short lines (t shows them in full)"
+                } else {
+                    "full lines (t shortens them)"
+                });
+            }
             KeyCode::Char('?') => {
                 self.show_help = true;
                 self.help_scroll = 0;

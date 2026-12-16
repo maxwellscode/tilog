@@ -64,7 +64,10 @@ impl App {
         let height = usize::from(area.height.saturating_sub(BORDER_ROWS));
         let width = usize::from(area.width.saturating_sub(BORDER_ROWS));
 
-        let rows = tile.visible(height);
+        // The full rows too: a search that matches only what the short view leaves out still
+        // marks the row it jumped to.
+        let full = tile.visible(height);
+        let rows = tile.shown(height, self.short);
         let longest = rows
             .iter()
             .map(|row| row.chars().count())
@@ -73,7 +76,7 @@ impl App {
         let max_x = longest.saturating_sub(width);
         let x = tile.hscroll().min(max_x);
 
-        let text = self.styled_rows(index, tile, &rows, height, x, width);
+        let text = self.styled_rows(index, tile, (&full, &rows), height, x, width);
         let text = self.with_question(tile, text, height);
         let block = self.frame_of(tile, name, area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
@@ -86,7 +89,7 @@ impl App {
         &self,
         index: usize,
         tile: &Tile,
-        rows: &[String],
+        (full, rows): (&[String], &[String]),
         height: usize,
         x: usize,
         width: usize,
@@ -114,7 +117,9 @@ impl App {
                 let seq = top + row as u64;
                 let searched = current.is_none()
                     && tile.match_row() == Some(seq)
-                    && highlight.is_some_and(|highlight| highlight.is_match(text));
+                    && highlight.is_some_and(|highlight| {
+                        full.get(row).is_some_and(|full| highlight.is_match(full))
+                    });
                 if searched || current.as_ref().is_some_and(|rows| rows.contains(&seq)) {
                     self.marked_row(line, width)
                 } else {

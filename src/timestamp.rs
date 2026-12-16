@@ -251,10 +251,124 @@ fn civil_year(ms: i64) -> i64 {
     if month_index >= 10 { year + 1 } else { year }
 }
 
+/// Where a line's timestamp is, for the short view (`crate::short`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Stamp {
+    /// The bytes of the timestamp in the line, its zone included.
+    pub range: std::ops::Range<usize>,
+    /// The day as written: `2026-10-03`, or `Oct 3` for syslog, which has no year.
+    pub date: String,
+    /// The time of day as written, without fractions: `08:14:02`.
+    pub clock: String,
+}
+
+/// The timestamp `parse` would read from `line` (not one in a JSON field), and where it is.
+pub fn locate(line: &str) -> Option<Stamp> {
+    let end = line
+        .char_indices()
+        .nth(SEARCH_CHARS)
+        .map_or(line.len(), |(byte, _)| byte);
+    let head = &line[..end];
+    let formats = &*FORMATS;
+    let clock = |c: &regex::Captures, first: usize| {
+        Some(format!(
+            "{}:{}:{}",
+            c.get(first)?.as_str(),
+            c.get(first + 1)?.as_str(),
+            c.get(first + 2)?.as_str()
+        ))
+    };
+    // From the first part of the date to the end of the match, without the space a zone may
+    // have left at the end.
+    let range = |c: &regex::Captures| {
+        let start = c.get(1)?.start();
+        let end = start + head[start..c.get(0)?.end()].trim_end().len();
+        Some(start..end)
+    };
+    let day = |c: &regex::Captures, year: usize, month_name: usize, day: usize| {
+        Some(format!(
+            "{}-{:02}-{:02}",
+            c.get(year)?.as_str(),
+            month(c.get(month_name)?.as_str())?,
+            num(c, day)?
+        ))
+    };
+
+    if let Some(c) = formats.iso.captures(head) {
+        let date = format!("{}-{}-{}", &c[1], &c[2], &c[3]);
+        return Some(Stamp {
+            range: range(&c)?,
+            date,
+            clock: clock(&c, 4)?,
+        });
+    }
+    if let Some(c) = formats.tomcat.captures(head) {
+        let date = day(&c, 3, 2, 1)?;
+        return Some(Stamp {
+            range: range(&c)?,
+            date,
+            clock: clock(&c, 4)?,
+        });
+    }
+    if let Some(c) = formats.clf.captures(head) {
+        let date = day(&c, 3, 2, 1)?;
+        return Some(Stamp {
+            range: c.get(0)?.range(),
+            date,
+            clock: clock(&c, 4)?,
+        });
+    }
+    if let Some(c) = formats.syslog.captures(head) {
+        month(&c[1])?;
+        let date = format!("{} {}", &c[1], num(&c, 2)?);
+        return Some(Stamp {
+            range: range(&c)?,
+            date,
+            clock: clock(&c, 3)?,
+        });
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::group::GroupRule;
+
+    #[test]
+    fn locate_finds_the_timestamp_and_its_parts() {
+        let at = |line: &str| {
+            let stamp = locate(line).unwrap();
+            (line[stamp.range].to_string(), stamp.date, stamp.clock)
+        };
+        let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        assert_eq!(
+            at("2026-10-03T08:14:03.412Z  INFO 1 ---"),
+            s("2026-10-03T08:14:03.412Z", "2026-10-03", "08:14:03")
+        );
+        assert_eq!(
+            at("[2026-10-03 08:14:00 +0000] [1] [INFO] Starting"),
+            s("2026-10-03 08:14:00 +0000", "2026-10-03", "08:14:00")
+        );
+        assert_eq!(
+            at("2026-10-03 08:14:02.113 UTC [27] LOG:"),
+            s("2026-10-03 08:14:02.113", "2026-10-03", "08:14:02")
+        );
+        assert_eq!(
+            at("1:C 03 Oct 2026 08:14:00.001 # Redis"),
+            s("03 Oct 2026 08:14:00.001", "2026-10-03", "08:14:00")
+        );
+        assert_eq!(
+            at(r#"10.0.1.23 - - [03/Oct/2026:08:14:00 +0000] "GET /""#),
+            s("03/Oct/2026:08:14:00 +0000", "2026-10-03", "08:14:00")
+        );
+        assert_eq!(
+            at("Oct  3 08:14:01 shop-1 CRON[8123]: x"),
+            s("Oct  3 08:14:01", "Oct 3", "08:14:01")
+        );
+        assert_eq!(locate(r#"{"time":"2026-10-03T08:14:00Z"}"#), None);
+        assert_eq!(locate("no time here"), None);
+    }
 
     const NOW: i64 = 1_791_015_242_113; // 2026-10-03T08:14:02.113Z
     const AT_0814: i64 = 1_791_015_242_000; // 2026-10-03 08:14:02

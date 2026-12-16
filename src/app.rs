@@ -214,6 +214,8 @@ pub struct App {
     last_sample: Instant,
     /// `NO_COLOR` is set: the screen is drawn without color (see `ui::mono`).
     no_color: bool,
+    /// Lines are drawn in the short view (`crate::short`); `t` shows them in full.
+    short: bool,
 }
 
 impl App {
@@ -241,6 +243,7 @@ impl App {
             quit_asked: None,
             last_sample: Instant::now(),
             no_color: ui::mono::requested(),
+            short: true,
         }
     }
 

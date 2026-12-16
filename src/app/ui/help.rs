@@ -59,6 +59,10 @@ const KEYS: &[(&str, &str)] = &[
     ),
     ("h l ← →", "scroll sideways"),
     (
+        "t",
+        "short or full lines: short shows the time of day, level and message first and leaves out what repeats (pid, thread, package); search and filters use the full line",
+    ),
+    (
         "/text",
         "search: mark text everywhere, jump to the first match (smart case)",
     ),

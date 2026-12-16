@@ -67,6 +67,16 @@ Keys follow `less`: `j k Space b g G` scroll, `/` searches, `&` filters (`&!` le
 In a filter tile, `n` / `N` step through its matches and the main tile shows each one in
 its place in the file.
 
+Lines are drawn short, so that a narrow tile still shows what happened: the time of day instead
+of the whole timestamp, Spring Boot and Tomcat lines without process id, thread and package,
+JSON and logfmt lines as time, level and message. `t` shows them in full. Search, filters and
+`:write` always see the full line.
+
+```text
+2026-10-03T08:14:03.412Z  INFO 1 --- [nio-8080-exec-2] c.e.shop.web.OrderController : Order created
+08:14:03 INFO OrderController: Order created
+```
+
 ![A filter on ERROR next to the log it was made from: the main tile shows the match in its place](docs/screenshot-filter.png)
 
 Colors and named sources live in `~/.config/tilog/config.toml`

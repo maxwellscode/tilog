@@ -115,6 +115,13 @@ First line, and last line with following (also Home, End and \fBF\fR).
 \fBh l\fR, \fB\(<- \(->\fR
 Scroll sideways.
 .TP
+.B t
+Short or full lines. Lines are drawn short by default: a timestamp shows its time of day (the
+date only where it changes), Spring Boot and Tomcat lines lose their process id, thread and
+package names, and JSON and logfmt lines show their time, level and message first, without
+\fBpid\fR and \fBhostname\fR. Search, filters, \fB:goto\fR and \fB:write\fR always use the
+full line.
+.TP
 \fB/\fItext\fR
 Search: mark the text in every tile and jump to the first match. A pattern without capital
 letters ignores case.

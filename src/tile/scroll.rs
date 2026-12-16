@@ -38,7 +38,7 @@ impl Tile {
     /// they'd have to be read from disk first.)
     pub fn max_hscroll(&self, height: usize, width: usize) -> usize {
         let longest = self
-            .visible(height)
+            .in_view(self.visible(height))
             .iter()
             .map(|row| row.chars().count())
             .max();

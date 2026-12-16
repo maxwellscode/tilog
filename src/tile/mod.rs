@@ -32,6 +32,7 @@ use crate::history;
 use crate::lines::Lines;
 use crate::merge::{self, MemberInit, Merger};
 use crate::pipe;
+use crate::short;
 use crate::spec::CommandSpec;
 use crate::stream;
 use crate::stream_filter::StreamFilterView;
@@ -67,6 +68,9 @@ pub struct Tile {
     /// How many rows the tile was last drawn with, so `pause` can freeze the view without
     /// being told the size of the screen.
     shown_height: Cell<usize>,
+    /// Whether the tile was last drawn in the short view (`crate::short`), so that a mouse
+    /// selection copies the text that was on screen.
+    short: Cell<bool>,
     /// While the view is not following: the end the lines had when it stopped (see `frozen`).
     frozen_end: Option<u64>,
 }
@@ -81,6 +85,7 @@ impl Tile {
             error_row: None,
             marked: None,
             shown_height: Cell::new(DEFAULT_HEIGHT),
+            short: Cell::new(false),
             frozen_end: None,
         }
     }
@@ -292,6 +297,21 @@ impl Tile {
         rows.iter().map(|row| printable(row)).collect()
     }
 
+    /// The rows as they are drawn: `visible`, in the short view if `short`.
+    pub fn shown(&self, height: usize, short: bool) -> Vec<String> {
+        self.short.set(short);
+        self.in_view(self.visible(height))
+    }
+
+    /// `rows` as the view the tile was last drawn with shows them.
+    fn in_view(&self, rows: Vec<String>) -> Vec<String> {
+        if self.short.get() {
+            short::rows(rows, self.label_cols())
+        } else {
+            rows
+        }
+    }
+
     /// Lines received from the file since tilog started (for a filter tile: rows shown).
     pub fn total_lines(&self) -> u64 {
         match &self.content {
@@ -351,7 +371,7 @@ impl Tile {
         let count = usize::try_from(to_seq.saturating_sub(from_seq) + 1).unwrap_or(usize::MAX);
         let rows =
             Bounded::of(&self.content, self.frozen_end).range(from_seq, count.min(MAX_COPY_ROWS));
-        rows.iter().map(|row| printable(row)).collect()
+        self.in_view(rows.iter().map(|row| printable(row)).collect())
     }
 
     /// Empties the tile. Only the main tile can be cleared; returns `false` otherwise.

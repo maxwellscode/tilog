@@ -23,6 +23,9 @@ The first public version.
 - The Sources box (`S` or `:sources`): every source with its lines, rate and state; open, add,
   change the path of (`e`, or `:edit`), close (`d d`) and reorder (`J` / `K`) sources. `:edit`
   keeps the filters, sizes and clock offset of the source.
+- Short lines: a timestamp shows its time of day, Spring Boot and Tomcat lines leave out process
+  id, thread and package, and JSON and logfmt lines read as time, level and message. `t` shows the
+  full lines; search and filters always use them.
 - Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the
   sizes.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.

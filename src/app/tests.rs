@@ -1028,3 +1028,32 @@ fn edit_keeps_the_source_in_the_merged_timeline() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
+    let mut app = App::new();
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let line =
+        "2026-10-03T08:14:03.412Z  INFO 1 --- [exec-2] c.e.shop.OrderController : Order created";
+    stream_source(&mut app, &[line.to_string()]);
+    let tile = app.sources[0].tile_mut(0).unwrap();
+    assert_eq!(
+        tile.shown(10, true),
+        ["08:14:03 INFO OrderController: Order created"]
+    );
+    assert_eq!(
+        tile.text_between(0, 0),
+        ["08:14:03 INFO OrderController: Order created"]
+    );
+
+    assert!(app.short);
+    app.on_key(
+        KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE),
+        &areas,
+    );
+    assert!(!app.short);
+    assert_eq!(info_text(&app), "full lines (t shortens them)");
+    let tile = app.sources[0].tile_mut(0).unwrap();
+    assert_eq!(tile.shown(10, app.short), [line]);
+    assert_eq!(tile.text_between(0, 0), [line]);
+}
