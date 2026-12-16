@@ -133,9 +133,14 @@ pub fn dir() -> Result<PathBuf> {
     Ok(base.join("tilog"))
 }
 
+/// Where the user's configuration is read from (it need not exist).
+pub fn path() -> Result<PathBuf> {
+    Ok(dir()?.join("config.toml"))
+}
+
 /// Reads the user's configuration. No file simply means the defaults.
 pub fn load() -> Result<Config> {
-    let path = dir()?.join("config.toml");
+    let path = path()?;
     match fs::read_to_string(&path) {
         Ok(text) => Config::parse(&text).with_context(|| path.display().to_string()),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(Config::default()),

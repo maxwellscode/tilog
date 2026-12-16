@@ -1247,3 +1247,23 @@ fn close_takes_a_source_and_tab_offers_the_selected_one() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn reload_says_which_config_file_it_read_or_how_to_make_one() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-reload-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    assert_eq!(
+        commands::reloaded(&path),
+        format!(
+            "no config file, the defaults apply (tilog --print-config > {} makes one)",
+            path.display()
+        )
+    );
+    std::fs::write(&path, "").unwrap();
+    assert_eq!(
+        commands::reloaded(&path),
+        format!("config reloaded from {}", path.display())
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

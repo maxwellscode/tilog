@@ -4,6 +4,7 @@ use super::{Added, App, NO_SOURCE, Replace};
 use crate::command;
 use crate::command::Command;
 use crate::completion;
+use crate::config;
 use crate::filter::FilterSpec;
 use crate::group::GroupRule;
 use crate::highlight::Highlight;
@@ -127,10 +128,7 @@ impl App {
                 }
                 Err(err) => self.error(format!("{err:#}")),
             },
-            Command::Reload => match self.apply_config() {
-                Ok(()) => self.info("config reloaded"),
-                Err(err) => self.error(format!("config: {err:#}")),
-            },
+            Command::Reload => self.reload_config(),
             Command::Group(rule) => self.group(rule),
             Command::Merge(words) => self.merge(&words),
             Command::Offset(ms) => self.offset(ms),
@@ -177,6 +175,18 @@ impl App {
             Some(Some(from)) => self.goto_time(&When::at(from + ms)),
             Some(None) => self.error("no time in the lines shown: scroll to a line that has one"),
             None => self.error(NO_SOURCE),
+        }
+    }
+
+    /// `:reload`: reads the config again, and says which file that is, or how to make one.
+    fn reload_config(&mut self) {
+        if let Err(err) = self.apply_config() {
+            self.error(format!("config: {err:#}"));
+            return;
+        }
+        match config::path() {
+            Ok(path) => self.info(reloaded(&path)),
+            Err(_) => self.info("config reloaded"),
         }
     }
 
@@ -424,4 +434,14 @@ impl App {
 
 fn no_such_source(word: &str) -> String {
     format!("no source \"{word}\": use the number in front of a tab, or its name")
+}
+
+/// What `:reload` says after reading the config at `path`.
+pub(super) fn reloaded(path: &std::path::Path) -> String {
+    let shown = completion::with_tilde(path);
+    if path.exists() {
+        format!("config reloaded from {shown}")
+    } else {
+        format!("no config file, the defaults apply (tilog --print-config > {shown} makes one)")
+    }
 }
