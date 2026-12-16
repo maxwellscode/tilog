@@ -14,7 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 const MAX_CANDIDATES: usize = 300;
 
 impl App {
-    pub(super) fn open_prompt(&mut self, prompt: Prompt) {
+    pub(in crate::app) fn open_prompt(&mut self, prompt: Prompt) {
         self.prompt.open = Some(prompt);
         self.prompt.input.clear();
         self.prompt.menu_selected = 0;
@@ -24,6 +24,8 @@ impl App {
     pub(super) fn close_prompt(&mut self) {
         self.prompt.open = None;
         self.prompt.input.clear();
+        // Esc at the `:save ` the question opened: nothing is saved, so nothing is replaced.
+        self.after_save = None;
     }
 
     pub(super) fn on_prompt_key(&mut self, prompt: Prompt, key: KeyEvent, height: usize) {
@@ -103,7 +105,11 @@ impl App {
             }
             // `&` takes the same arguments as `:filter`, so `&-r err(or)?` works too.
             Prompt::Filter if !text.is_empty() => self.run_command_line(&format!("filter {text}")),
-            Prompt::Command if !text.is_empty() => self.run_command_line(text),
+            Prompt::Command if !text.is_empty() => {
+                self.run_command_line(text);
+                // Waiting for a save only lasts for the one command (see `ask`).
+                self.after_save = None;
+            }
             Prompt::Filter | Prompt::Command => {}
         }
     }

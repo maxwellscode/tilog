@@ -116,8 +116,8 @@ impl App {
         };
 
         let left = match &self.notice {
-            _ if self.confirm_new => {
-                let question = "not saved: close anyway (y/n)?";
+            _ if self.save_question.is_some() => {
+                let question = "save current session? (y/n, Esc cancels)";
                 Span::from(ellipsize_end(question, room)).yellow().bold()
             }
             Some(notice) if notice.is_error => Span::from(ellipsize_end(&notice.text, room)).red(),

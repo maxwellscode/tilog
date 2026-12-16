@@ -77,7 +77,11 @@ fn main() -> Result<()> {
         Cli::Version => println!("{NAME} {VERSION}"),
         Cli::PrintConfig => print!("{}", config::DEFAULT_CONFIG),
         Cli::PrintMan => print!("{}", cli::MAN_PAGE),
-        Cli::Run { session, paths } => {
+        Cli::Run {
+            session,
+            resume,
+            paths,
+        } => {
             // A screen can only be drawn on a terminal. Said plainly, instead of failing deep in
             // the terminal setup (and writing its escape codes into a pipe).
             if !io::stdout().is_terminal() {
@@ -95,10 +99,15 @@ fn main() -> Result<()> {
             let config_error = app.apply_config().err();
             // Like `less`: with nothing else to open and something piped in, read the pipe.
             let mut paths = paths;
-            let read_pipe = paths.is_empty() && session.is_none() && !io::stdin().is_terminal();
-            // The session next, then the sources from the command line on top of it.
+            let read_pipe =
+                paths.is_empty() && session.is_none() && !resume && !io::stdin().is_terminal();
+            // The session (or what was open last time) next, then the sources from the command
+            // line on top of it.
             if let Some(name) = session {
                 app.load_session(&name)?;
+            }
+            if resume {
+                app.continue_last()?;
             }
             if read_pipe {
                 paths.push("-".to_string());
@@ -120,9 +129,12 @@ fn main() -> Result<()> {
                     "opened {MAX_SOURCES} sources, skipped {skipped} more (limit {MAX_SOURCES})"
                 ));
             } else if repeated > 0 {
-                app.show_error(&format!(
-                    "{repeated} source(s) were given twice and are open once"
-                ));
+                let which = if repeated == 1 {
+                    "1 source was".to_string()
+                } else {
+                    format!("{repeated} sources were")
+                };
+                app.show_error(&format!("{which} given twice and opened once"));
             }
             if let Some(err) = config_error {
                 app.show_error(&format!("config: {err:#}"));

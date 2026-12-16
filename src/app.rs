@@ -2,13 +2,15 @@
 //!
 //! This file holds the state (`App`) and the event loop. The behaviour is split by topic into
 //! child modules, each adding methods to `App`: `keys` (keyboard and mouse), `ui` (drawing),
-//! `commands` (the `:` commands), `sources` (opening sources, sessions), `manager`
+//! `commands` (the `:` commands), `sources` (opening sources, sessions), `ask` (the
+//! question before `:new` or `:load` replaces everything), `manager`
 //! (the sources box: changing, closing and moving sources), `selection` (mouse
 //! selection and copying), `resize` (the sizes of the tiles in a source tab) and `areas` (the
 //! screen layout). Child modules can use this file's
 //! private items: a module may see everything in the modules above it.
 
 mod areas;
+mod ask;
 mod commands;
 mod keys;
 mod manager;
@@ -21,6 +23,7 @@ mod tests;
 mod ui;
 
 use self::areas::Areas;
+use self::ask::Replace;
 use self::keys::Prompt;
 use self::manager::SourcesBox;
 use self::recall::Recall;
@@ -192,8 +195,10 @@ pub struct App {
     session_name: Option<String>,
     /// What was open at the last `:save` or `:load` (see `has_unsaved_changes`).
     saved: Option<Vec<SourceState>>,
-    /// `:new` asks whether to drop unsaved changes; the next key answers.
-    confirm_new: bool,
+    /// `:new` or `:load` asks whether to save first; the next key answers.
+    save_question: Option<Replace>,
+    /// `y` with no session to save into: what happens once `:save <name>` succeeded.
+    after_save: Option<Replace>,
     /// The text being selected with the mouse, or just selected (until the next key or click).
     selection: Option<Selection>,
     /// The line between two tiles under the mouse or being dragged.
@@ -225,7 +230,8 @@ impl App {
             highlight: None,
             session_name: None,
             saved: None,
-            confirm_new: false,
+            save_question: None,
+            after_save: None,
             selection: None,
             resize: Resize::default(),
             show_help: false,
@@ -291,6 +297,7 @@ impl App {
                 };
             }
         }
+        self.remember_last();
         Ok(())
     }
 

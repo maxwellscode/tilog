@@ -61,7 +61,6 @@ pub enum Command {
     /// `None` saves under the name of the session that is currently loaded.
     Save(Option<String>),
     Load(String),
-    Sessions,
     /// Close every source and start over (asking first if there are unsaved changes).
     New,
     /// Save the focused tile's lines to a file. `force` replaces an existing file.
@@ -297,15 +296,9 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
-        names: &["sessions"],
-        usage: ":sessions",
-        help: "List saved sessions",
-        build: |args| args.is_empty().then_some(Command::Sessions),
-    },
-    Spec {
         names: &["new"],
         usage: ":new",
-        help: "Close every source and start fresh (asks first if something is not saved)",
+        help: "Close every source and start fresh (asks to save first if something is not saved)",
         build: |args| args.is_empty().then_some(Command::New),
     },
     // tilog itself.
@@ -434,7 +427,6 @@ mod tests {
                 "write",
                 "save",
                 "load",
-                "sessions",
                 "new",
                 "reload",
                 "help",
@@ -442,7 +434,7 @@ mod tests {
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);
-        assert_eq!(names("s"), ["sources", "save", "sessions"]);
+        assert_eq!(names("s"), ["sources", "save"]);
         assert_eq!(names("n"), ["new"]);
         assert_eq!(names("g"), ["goto", "group"]);
         assert_eq!(names("h"), ["highlight", "help"]);
@@ -556,7 +548,6 @@ mod tests {
         assert_eq!(parse("/save a b"), Err(ParseError::Usage(":save [name]")));
         assert_eq!(parse("/load work"), Ok(Command::Load("work".into())));
         assert_eq!(parse("/load"), Err(ParseError::Usage(":load <name>")));
-        assert_eq!(parse("/sessions"), Ok(Command::Sessions));
         // `takes_args` covers both required `<x>` and optional `[x]` arguments.
         let spec = |name: &str| SPECS.iter().find(|s| s.name() == name).unwrap();
         assert!(

@@ -71,6 +71,10 @@ At most nine sources are open at once; the merged timeline is extra.
 \fB\-s\fR, \fB\-\-session\fR \fINAME\fR
 Load a saved session (see \fB:save\fR).
 .TP
+.B \-\-continue
+Start with what was open when tilog last quit: the sources, their filters and sizes, and the
+tab. Sources named on the command line are opened on top of it.
+.TP
 \fB\-c\fR, \fB\-\-command\fR \fICMD\fR
 Follow the output of a command; the same as the source \fBcmd:\fICMD\fR.
 .TP
@@ -222,10 +226,11 @@ Shift this source's timestamps, then merge again (clock skew, time zones).
 Save the focused tile's lines to a file. A filter saves all its matches. \fB\-f\fR replaces an
 existing file.
 .TP
-\fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:sessions\fR, \fB:new\fR
-Save, restore and list sessions: which sources are open, their filters, the sizes of their tiles,
-and the tab. \fB:new\fR closes everything and starts fresh; if what is open is not saved as it
-is, it asks first.
+\fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:new\fR
+Save and restore sessions: which sources are open, their filters, the sizes of their tiles, and
+the tab. Tab after \fB:load \fR lists the saved ones. \fB:new\fR closes everything. Before
+\fB:new\fR or \fB:load\fR replaces what is open, tilog asks
+\fBsave current session? (y/n, Esc cancels)\fR if that has changes no session holds.
 .TP
 .B :reload
 Reload the configuration without restarting.
@@ -252,6 +257,11 @@ if that is set.
 .TP
 .I ~/.config/tilog/sessions/NAME.toml
 Saved sessions.
+.TP
+.I ~/.local/state/tilog/last.toml
+What was open when tilog last quit, for \fB\-\-continue\fR. The directory is
+.I $XDG_STATE_HOME/tilog
+if that is set.
 .SH ENVIRONMENT
 .TP
 .B NO_COLOR

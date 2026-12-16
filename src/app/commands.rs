@@ -1,6 +1,6 @@
 //! What the commands of the `:` prompt do.
 
-use super::{Added, App, NO_SOURCE};
+use super::{Added, App, NO_SOURCE, Replace};
 use crate::command;
 use crate::command::Command;
 use crate::completion;
@@ -8,7 +8,6 @@ use crate::filter::FilterSpec;
 use crate::group::GroupRule;
 use crate::highlight::Highlight;
 use crate::merge::describe_offset;
-use crate::session;
 use crate::source::Source;
 use crate::tile::Tile;
 use crate::timestamp;
@@ -127,14 +126,13 @@ impl App {
             Command::Group(rule) => self.group(rule),
             Command::Merge(words) => self.merge(&words),
             Command::Offset(ms) => self.offset(ms),
-            Command::Save(name) => self.save(name),
-            Command::Load(name) => {
-                if let Err(err) = self.load_session(&name) {
-                    self.error(format!("{err:#}"));
+            Command::Save(name) => {
+                if self.save(name) {
+                    self.saved_for_question();
                 }
             }
-            Command::Sessions => self.sessions(),
-            Command::New => self.new_session(),
+            Command::Load(name) => self.replace_or_ask(Replace::Load(name)),
+            Command::New => self.replace_or_ask(Replace::New),
         }
     }
 
@@ -335,33 +333,23 @@ impl App {
         }
     }
 
-    /// `:sessions`: the saved sessions, and the folder they are in.
-    pub(super) fn sessions(&mut self) {
-        let folder = match session::dir() {
-            Ok(dir) => completion::with_tilde(&dir),
-            Err(err) => return self.error(format!("{err:#}")),
-        };
-        match session::list() {
-            Ok(names) if names.is_empty() => {
-                self.info(format!("no saved sessions in {folder} (use :save <name>)"));
-            }
-            Ok(names) => self.info(format!("sessions in {folder}: {}", names.join(", "))),
-            Err(err) => self.error(format!("{err:#}")),
-        }
-    }
-
-    pub(super) fn save(&mut self, name: Option<String>) {
+    /// `:save [name]`. Returns whether it was saved.
+    pub(super) fn save(&mut self, name: Option<String>) -> bool {
         let Some(name) = name.or_else(|| self.session_name.clone()) else {
             self.error("usage: :save <name>");
-            return;
+            return false;
         };
         match self.snapshot().save(&name) {
             Ok(path) => {
                 self.session_name = Some(name);
                 self.mark_saved();
                 self.info(format!("saved {}", path.display()));
+                true
             }
-            Err(err) => self.error(format!("{err:#}")),
+            Err(err) => {
+                self.error(format!("{err:#}"));
+                false
+            }
         }
     }
 }

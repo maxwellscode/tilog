@@ -57,6 +57,7 @@ tilog ssh:deploy@web1:/var/log/app.log       # remote file (reconnects when the 
 tilog docker:api kube:prod/web-0 cmd:'journalctl -fu app'
 tilog ssh:web1:docker:api ssh:bastion:kube:shop/web-0   # docker / kubectl on another host, over ssh
 tilog -s deploy                              # a saved session
+tilog --continue                             # what was open when tilog last quit
 kubectl logs -f web-0 | tilog                # anything piped in (or `tilog -`)
 tilog app.log.2.gz                           # compressed logs are unpacked with gzip
 ```

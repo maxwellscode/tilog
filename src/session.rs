@@ -1,5 +1,6 @@
 //! Saving and loading the layout, like tmux sessions: which files are open, which filter tiles
-//! exist, and which tab is showing. Stored as TOML, one file per session.
+//! exist, and which tab is showing. Stored as TOML, one file per session; the state that
+//! `--continue` brings back is one more such file, kept apart from the named ones.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -16,6 +17,9 @@ use crate::filter::FilterSpec;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Session {
+    /// The named session that was loaded. Only the state kept for `--continue` has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub tab: usize,
     pub selected: usize,
     pub sources: Vec<SourceState>,
@@ -88,6 +92,20 @@ impl Session {
     }
 }
 
+/// The state kept for `--continue`, in `state_dir`.
+pub const LAST: &str = "last";
+
+/// Where tilog keeps what it remembers by itself: `$XDG_STATE_HOME/tilog`, or
+/// `~/.local/state/tilog`. Not a log and not a setting, so not with either.
+pub fn state_dir() -> Result<PathBuf> {
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))
+        .context("cannot find a state directory (HOME is not set)")?;
+    Ok(base.join("tilog"))
+}
+
 /// `<config dir>/sessions`, i.e. `~/.config/tilog/sessions`.
 pub fn dir() -> Result<PathBuf> {
     Ok(config::dir()?.join("sessions"))
@@ -138,6 +156,7 @@ mod tests {
 
     fn sample() -> Session {
         Session {
+            name: None,
             tab: 1,
             selected: 0,
             sources: vec![

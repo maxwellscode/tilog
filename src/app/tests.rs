@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::ask::Replace;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// `count` small log files in a fresh temp directory.
@@ -827,32 +828,44 @@ fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
 }
 
 #[test]
-fn new_asks_only_when_something_is_not_saved() {
+fn new_asks_to_save_only_when_something_is_not_saved() {
     let (dir, paths) = logs("new", 2);
     let mut app = App::new();
     let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, ch: char| {
-        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
     };
     app.sources.push(Source::fake_stdin());
     for path in &paths {
         app.add_path(path).unwrap();
     }
 
-    // Nothing saved yet: it asks, and any key but y keeps everything.
+    // Nothing saved yet: it asks. Other keys leave the question; Esc keeps everything.
     app.run_command_line("new");
-    assert!(app.confirm_new);
-    press(&mut app, 'n');
+    assert_eq!(app.save_question, Some(Replace::New));
+    press(&mut app, KeyCode::Char('j'));
+    assert_eq!(app.save_question, Some(Replace::New));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.save_question, None);
     assert_eq!(
         (app.sources.len(), info_text(&app).as_str()),
         (3, "nothing closed")
     );
 
-    // y goes ahead. The pipe stays.
+    // y with no session to save into asks for a name; Esc there gives up the whole thing.
     app.run_command_line("new");
-    press(&mut app, 'y');
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(app.prompt.input.text(), "save ");
+    assert_eq!(app.after_save, Some(Replace::New));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!((app.after_save.clone(), app.sources.len()), (None, 3));
+
+    // n starts fresh without saving. The pipe stays.
+    app.run_command_line("new");
+    press(&mut app, KeyCode::Char('n'));
     assert_eq!(app.sources.len(), 1);
     assert!(app.sources[0].is_stdin());
+    assert_eq!(info_text(&app), "new session");
 
     // As saved (looking at another tab or tile is no change): no question.
     app.add_path(&paths[0]).unwrap();
@@ -861,15 +874,49 @@ fn new_asks_only_when_something_is_not_saved() {
     app.sources[1].set_focus(0);
     assert!(!app.has_unsaved_changes());
     app.run_command_line("new");
-    assert!(!app.confirm_new);
+    assert_eq!(app.save_question, None);
     assert_eq!(app.sources.len(), 1);
 
-    // A filter opened after saving is a change.
+    // A session that isn't there is said at once, before any question.
     app.add_path(&paths[1]).unwrap();
-    app.mark_saved();
+    app.run_command_line("load tilog-test-no-such-session");
+    assert_eq!(app.save_question, None);
+    assert!(
+        error_text(&app).contains("no session named"),
+        "{}",
+        error_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn what_is_open_at_quit_comes_back_with_continue() {
+    let (dir, paths) = logs("continue", 2);
+    let state = dir.join("state");
+    let mut app = App::new();
+    app.remember_in(&state).unwrap();
+    assert!(
+        !state.join("last.toml").exists(),
+        "nothing open, nothing written"
+    );
+
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
     app.tab = 2;
     app.run_command_line("filter line");
-    assert!(app.has_unsaved_changes());
+    app.remember_in(&state).unwrap();
+
+    let mut again = App::new();
+    again.continue_from(&state).unwrap();
+    assert_eq!(again.sources.len(), 2);
+    assert_eq!(again.tab, 2);
+    assert_eq!(again.sources[1].tiles().len(), 2, "with its filter");
+    assert_eq!(info_text(&again), "continued where you left off");
+
+    // Nothing remembered yet: said plainly.
+    let err = App::new().continue_from(&dir.join("empty")).unwrap_err();
+    assert!(err.to_string().starts_with("nothing to continue"), "{err}");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

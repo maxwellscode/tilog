@@ -79,6 +79,7 @@ impl Tilog {
             .args(args)
             .current_dir(&scratch.0)
             .env("XDG_CONFIG_HOME", scratch.path("config"))
+            .env("XDG_STATE_HOME", scratch.path("state"))
             .env("TERM", "xterm-256color")
             .env_remove("NO_COLOR")
             .envs(env.iter().copied())
@@ -328,6 +329,35 @@ fn a_saved_session_opens_the_same_sources_again() {
     let tilog = Tilog::start(&scratch, &["-s", "e2e"]);
     tilog.wait_for("from the first log");
     tilog.wait_for("from the second log");
+}
+
+#[test]
+fn new_asks_to_save_and_continue_brings_back_what_was_open() {
+    let scratch = Scratch::new("continue");
+    fs::write(scratch.path("first.log"), "from the first log\n").unwrap();
+    fs::write(scratch.path("second.log"), "from the second log\n").unwrap();
+    let mut tilog = Tilog::start(&scratch, &["first.log", "second.log"]);
+    tilog.wait_for("from the second log");
+
+    // Not saved: :new asks, y asks for a name, and once saved the new session starts.
+    tilog.command("new");
+    tilog.wait_for("save current session? (y/n, Esc cancels)");
+    tilog.keys("y");
+    tilog.keys("both\r");
+    tilog.wait_for("new session");
+    assert!(scratch.path("config/tilog/sessions/both.toml").exists());
+
+    // Loading it asks nothing: nothing is open that isn't saved.
+    tilog.command("load both");
+    tilog.wait_for("loaded session both");
+    tilog.keys("q");
+    assert_eq!(tilog.wait_exit().code(), Some(0));
+    assert!(scratch.path("state/tilog/last.toml").exists());
+
+    let tilog = Tilog::start(&scratch, &["--continue"]);
+    tilog.wait_for("continued where you left off");
+    tilog.wait_for("from the first log");
+    tilog.wait_for("session both");
 }
 
 #[test]

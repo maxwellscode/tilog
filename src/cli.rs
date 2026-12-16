@@ -11,6 +11,8 @@ pub const DESCRIPTION: &str = env!("CARGO_PKG_DESCRIPTION");
 pub enum Cli {
     Run {
         session: Option<String>,
+        /// `--continue`: start with what was open when tilog last quit.
+        resume: bool,
         paths: Vec<String>,
     },
     Help,
@@ -33,6 +35,7 @@ pub fn usage() -> String {
          kubectl logs -f pod | {NAME}\n\n\
          OPTIONS:\n    \
          -s, --session <NAME>  Load a saved session (see :save inside {NAME})\n    \
+         --continue            Start with what was open when {NAME} last quit\n    \
          -c, --command <CMD>   Follow the output of a command (same as cmd:CMD)\n    \
          -h, --help            Print this help\n    \
          -V, --version         Print the version\n    \
@@ -47,6 +50,7 @@ pub fn usage() -> String {
 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
     let mut session = None;
+    let mut resume = false;
     let mut paths = Vec::new();
     let mut args = args.into_iter();
 
@@ -56,6 +60,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
             "-V" | "--version" => return Ok(Cli::Version),
             "--print-config" => return Ok(Cli::PrintConfig),
             "--print-man" => return Ok(Cli::PrintMan),
+            "--continue" => resume = true,
             "-c" | "--command" => match args.next() {
                 Some(command) => paths.push(format!("cmd:{command}")),
                 None => bail!("{arg} needs a command"),
@@ -74,7 +79,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
             _ => paths.push(arg),
         }
     }
-    Ok(Cli::Run { session, paths })
+    if resume && session.is_some() {
+        bail!("--continue and --session both say what to start with: use one");
+    }
+    Ok(Cli::Run {
+        session,
+        resume,
+        paths,
+    })
 }
 
 #[cfg(test)]
@@ -91,6 +103,7 @@ mod tests {
             parse_strs(&["a.log", "-s", "work", "b.log"]).unwrap(),
             Cli::Run {
                 session: Some("work".into()),
+                resume: false,
                 paths: vec!["a.log".into(), "b.log".into()]
             }
         );
@@ -98,6 +111,7 @@ mod tests {
             parse_strs(&["--session=prod"]).unwrap(),
             Cli::Run {
                 session: Some("prod".into()),
+                resume: false,
                 paths: vec![]
             }
         );
@@ -105,9 +119,23 @@ mod tests {
             parse_strs(&[]).unwrap(),
             Cli::Run {
                 session: None,
+                resume: false,
                 paths: vec![]
             }
         );
+    }
+
+    #[test]
+    fn continue_starts_from_the_last_state_and_not_with_a_session_too() {
+        assert_eq!(
+            parse_strs(&["--continue", "a.log"]).unwrap(),
+            Cli::Run {
+                session: None,
+                resume: true,
+                paths: vec!["a.log".into()]
+            }
+        );
+        assert!(parse_strs(&["--continue", "-s", "work"]).is_err());
     }
 
     #[test]
@@ -116,6 +144,7 @@ mod tests {
             parse_strs(&["-c", "journalctl -fu app", "ssh:h:/x", "a.log"]).unwrap(),
             Cli::Run {
                 session: None,
+                resume: false,
                 paths: vec![
                     "cmd:journalctl -fu app".into(),
                     "ssh:h:/x".into(),
@@ -164,6 +193,7 @@ mod tests {
             "--command",
             "--print-config",
             "--print-man",
+            "--continue",
         ];
         for option in options.iter().chain(&["-h", "--help", "-V", "--version"]) {
             assert!(man.contains(option), "no {option} in the man page");

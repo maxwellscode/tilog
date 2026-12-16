@@ -80,8 +80,8 @@ impl App {
         }
         self.notice = None;
         self.selection = None;
-        if self.confirm_new {
-            self.on_confirm_key(key);
+        if self.save_question.is_some() {
+            self.on_save_question_key(key);
             return;
         }
         if self.prompt.open.is_none() && self.sources_box.is_some() {
@@ -109,18 +109,6 @@ impl App {
         self.refresh_preview();
     }
 
-    /// The answer to `:new`'s question: `y` starts fresh, any other key keeps everything.
-    fn on_confirm_key(&mut self, key: KeyEvent) {
-        self.confirm_new = false;
-        if key.code == KeyCode::Char('y')
-            && key.modifiers.difference(KeyModifiers::SHIFT).is_empty()
-        {
-            self.start_fresh();
-        } else {
-            self.info("nothing closed");
-        }
-    }
-
     /// Ctrl+C is easy to press by accident, so one alone does not quit: it backs out of what is
     /// open (a prompt, the help, the sources box) and says how to
     /// quit. A second one right after does.
@@ -134,7 +122,8 @@ impl App {
         }
         self.selection = None;
         self.show_help = false;
-        self.confirm_new = false;
+        self.save_question = None;
+        self.after_save = None;
         // A prompt opened from the sources box goes first; the box with the next Ctrl+C.
         if self.prompt.open.is_none() {
             self.sources_box = None;

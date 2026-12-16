@@ -3,13 +3,14 @@
 
 use super::{Added, App, MAX_SOURCES};
 use crate::config;
-use crate::session::{Session, SourceState};
+use crate::session::{self, Session, SourceState};
 use crate::source::Source;
 use crate::theme::Theme;
 use anyhow::Result;
 use anyhow::bail;
 use std::collections::HashMap;
 use std::mem;
+use std::path::Path;
 
 impl App {
     /// Opens a source and selects it on the overview. `text` is a file, `ssh:host:/path`,
@@ -65,7 +66,69 @@ impl App {
     /// skipped (and reported) rather than failing the whole load.
     pub fn load_session(&mut self, name: &str) -> Result<()> {
         let session = Session::load(name)?;
+        let problems = self.restore(&session);
+        self.session_name = Some(name.to_string());
+        self.mark_saved();
+        match problems.first() {
+            None => self.info(format!("loaded session {name}")),
+            Some(first) => self.error(format!(
+                "loaded {name}, skipped {}: {first}",
+                problems.len()
+            )),
+        }
+        Ok(())
+    }
 
+    /// `--continue`: everything as it was when tilog last quit. If a named session was loaded
+    /// then, it is that session again, with whatever was changed and not saved.
+    pub fn continue_last(&mut self) -> Result<()> {
+        self.continue_from(&session::state_dir()?)
+    }
+
+    /// `continue_last`, with the state in `dir`.
+    pub(super) fn continue_from(&mut self, dir: &Path) -> Result<()> {
+        let session = match Session::load_from(dir, session::LAST) {
+            Ok(session) => session,
+            Err(_) => bail!("nothing to continue: tilog remembers what is open when it quits"),
+        };
+        let problems = self.restore(&session);
+        self.session_name.clone_from(&session.name);
+        // Whether the changes since then are saved: compare with the named session as it is.
+        self.saved = session
+            .name
+            .as_deref()
+            .and_then(|name| Session::load(name).ok())
+            .map(comparable);
+        match problems.first() {
+            None => self.info("continued where you left off"),
+            Some(first) => self.error(format!("continued, skipped {}: {first}", problems.len())),
+        }
+        Ok(())
+    }
+
+    /// On quit: what is open becomes the state `--continue` brings back. Nothing open, nothing
+    /// written, so quitting an empty tilog keeps the state from before. Failing to write it is
+    /// only noted in the log file: tilog is quitting, there is no screen left to say it on.
+    pub(super) fn remember_last(&self) {
+        let written = session::state_dir().and_then(|dir| self.remember_in(&dir));
+        if let Err(err) = written {
+            crate::diag::log(&format!("could not remember what was open: {err:#}"));
+        }
+    }
+
+    /// `remember_last`, into `dir`.
+    pub(super) fn remember_in(&self, dir: &Path) -> Result<()> {
+        let mut session = self.snapshot();
+        if !session.sources.is_empty() {
+            session.name.clone_from(&self.session_name);
+            session.save_in(dir, session::LAST)?;
+        }
+        Ok(())
+    }
+
+    /// Opens what `session` lists in place of everything open (except standard input).
+    /// Returns what could not be opened.
+    fn restore(&mut self, session: &Session) -> Vec<String> {
         // Standard input can't be reopened from a session: what was piped in stays open, first.
         let (mut sources, rest): (Vec<Source>, Vec<Source>) = mem::take(&mut self.sources)
             .into_iter()
@@ -132,29 +195,7 @@ impl App {
             (session.tab + kept).min(self.sources.len())
         };
         self.selected = (session.selected + kept).min(self.sources.len().saturating_sub(1));
-        self.session_name = Some(name.to_string());
-        self.mark_saved();
-
-        match problems.first() {
-            None => self.info(format!("loaded session {name}")),
-            Some(first) => {
-                self.error(format!(
-                    "loaded {name}, skipped {}: {first}",
-                    problems.len()
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    /// `:new`: back to the empty overview, with no session loaded. If what is open has
-    /// changes that no session holds, it asks first (`y` goes ahead, see `on_confirm_key`).
-    pub(super) fn new_session(&mut self) {
-        if self.has_unsaved_changes() {
-            self.confirm_new = true;
-        } else {
-            self.start_fresh();
-        }
+        problems
     }
 
     /// Closes every source and forgets the session. Standard input stays: a pipe can't be
@@ -226,6 +267,7 @@ impl App {
             saved.iter().position(|source| source.id() == id)
         };
         Session {
+            name: None,
             tab: self
                 .tab
                 .checked_sub(1)
