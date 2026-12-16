@@ -54,6 +54,10 @@ impl App {
                 self.sources[index].name()
             );
         }
+        if self.sources_box.is_some() {
+            return "Enter open · a add · e change path · d d close · J/K move · q close"
+                .to_string();
+        }
         if let Some(highlight) = &self.highlight {
             return format!("“{}” · n/N next/previous · Esc clears", highlight.label());
         }
@@ -68,7 +72,7 @@ impl App {
         if self.current_source().is_some() {
             "/ search · & filter · : command · ? help · q back".to_string()
         } else {
-            "/ search · : command · Enter open · ? help · q quit".to_string()
+            "/ search · : command · Enter open · S sources · ? help · q quit".to_string()
         }
     }
 

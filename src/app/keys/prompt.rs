@@ -159,7 +159,7 @@ impl App {
         let split = text.find(char::is_whitespace)?;
         let partial = text[split..].trim_start();
         let kind = match text[..split].to_lowercase().as_str() {
-            "add" | "a" => match partial.split_once(':') {
+            "add" | "a" | "edit" | "e" => match partial.split_once(':') {
                 // `ssh:host` completes the host; once the path part begins, nothing to complete.
                 Some(("ssh", rest)) if !rest.contains(':') => ArgKind::Ssh,
                 Some(("ssh" | "docker" | "kube" | "k8s" | "cmd", _)) => return None,

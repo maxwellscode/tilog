@@ -2,7 +2,8 @@
 //!
 //! This file holds the state (`App`) and the event loop. The behaviour is split by topic into
 //! child modules, each adding methods to `App`: `keys` (keyboard and mouse), `ui` (drawing),
-//! `commands` (the `:` commands), `sources` (opening sources, sessions), `selection` (mouse
+//! `commands` (the `:` commands), `sources` (opening sources, sessions), `manager`
+//! (the sources box: changing, closing and moving sources), `selection` (mouse
 //! selection and copying), `resize` (the sizes of the tiles in a source tab) and `areas` (the
 //! screen layout). Child modules can use this file's
 //! private items: a module may see everything in the modules above it.
@@ -10,6 +11,7 @@
 mod areas;
 mod commands;
 mod keys;
+mod manager;
 mod recall;
 mod resize;
 mod selection;
@@ -20,6 +22,7 @@ mod ui;
 
 use self::areas::Areas;
 use self::keys::Prompt;
+use self::manager::SourcesBox;
 use self::recall::Recall;
 use self::resize::Resize;
 use crate::config::NamedSource;
@@ -191,6 +194,8 @@ pub struct App {
     /// The line between two tiles under the mouse or being dragged.
     resize: Resize,
     show_help: bool,
+    /// The box that lists the open sources (`S`), while it is open.
+    sources_box: Option<SourcesBox>,
     /// How far the help screen is scrolled.
     help_scroll: usize,
     quit: bool,
@@ -217,6 +222,7 @@ impl App {
             selection: None,
             resize: Resize::default(),
             show_help: false,
+            sources_box: None,
             help_scroll: 0,
             quit: false,
             quit_asked: None,

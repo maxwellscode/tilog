@@ -20,15 +20,30 @@ pub(super) fn shorten(text: &str, max: usize) -> String {
 }
 
 impl Tile {
+    /// What a source's command is doing, when that is worth saying: `None` while it runs, and
+    /// for a file. Shown in the tile's title and in the sources box.
+    pub fn state(&self) -> Option<String> {
+        let Content::Source(SourceContent { status, asking, .. }) = &self.content else {
+            return None;
+        };
+        match status {
+            _ if asking.is_some() => Some("waiting for your answer".to_string()),
+            None | Some(Status::Connected) => None,
+            Some(Status::Connecting) => Some("connecting…".to_string()),
+            Some(Status::Retrying { in_secs, why }) => {
+                Some(format!("⟳ retry in {in_secs}s ({})", shorten(why, MAX_WHY)))
+            }
+            Some(Status::Ended { why }) => Some(format!("ended: {}", shorten(why, MAX_WHY))),
+        }
+    }
+
     /// `name` labels a main tile (the source's name or path); filter tiles describe themselves.
     pub fn title(&self, name: &str) -> String {
         match &self.content {
             Content::Source(SourceContent {
                 live_capacity,
                 lines,
-                status,
                 window,
-                asking,
                 ..
             }) => {
                 // Older lines exist on disk. Scrolling up loads them, up to a limit.
@@ -42,15 +57,10 @@ impl Tile {
                     (true, true) => " · history limit (use & to filter)",
                 };
                 // A command's state comes first: when it is not running, that matters most.
-                let state = match status {
-                    _ if asking.is_some() => " · waiting for your answer".to_string(),
-                    None | Some(Status::Connected) => String::new(),
-                    Some(Status::Connecting) => " · connecting…".to_string(),
-                    Some(Status::Retrying { in_secs, why }) => {
-                        format!(" · ⟳ retry in {in_secs}s ({})", shorten(why, MAX_WHY))
-                    }
-                    Some(Status::Ended { why }) => format!(" · ended: {}", shorten(why, MAX_WHY)),
-                };
+                let state = self
+                    .state()
+                    .map(|state| format!(" · {state}"))
+                    .unwrap_or_default();
                 format!(" {name}{state}{more} ")
             }
             Content::Merged { merger, .. } => {

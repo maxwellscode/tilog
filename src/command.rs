@@ -53,6 +53,10 @@ pub enum Command {
     /// Milliseconds added to the timestamps of the current source.
     Offset(i64),
     Add(String),
+    /// Point the selected source somewhere else, keeping its filters and sizes.
+    Edit(String),
+    /// The box that lists the open sources.
+    Sources,
     Overview,
     /// `None` saves under the name of the session that is currently loaded.
     Save(Option<String>),
@@ -123,6 +127,12 @@ pub static SPECS: &[Spec] = &[
         help: "Add a source: file, ssh:host:/path, docker:name, kube:pod, ssh:host:docker:name, cmd:..., or a named one",
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| (!args.is_empty()).then(|| Command::Add(args.join(" "))),
+    },
+    Spec {
+        names: &["edit", "e"],
+        usage: ":edit <path>",
+        help: "Point the selected source somewhere else (a new pod, another file), keeping its filters",
+        build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
     },
     Spec {
         names: &["overview", "o"],
@@ -240,6 +250,12 @@ pub static SPECS: &[Spec] = &[
         usage: ":sessions",
         help: "List saved sessions",
         build: |args| args.is_empty().then_some(Command::Sessions),
+    },
+    Spec {
+        names: &["sources"],
+        usage: ":sources",
+        help: "List the open sources to open, add, change, close or reorder them (S)",
+        build: |args| args.is_empty().then_some(Command::Sources),
     },
     Spec {
         names: &["reload"],
@@ -387,6 +403,7 @@ mod tests {
             [
                 "help",
                 "add",
+                "edit",
                 "overview",
                 "filter",
                 "highlight",
@@ -398,6 +415,7 @@ mod tests {
                 "save",
                 "load",
                 "sessions",
+                "sources",
                 "reload",
                 "follow",
                 "pause",
@@ -408,7 +426,7 @@ mod tests {
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);
-        assert_eq!(names("s"), ["save", "sessions"]);
+        assert_eq!(names("s"), ["save", "sessions", "sources"]);
         assert_eq!(names("g"), ["group", "goto"]);
         assert_eq!(names("h"), ["help", "highlight"]);
         assert_eq!(names("hl"), ["highlight"]);

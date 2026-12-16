@@ -1,0 +1,161 @@
+//! Drawing the sources box: one row per open source with what it is, where it reads from,
+//! how much came in, and whether it is running.
+
+use super::text::{ellipsize_end, ellipsize_start, rate_text, thousands};
+use crate::app::{App, BORDER_ROWS};
+use crate::source::Source;
+use ratatui::Frame;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::{Color, Style, Stylize};
+use ratatui::text::Line;
+use ratatui::widgets::{Block, Clear, Paragraph};
+
+/// The widest the box gets.
+const MAX_WIDTH: u16 = 140;
+/// Rows above the first source: the column names.
+const HEADER_ROWS: u16 = 1;
+/// Widths of the columns other than the path, which gets what is left.
+const NUMBER: usize = 2;
+const NAME: usize = 16;
+const KIND: usize = 6;
+const LINES: usize = 11;
+const RATE: usize = 8;
+const FILTERS: usize = 7;
+const STATE: usize = 26;
+/// The spaces between the columns.
+const GAPS: usize = 7;
+
+impl App {
+    /// Where the box is: centered over the tiles, leaving the tab bar and the status line
+    /// (which holds the prompt that `a` and `e` open) uncovered.
+    pub(in crate::app) fn sources_box_area(&self, screen: Rect) -> Rect {
+        let room = Rect::new(
+            screen.x,
+            screen.y + 1,
+            screen.width,
+            screen.height.saturating_sub(2),
+        );
+        let rows = u16::try_from(self.sources.len().max(1)).unwrap_or(u16::MAX);
+        let width = room.width.saturating_sub(4).min(MAX_WIDTH);
+        let height = (rows + HEADER_ROWS + BORDER_ROWS).min(room.height);
+        Rect::new(
+            room.x + (room.width - width) / 2,
+            room.y + (room.height - height) / 2,
+            width,
+            height,
+        )
+    }
+
+    /// How many sources fit, and the first one shown: the list scrolls to keep the highlighted
+    /// row visible.
+    fn sources_box_window(&self, area: Rect) -> (usize, usize) {
+        let visible = usize::from(area.height.saturating_sub(BORDER_ROWS + HEADER_ROWS)).max(1);
+        let highlighted = self.sources_box.as_ref().map_or(0, |b| b.highlighted);
+        (visible, (highlighted + 1).saturating_sub(visible))
+    }
+
+    /// The source in the row at `at`, if a source's row is there.
+    pub(in crate::app) fn sources_box_row_at(&self, screen: Rect, at: Position) -> Option<usize> {
+        let area = self.sources_box_area(screen);
+        let first = area.y + 1 + HEADER_ROWS;
+        let inside = at.x > area.x && at.x + 1 < area.right();
+        if !inside || at.y < first || at.y + 1 >= area.bottom() {
+            return None;
+        }
+        let (_, offset) = self.sources_box_window(area);
+        let index = offset + usize::from(at.y - first);
+        (index < self.sources.len()).then_some(index)
+    }
+
+    pub(super) fn render_sources_box(&self, frame: &mut Frame) {
+        let Some(sources_box) = &self.sources_box else {
+            return;
+        };
+        let area = self.sources_box_area(frame.area());
+        let inner_width = usize::from(area.width.saturating_sub(BORDER_ROWS));
+        let fixed = NUMBER + NAME + KIND + LINES + RATE + FILTERS + STATE + GAPS;
+        let path_width = inner_width.saturating_sub(fixed).max(10);
+        let row = |cells: [&str; 8]| {
+            let [number, name, kind, path, lines, rate, filters, state] = cells;
+            format!(
+                "{number:>NUMBER$} {:<NAME$} {kind:<KIND$} {:<path_width$} {lines:>LINES$} {rate:>RATE$} {filters:>FILTERS$} {}",
+                ellipsize_end(name, NAME),
+                ellipsize_start(path, path_width),
+                ellipsize_end(state, STATE),
+            )
+        };
+
+        let mut text = vec![
+            Line::from(row([
+                "#", "name", "kind", "reads", "lines", "rate", "filters", "state",
+            ]))
+            .dark_gray(),
+        ];
+        if self.sources.is_empty() {
+            text.push(Line::from("no sources yet · a adds one").dark_gray());
+        }
+        let (visible, offset) = self.sources_box_window(area);
+        for (index, source) in self.sources.iter().enumerate().skip(offset).take(visible) {
+            let main = source.main();
+            let state = main.state().unwrap_or_else(|| {
+                if main.is_following() {
+                    "live"
+                } else {
+                    "paused"
+                }
+                .to_string()
+            });
+            let filters = source.tiles().len() - 1;
+            let line = Line::from(row([
+                &(index + 1).to_string(),
+                source.name(),
+                kind(source),
+                source.path(),
+                &thousands(main.total_lines()),
+                &rate_text(source.rate()),
+                &if filters == 0 {
+                    String::new()
+                } else {
+                    filters.to_string()
+                },
+                &state,
+            ]));
+            let marked = sources_box.closing == Some(index);
+            text.push(if index == sources_box.highlighted {
+                let style = Style::new().bg(if marked { Color::Red } else { Color::DarkGray });
+                line.style(style.bold())
+            } else {
+                line
+            });
+        }
+
+        let title = match &self.session_name {
+            Some(name) => format!(" Sources · session {name} "),
+            None => " Sources · not saved ".to_string(),
+        };
+        let keys = " ↑↓ select · Enter open · a add · e edit · d d close · J K move · q close ";
+        let block = Block::bordered()
+            .title(title)
+            .title_bottom(Line::from(keys).dark_gray())
+            .border_style(Style::new().cyan());
+        frame.render_widget(Clear, area);
+        frame.render_widget(Paragraph::new(text).block(block), area);
+    }
+}
+
+/// What kind of source it is, from how it was written (`ssh:…`, `docker:…`, a path, …).
+fn kind(source: &Source) -> &'static str {
+    if source.is_stdin() {
+        return "stdin";
+    }
+    if source.is_merged() {
+        return "merged";
+    }
+    match source.path().split_once(':').map(|(scheme, _)| scheme) {
+        Some("ssh") => "ssh",
+        Some("docker") => "docker",
+        Some("kube" | "k8s") => "kube",
+        Some("cmd") => "cmd",
+        _ => "file",
+    }
+}

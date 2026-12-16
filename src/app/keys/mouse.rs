@@ -11,6 +11,14 @@ impl App {
         if self.show_help {
             return false;
         }
+        if self.sources_box.is_some() {
+            // A mouse that only moves changes nothing in the box.
+            if mouse.kind == MouseEventKind::Moved {
+                return false;
+            }
+            self.on_sources_box_mouse(mouse, areas);
+            return true;
+        }
         // The lines between tiles first: a press there resizes instead of selecting text.
         if let Some(redraw) = self.on_border_mouse(mouse, areas) {
             return redraw;

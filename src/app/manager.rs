@@ -1,0 +1,144 @@
+//! Managing the open sources: the sources box (`S` or `:sources`), and what can be done to a
+//! source from it or with a command: point it somewhere else (`:edit`), close it, move it.
+
+use super::{App, NO_SOURCE};
+use crate::source::Source;
+use anyhow::{Result, bail};
+
+/// The sources box, while it is open.
+#[derive(Default)]
+pub(super) struct SourcesBox {
+    /// The row that is highlighted: a position in `App::sources`.
+    pub(super) highlighted: usize,
+    /// `d` was pressed once on this row: a second `d` closes it.
+    pub(super) closing: Option<usize>,
+}
+
+impl App {
+    /// `S` or `:sources`. The row of the source that is showing (or selected) starts out
+    /// highlighted.
+    pub(super) fn open_sources_box(&mut self) {
+        self.show_help = false;
+        self.sources_box = Some(SourcesBox {
+            highlighted: self.tab.checked_sub(1).unwrap_or(self.selected),
+            closing: None,
+        });
+        self.clamp_highlight();
+    }
+
+    pub(super) fn close_sources_box(&mut self) {
+        self.sources_box = None;
+    }
+
+    /// Keeps the highlight on a row that exists, after sources came or went.
+    pub(super) fn clamp_highlight(&mut self) {
+        let last = self.sources.len().saturating_sub(1);
+        if let Some(sources_box) = &mut self.sources_box {
+            sources_box.highlighted = sources_box.highlighted.min(last);
+        }
+    }
+
+    /// The source that `:edit` changes: the row highlighted in the sources box, else the one
+    /// whose tab is open, else the one selected on the overview.
+    fn managed_index(&self) -> usize {
+        match &self.sources_box {
+            Some(sources_box) => sources_box.highlighted,
+            None => self.tab.checked_sub(1).unwrap_or(self.selected),
+        }
+    }
+
+    /// `:edit <path>`: the source reads from somewhere else, for example the new pod after a
+    /// deploy. Its filters, sizes, grouping and clock offset stay, and so does its place (and
+    /// tab number). If the new path can't be opened, the old source stays as it was.
+    pub(super) fn edit_source(&mut self, text: &str) -> Result<String> {
+        let index = self.managed_index();
+        let Some(source) = self.sources.get(index) else {
+            bail!("{NO_SOURCE}");
+        };
+        if source.is_stdin() {
+            bail!("standard input can't be pointed elsewhere: pipe the new input into tilog");
+        }
+        if source.is_merged() {
+            bail!("the merged timeline is made of other sources: change those, then :merge again");
+        }
+
+        // A name from the configuration means its spec, as with `:add`.
+        let text = text.trim();
+        let (spec, name) = match self.named_sources.iter().find(|named| named.name == text) {
+            Some(named) => (named.spec.clone(), Some(named.name.clone())),
+            None => (text.to_string(), None),
+        };
+        let identity = Source::identity_of(&spec)?;
+        if let Some(other) = self.sources.iter().position(|s| s.identity() == identity) {
+            if other == index {
+                return Ok(format!("{} already reads from there", source.name()));
+            }
+            bail!("already open as tab {}", other + 1);
+        }
+
+        let mut state = source.to_state();
+        state.path = spec;
+        state.name = name; // a name from the configuration belonged to the old path
+        let (old_id, old_name) = (source.id(), source.name().to_string());
+        let edited = Source::from_state(&state)?;
+        // Dropping the old source stops its command.
+        self.sources[index] = edited;
+
+        let mut message = format!("{old_name} now reads {}", self.sources[index].path());
+        let in_timeline = self
+            .sources
+            .iter()
+            .any(|s| s.is_merged() && s.members().contains(&old_id));
+        if in_timeline {
+            message += " (the merged timeline still has the old one: :merge again)";
+        }
+        Ok(message)
+    }
+
+    /// Closes source `index`. The tab that is showing and the selection stay on the sources
+    /// they were on; the closed source's own tab goes back to the overview. Returns its name,
+    /// or `None` if there is no such source.
+    pub(super) fn close_source(&mut self, index: usize) -> Option<String> {
+        if index >= self.sources.len() {
+            return None;
+        }
+        // Dropping the source drops its tiles and channels; their threads stop by themselves,
+        // and a command's process is killed.
+        let source = self.sources.remove(index);
+        self.tab = match self.tab {
+            tab if tab == index + 1 => 0,
+            tab if tab > index + 1 => tab - 1,
+            tab => tab,
+        };
+        if self.selected > index {
+            self.selected -= 1;
+        }
+        self.selected = self.selected.min(self.sources.len().saturating_sub(1));
+        self.clamp_highlight();
+        Some(source.name().to_string())
+    }
+
+    /// Moves source `index` one place down (or up), which changes its tab number. The tab that
+    /// is showing and the selection follow their sources. Returns where it went.
+    pub(super) fn move_source(&mut self, index: usize, down: bool) -> Option<usize> {
+        let other = if down {
+            index + 1
+        } else {
+            index.checked_sub(1)?
+        };
+        if other >= self.sources.len() {
+            return None;
+        }
+        self.sources.swap(index, other);
+        let swapped = |position: usize| match position {
+            p if p == index => other,
+            p if p == other => index,
+            p => p,
+        };
+        self.selected = swapped(self.selected);
+        if let Some(open) = self.tab.checked_sub(1) {
+            self.tab = swapped(open) + 1;
+        }
+        Some(other)
+    }
+}

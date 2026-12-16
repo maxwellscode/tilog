@@ -33,6 +33,7 @@ impl App {
             KeyCode::Char('/') => self.open_prompt(Prompt::Search),
             KeyCode::Char('&') => self.open_prompt(Prompt::Filter),
             KeyCode::Char(':') => self.open_prompt(Prompt::Command),
+            KeyCode::Char('S') => self.open_sources_box(),
             KeyCode::Char('?') => {
                 self.show_help = true;
                 self.help_scroll = 0;

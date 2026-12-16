@@ -33,6 +33,11 @@ impl App {
             }
             Command::Quit => self.quit = true,
             Command::Overview => self.tab = 0,
+            Command::Sources => self.open_sources_box(),
+            Command::Edit(path) => match self.edit_source(&path) {
+                Ok(message) => self.info(message),
+                Err(err) => self.error(format!("{err:#}")),
+            },
             Command::Add(path) => match self.add_path(&path) {
                 Ok(Added::New) => {
                     self.info(format!("added {path} (select it and press Enter to open)"));
@@ -222,16 +227,10 @@ impl App {
 
         // Otherwise the source itself goes: the one whose tab is open, or the selected one.
         let index = self.tab.checked_sub(1).unwrap_or(self.selected);
-        if index >= self.sources.len() {
-            self.error(NO_SOURCE);
-            return;
+        match self.close_source(index) {
+            Some(name) => self.info(format!("closed {name}")),
+            None => self.error(NO_SOURCE),
         }
-        // Dropping the source drops its tiles and channels; their threads stop by themselves,
-        // and a command's process is killed.
-        let source = self.sources.remove(index);
-        self.tab = 0;
-        self.selected = self.selected.min(self.sources.len().saturating_sub(1));
-        self.info(format!("closed {}", source.name()));
     }
 
     /// `:merge`: one new tab with the chosen sources interleaved by timestamp. There is only

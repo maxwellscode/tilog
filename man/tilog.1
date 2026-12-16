@@ -138,6 +138,10 @@ arrows move a menu, Ctrl+P and Ctrl+N still step through what was typed.
 \fBTab\fR, \fBShift+Tab\fR
 Select the next and previous window.
 .TP
+\fB+\fR, \fB\-\fR, \fB=\fR
+In a source tab: make the selected tile bigger or smaller; \fB=\fR evens all tiles out again.
+The line between two tiles can also be dragged with the mouse; a double click evens it out.
+.TP
 .B Enter
 On the overview, open the selected source in its tab.
 .TP
@@ -147,14 +151,20 @@ Switch tabs. 0 is the overview.
 .B m
 Jump to the merged timeline.
 .TP
+.B S
+The sources box: every open source with its lines, rate and state. \fBEnter\fR opens one,
+\fBa\fR adds one, \fBe\fR changes its path (its filters stay), \fBd d\fR closes it, and
+\fBJ\fR / \fBK\fR move it down or up.
+.TP
 .B Esc
 Clear the search; then go back to the overview.
 .TP
 .B q
-Back to the overview; on the overview, quit. Ctrl+C always quits.
+Back to the overview; on the overview, quit. Ctrl+C twice in a row quits from anywhere.
 .TP
 mouse
 A click selects a window or a tab, dragging selects text and copies it, the wheel scrolls.
+Dragging the line between two tiles of a source tab resizes them.
 .SH COMMANDS
 Commands are typed after \fB:\fR. A command that takes arguments waits for them when it is picked
 from the menu.
@@ -164,6 +174,14 @@ Show the help.
 .TP
 \fB:add\fR \fIpath\fR
 Add a source: any of the forms under \fBSOURCES\fR.
+.TP
+\fB:edit\fR \fIpath\fR
+Point the selected source somewhere else, for example the new pod after a deploy. Its filters,
+sizes and offset stay, and so does its tab number. If the new path can't be opened, nothing
+changes.
+.TP
+.B :sources
+Open the sources box (\fBS\fR).
 .TP
 .B :overview
 Back to the overview of all sources.
@@ -194,7 +212,8 @@ existing file.
 Close the focused tile (a main tile closes its source).
 .TP
 \fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:sessions\fR
-Save, restore and list sessions: which sources are open, their filters, and the tab.
+Save, restore and list sessions: which sources are open, their filters, the sizes of their tiles,
+and the tab.
 .TP
 .B :reload
 Reload the configuration without restarting.

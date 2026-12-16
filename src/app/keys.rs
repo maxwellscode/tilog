@@ -4,6 +4,7 @@
 //! * **Prompt**: opened by `/` (search), `&` (filter) or `:` (command). The status line becomes
 //!   a text box. `Enter` runs it, `Esc` cancels.
 
+mod manager;
 mod mouse;
 mod normal;
 mod prompt;
@@ -79,6 +80,10 @@ impl App {
         }
         self.notice = None;
         self.selection = None;
+        if self.prompt.open.is_none() && self.sources_box.is_some() {
+            self.on_sources_box_key(key);
+            return;
+        }
         if self.prompt.open.is_none() && self.answer_question(key) {
             return;
         }
@@ -101,7 +106,8 @@ impl App {
     }
 
     /// Ctrl+C is easy to press by accident, so one alone does not quit: it backs out of what is
-    /// open (a prompt, the help) and says how to quit. A second one right after does.
+    /// open (a prompt, the help, the sources box) and says how to
+    /// quit. A second one right after does.
     pub(super) fn on_ctrl_c(&mut self, now: Instant) {
         if self
             .quit_asked
@@ -112,6 +118,10 @@ impl App {
         }
         self.selection = None;
         self.show_help = false;
+        // A prompt opened from the sources box goes first; the box with the next Ctrl+C.
+        if self.prompt.open.is_none() {
+            self.sources_box = None;
+        }
         if self.prompt.open.is_some() {
             self.close_prompt();
             self.prompt.candidates.clear();

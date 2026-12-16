@@ -1,6 +1,7 @@
 //! Drawing. Nothing here changes the app: every function takes `&self` and only reads.
 
 mod help;
+mod manager;
 pub(in crate::app) mod mono;
 mod popups;
 mod status;
@@ -33,6 +34,8 @@ impl App {
             }
         }
         self.render_status(frame, areas.status);
+        // The menu and the matches of a prompt opened from the sources box go over it.
+        self.render_sources_box(frame);
         self.render_menu(frame, &areas);
         self.render_candidates(frame, &areas);
 

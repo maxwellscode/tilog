@@ -727,3 +727,98 @@ fn tiles_of_a_source_tab_resize_with_keys_and_mouse_and_keep_their_size_in_a_ses
     assert_eq!(restored.split(), app.sources[0].split());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn edit_points_a_source_elsewhere_and_keeps_its_filters() {
+    let (dir, paths) = logs("edit", 3);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.add_path(&paths[1]).unwrap();
+    app.tab = 1;
+    app.run_command_line("filter line");
+    app.run_command_line("offset +2h");
+    let before = app.sources[0].to_state();
+
+    app.run_command_line(&format!("edit {}", paths[2]));
+    assert!(info_text(&app).contains("now reads"), "{}", info_text(&app));
+    let after = app.sources[0].to_state();
+    assert!(after.path.ends_with("log2.log"), "{}", after.path);
+    assert_eq!(
+        (after.filters, after.offset_ms),
+        (before.filters, before.offset_ms)
+    );
+    assert_eq!((app.tab, app.sources.len()), (1, 2), "same place, same tab");
+
+    // A path that can't be opened leaves the source as it was.
+    app.run_command_line("edit /nonexistent/tilog/nothing.log");
+    assert!(!error_text(&app).is_empty());
+    assert!(app.sources[0].path().ends_with("log2.log"));
+
+    // Another source's log is refused: it is open already.
+    app.run_command_line(&format!("edit {}", paths[1]));
+    assert_eq!(error_text(&app), "already open as tab 2");
+
+    // Standard input has no path to change.
+    app.sources.push(Source::fake_stdin());
+    app.tab = 3;
+    app.run_command_line(&format!("edit {}", paths[2]));
+    assert!(
+        error_text(&app).contains("standard input"),
+        "{}",
+        error_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
+    let (dir, paths) = logs("box", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.tab = 2; // the second source is showing
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, ch: char| {
+        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    };
+    let names =
+        |app: &App| -> Vec<String> { app.sources.iter().map(|s| s.name().to_string()).collect() };
+
+    press(&mut app, 'S');
+    assert_eq!(
+        app.sources_box.as_ref().unwrap().highlighted,
+        1,
+        "starts on the open tab"
+    );
+
+    // J moves it down: its tab number changes, and the tab that shows it follows.
+    press(&mut app, 'J');
+    assert_eq!(names(&app), ["log0.log", "log2.log", "log1.log"]);
+    assert_eq!(app.tab, 3);
+    assert_eq!(app.sources_box.as_ref().unwrap().highlighted, 2);
+    press(&mut app, 'K');
+    assert_eq!(names(&app), ["log0.log", "log1.log", "log2.log"]);
+
+    // One d only asks; another key in between forgets it.
+    press(&mut app, 'd');
+    assert!(info_text(&app).contains("press d again"));
+    press(&mut app, 'j');
+    press(&mut app, 'k');
+    press(&mut app, 'd');
+    press(&mut app, 'd');
+    assert_eq!(names(&app), ["log0.log", "log2.log"]);
+    assert_eq!(app.tab, 0, "the closed source's own tab is gone");
+
+    // e opens the prompt with the path to change, the box stays underneath; Esc comes back.
+    press(&mut app, 'e');
+    assert!(app.prompt.input.text().starts_with("edit /"));
+    app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
+    assert!(app.prompt.open.is_none() && app.sources_box.is_some());
+
+    // Enter opens the highlighted source's tab and closes the box.
+    app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &areas);
+    assert!(app.sources_box.is_none());
+    assert_eq!(app.tab, 2);
+    std::fs::remove_dir_all(dir).unwrap();
+}
