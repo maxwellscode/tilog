@@ -71,9 +71,9 @@ impl Tile {
                     .current_index()
                     .map_or(String::new(), |i| format!("{}/", i + 1));
                 format!(
-                    " filter: {} · {at}{} matches · live only ",
+                    " filter: {} · {at}{} · live only ",
                     view.filter().label(),
-                    view.len()
+                    matches(view.len())
                 )
             }
             Content::Filter(view) => {
@@ -88,11 +88,16 @@ impl Tile {
                     .current_index()
                     .map_or(String::new(), |i| format!("{}/", i + 1));
                 format!(
-                    " filter: {} · {at}{} matches{scanning} ",
+                    " filter: {} · {at}{}{scanning} ",
                     view.filter().label(),
-                    view.len()
+                    matches(view.len())
                 )
             }
         }
     }
+}
+
+/// `1 match`, `2 matches`.
+fn matches(count: usize) -> String {
+    format!("{count} {}", if count == 1 { "match" } else { "matches" })
 }

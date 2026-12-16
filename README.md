@@ -63,10 +63,10 @@ tilog app.log.2.gz                           # compressed logs are unpacked with
 
 Keys follow `less`: `j k Space b g G` scroll, `/` searches, `&` filters (`&!` leaves out), `:` runs a command
 (`:add`, `:merge`, `:save`, ...), `?` shows all keys, `1`-`9` open a source, `q` goes back.
-In a filter pane, `n` / `N` step through its matches and the main pane shows each one in
+In a filter tile, `n` / `N` step through its matches and the main tile shows each one in
 its place in the file.
 
-![A filter on ERROR next to the log it was made from: the main pane shows the match in its place](docs/screenshot-filter.png)
+![A filter on ERROR next to the log it was made from: the main tile shows the match in its place](docs/screenshot-filter.png)
 
 Colors and named sources live in `~/.config/tilog/config.toml`
 (`tilog --print-config` prints the defaults). Example logs and a live writer for trying

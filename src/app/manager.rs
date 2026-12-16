@@ -90,7 +90,7 @@ impl App {
             .iter()
             .any(|s| s.is_merged() && s.members().contains(&old_id));
         if in_timeline {
-            message += " (the merged timeline still has the old one: :merge again)";
+            message += " (:merge again to update the merged timeline)";
         }
         Ok(message)
     }

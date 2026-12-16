@@ -309,7 +309,7 @@ fn write_saves_the_lines_of_the_tile() {
 
     // Not over an existing file, unless asked.
     tilog.command("write saved.txt");
-    tilog.wait_for("exists (:write -f replaces it)");
+    tilog.wait_for("exists: :write -f replaces it");
 }
 
 #[test]

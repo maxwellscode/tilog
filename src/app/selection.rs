@@ -49,7 +49,7 @@ impl App {
             }
             Err(err) => {
                 self.error(format!(
-                    "not copied: {err:#} (Shift+drag selects with the terminal)"
+                    "not copied ({err:#}): Shift+drag selects with the terminal"
                 ));
             }
         }

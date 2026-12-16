@@ -136,7 +136,7 @@ impl App {
             });
         }
         if let Some(position) = wrapped {
-            self.info(format!("{position} (wrapped around)"));
+            self.info(format!("{position} (matches wrapped around)"));
         }
     }
 
@@ -144,7 +144,7 @@ impl App {
     pub(super) fn next_error(&mut self, forward: bool, height: usize) {
         match self.with_target(|tile| tile.find_error(forward, height)) {
             Some(Some(false)) => {}
-            Some(Some(true)) => self.info("wrapped around"),
+            Some(Some(true)) => self.info("error lines wrapped around"),
             Some(None) => self.error("no error lines in what is loaded"),
             None => self.error(NO_SOURCE),
         }

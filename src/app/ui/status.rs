@@ -1,6 +1,6 @@
 //! The bottom line: the prompt, or a message and the stats.
 
-use super::text::{ellipsize_end, rate_text, thousands};
+use super::text::{count, ellipsize_end, rate_text};
 use crate::app::App;
 use crate::source::Source;
 use crate::tile::Tile;
@@ -23,23 +23,23 @@ impl App {
                 let lines: u64 = self.sources.iter().map(|s| s.main().total_lines()).sum();
                 let rate: f64 = self.sources.iter().map(Source::rate).sum();
                 format!(
-                    "{session}{} sources · {} lines · {}",
-                    self.sources.len(),
-                    thousands(lines),
+                    "{session}{} · {} · {}",
+                    count(self.sources.len() as u64, "source", "sources"),
+                    count(lines, "line", "lines"),
                     rate_text(rate)
                 )
             }
             Some(source) => {
                 let main = source.main();
                 let mut text = format!(
-                    "{session}{} lines · {} · {} filters",
-                    thousands(main.total_lines()),
+                    "{session}{} · {} · {}",
+                    count(main.total_lines(), "line", "lines"),
                     rate_text(source.rate()),
-                    source.tiles().len() - 1,
+                    count(source.tiles().len() as u64 - 1, "filter", "filters"),
                 );
                 // If a filter tile is focused, its match count too.
                 if let Some(matches) = source.tiles()[source.focus()].matches() {
-                    text += &format!(" · {} matches", thousands(matches as u64));
+                    text += &format!(" · {}", count(matches as u64, "match", "matches"));
                 }
                 text
             }
@@ -66,7 +66,7 @@ impl App {
                 .tile_ref(self.target_index())
                 .is_some_and(Tile::is_filter);
         if in_filter {
-            return "scroll, then n/N step from there · Tab, G: main pane back to live · +/- size · ? help · q back"
+            return "scroll, then n/N step from there · Tab, G: main tile back to live · +/- size · ? help · q back"
                 .to_string();
         }
         if self.current_source().is_some() {

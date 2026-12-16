@@ -15,7 +15,7 @@ defaults = false
 # Colors used for text you search for (type text without a leading / to highlight it).
 # highlight_fg = "black"
 # highlight_bg = "yellow"
-# Background of the entry that `n` / `N` in a filter pane brought the main pane to.
+# Background of the entry that `n` / `N` in a filter tile brought the main tile to.
 # marked_bg = "#2f5f9f"
 
 # Each [[rule]] colors the text matched by a regular expression.

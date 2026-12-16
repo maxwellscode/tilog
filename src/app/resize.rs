@@ -52,12 +52,12 @@ impl App {
         };
         let (focus, count) = (source.focus(), source.tiles().len());
         if count < 2 {
-            self.info("+ and - share the room between tiles: open a filter with & first");
+            self.error("no filter tiles to resize: open one with & first");
         } else if !source.split_mut().resize(focus, grow, areas.body, count) {
-            self.info(if grow {
-                "no room left to make this tile bigger"
+            self.error(if grow {
+                "this tile can't get bigger: make another one smaller first"
             } else {
-                "this tile is as small as it gets"
+                "this tile can't get smaller"
             });
         }
         true

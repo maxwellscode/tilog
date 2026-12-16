@@ -410,7 +410,7 @@ impl App {
                 }
             } else if self.tab != index + 1 {
                 let name = self.sources[index].name().to_string();
-                self.info(format!("{name} asks to log in: see the overview"));
+                self.info(format!("{name} asks to log in (see the overview)"));
             }
         }
     }

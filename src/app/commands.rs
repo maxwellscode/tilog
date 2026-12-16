@@ -40,11 +40,11 @@ impl App {
             },
             Command::Add(path) => match self.add_path(&path) {
                 Ok(Added::New) => {
-                    self.info(format!("added {path} (select it and press Enter to open)"));
+                    self.info(format!("added {path} (Enter opens it)"));
                 }
                 Ok(Added::Existing(index)) => {
                     self.info(format!(
-                        "already open as tab {}: selected, not added again",
+                        "selected tab {} (already open, not added again)",
                         index + 1
                     ));
                 }
@@ -98,7 +98,9 @@ impl App {
                 };
                 let result = source.open_filter(&spec);
                 match result {
-                    Ok(()) => self.info("new filter tile (Tab switches tiles, :close closes)"),
+                    Ok(()) => {
+                        self.info("opened a filter tile (Tab switches tiles, :close closes it)")
+                    }
                     Err(err) => self.error(format!("{err:#}")),
                 }
             }
@@ -154,7 +156,7 @@ impl App {
                 self.info(format!("wrote {count} lines to {}{note}", path.display()));
             }
             Some(Err(err)) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                self.error(format!("{} exists (:write -f replaces it)", path.display()));
+                self.error(format!("{} exists: :write -f replaces it", path.display()));
             }
             Some(Err(err)) => self.error(format!("cannot write {}: {err}", path.display())),
             None => self.error(NO_SOURCE),
@@ -190,10 +192,8 @@ impl App {
         match (opened, failed) {
             (0, None) => self.error(NO_SOURCE),
             (0, Some(err)) => self.error(err),
-            (n, None) => self.info(format!("new filter tile on {n} sources")),
-            (n, Some(err)) => {
-                self.error(format!("filter opened on {n} sources, not on all: {err}"))
-            }
+            (n, None) => self.info(format!("opened a filter tile on {n} sources")),
+            (n, Some(err)) => self.error(format!("filter opened on only {n} sources: {err}")),
         }
     }
 
@@ -202,7 +202,7 @@ impl App {
         if let Some(source) = self.current_source_mut() {
             let closed = source.close_filters();
             match closed {
-                0 => self.info("no filter tiles to clear"),
+                0 => self.error("no filter tiles to clear"),
                 1 => self.info("closed 1 filter tile"),
                 n => self.info(format!("closed {n} filter tiles")),
             }

@@ -112,12 +112,12 @@ First line, and last line with following (also Home, End and \fBF\fR).
 Scroll sideways.
 .TP
 \fB/\fItext\fR
-Search: mark the text in every window and jump to the first match. A pattern without capital
+Search: mark the text in every tile and jump to the first match. A pattern without capital
 letters ignores case.
 .TP
 \fBn N\fR
-Next and previous search match. In a filter pane: the next and previous entry of the filter (or
-search hit, if a search is on), shown in the main pane. After scrolling the pane they start
+Next and previous search match. In a filter tile: the next and previous entry of the filter (or
+search hit, if a search is on), shown in the main tile. After scrolling the tile they start
 from the top of what is shown.
 .TP
 \fB] [\fR
@@ -136,7 +136,7 @@ In a prompt: the searches, filters and commands typed before, each prompt its ow
 arrows move a menu, Ctrl+P and Ctrl+N still step through what was typed.
 .TP
 \fBTab\fR, \fBShift+Tab\fR
-Select the next and previous window.
+Select the next and previous tile.
 .TP
 \fB+\fR, \fB\-\fR, \fB=\fR
 In a source tab: make the selected tile bigger or smaller; \fB=\fR evens all tiles out again.
@@ -163,7 +163,7 @@ Clear the search; then go back to the overview.
 Back to the overview; on the overview, quit. Ctrl+C twice in a row quits from anywhere.
 .TP
 mouse
-A click selects a window or a tab, dragging selects text and copies it, the wheel scrolls.
+A click selects a tile or a tab, dragging selects text and copies it, the wheel scrolls.
 Dragging the line between two tiles of a source tab resizes them.
 .SH COMMANDS
 Commands are typed after \fB:\fR. A command that takes arguments waits for them when it is picked
@@ -192,7 +192,7 @@ as a regular expression, \fB\-i\fR ignores case, and \fB\-v\fR (or a text starti
 keeps the entries that do not match. A filter opened in a filter tile narrows it down further.
 .TP
 \fB:highlight\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
-Mark text in every window, like a search with flags. Without text it clears the marks.
+Mark text in every tile, like a search with flags. Without text it clears the marks.
 .TP
 \fB:group\fR [\fBauto\fR|\fBoff\fR|\fIregex\fR]
 How lines form one entry: indented lines continue the one above (\fBauto\fR), none do (\fBoff\fR),

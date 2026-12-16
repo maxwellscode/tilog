@@ -64,7 +64,7 @@ const KEYS: &[(&str, &str)] = &[
     ),
     (
         "n N",
-        "next / previous search match; in a filter pane its entries (or the search hits, if a search is on), shown in the main pane. Scroll the pane first to start near the one you want",
+        "next / previous search match; in a filter tile its entries (or the search hits, if a search is on), shown in the main tile. Scroll the tile first to start near the one you want",
     ),
     (
         "] [",
@@ -82,7 +82,7 @@ const KEYS: &[(&str, &str)] = &[
         "↑ ↓ Ctrl+P N",
         "in a prompt: earlier searches, filters and commands",
     ),
-    ("Tab Shift+Tab", "select the next / previous window"),
+    ("Tab Shift+Tab", "select the next / previous tile"),
     (
         "+ - =",
         "in a source tab: the selected tile bigger / smaller, = evens them out. Or drag the line between two tiles (double click evens it)",
@@ -107,7 +107,7 @@ const KEYS: &[(&str, &str)] = &[
     ),
     (
         "mouse",
-        "click selects a window or tab; drag selects text and copies it; wheel scrolls",
+        "click selects a tile or tab; drag selects text and copies it; wheel scrolls",
     ),
 ];
 

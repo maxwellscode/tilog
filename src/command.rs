@@ -169,7 +169,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["highlight", "hl"],
         usage: ":highlight [-r] [-i] [text]",
-        help: "Mark text in every window, like / search with flags; no text clears",
+        help: "Mark text in every tile, like / search with flags; no text clears",
         build: |args| {
             let (flags, rest) = split_flags(args);
             let pattern = (!rest.is_empty()).then(|| rest.join(" "));

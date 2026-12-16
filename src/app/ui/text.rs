@@ -1,5 +1,10 @@
 //! Small text helpers for the screen.
 
+/// `count(1, "line", "lines")` is `1 line`, `count(1234, …)` is `1,234 lines`.
+pub(super) fn count(n: u64, one: &str, many: &str) -> String {
+    format!("{} {}", thousands(n), if n == 1 { one } else { many })
+}
+
 /// `1234567` becomes `1,234,567`.
 pub(super) fn thousands(n: u64) -> String {
     let digits = n.to_string();
