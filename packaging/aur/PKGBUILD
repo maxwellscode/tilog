@@ -1,0 +1,41 @@
+# Maintainer: Max Bader <max.bader@me.com>
+# The AUR package tilog, built from source. scripts/fill-packaging.sh <version> fills in the
+# version and the checksum; then `makepkg --printsrcinfo > .SRCINFO` on Arch.
+pkgname=tilog
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Small, fast, read-only terminal viewer for live and production logs'
+arch=('x86_64' 'aarch64')
+url='https://github.com/maxwellscode/tilog'
+license=('MIT')
+depends=('gcc-libs')
+makedepends=('cargo')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('@SHA_source@')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo test --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/tilog "$pkgdir/usr/bin/tilog"
+  install -Dm644 man/tilog.1 "$pkgdir/usr/share/man/man1/tilog.1"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

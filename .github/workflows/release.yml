@@ -68,6 +68,26 @@ jobs:
       - name: Package
         run: scripts/package.sh ${{ matrix.target }}
 
+      - name: Install the .deb and .rpm tools
+        if: matrix.musl
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+
+      # The static binary goes into a .deb and an .rpm too, and both are installed here once.
+      - name: Debian and RPM packages
+        if: matrix.musl
+        shell: bash
+        run: |
+          target=${{ matrix.target }}
+          cargo deb --no-build --no-strip --target "$target" --output dist/
+          cargo generate-rpm --target "$target" --arch "${target%%-*}" --output dist/
+          cd dist
+          for f in *.deb *.rpm; do shasum -a 256 "$f" > "$f.sha256"; done
+          sudo dpkg -i ./*.deb && tilog --version && sudo dpkg -r tilog
+          docker run --rm -v "$PWD:/dist" fedora:latest \
+            sh -c 'dnf install -y -q /dist/*.rpm && tilog --version && rpm -ql tilog'
+
       - uses: actions/upload-artifact@v7
         with:
           name: tilog-${{ matrix.target }}

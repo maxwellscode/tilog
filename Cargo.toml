@@ -11,7 +11,7 @@ homepage = "https://maxwellscode.github.io/tilog/"
 keywords = ["logs", "tui", "tail", "monitoring"]
 categories = ["command-line-utilities"]
 # The example logs are large and only the tests read them: they are not part of the package.
-exclude = ["/examples", "/docs", "/.github", "/.devcontainer"]
+exclude = ["/examples", "/docs", "/.github", "/.devcontainer", "/packaging"]
 
 [dependencies]
 anyhow = "1.0.104"
@@ -36,6 +36,30 @@ undocumented_unsafe_blocks = "deny"
 lto = true
 codegen-units = 1
 strip = true
+
+# .deb and .rpm packages, made by the release workflow from the static Linux builds with cargo-deb
+# and cargo-generate-rpm (`--target` puts the target's folder into the binary's path).
+[package.metadata.deb]
+maintainer = "Max Bader <max.bader@me.com>"
+section = "utils"
+extended-description = """\
+tilog feels like less and tail, works with no configuration and never changes a log or a \
+server. It follows files, standard input, ssh, docker, kubectl and any command that prints \
+lines, side by side in tiles, with filters, search, a merged timeline and saved sessions."""
+assets = [
+  ["target/release/tilog", "usr/bin/", "755"],
+  ["man/tilog.1", "usr/share/man/man1/", "644"],
+  ["README.md", "usr/share/doc/tilog/", "644"],
+  ["CHANGELOG.md", "usr/share/doc/tilog/", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+  { source = "target/release/tilog", dest = "/usr/bin/tilog", mode = "755" },
+  { source = "man/tilog.1", dest = "/usr/share/man/man1/tilog.1", mode = "644", doc = true },
+  { source = "README.md", dest = "/usr/share/doc/tilog/README.md", mode = "644", doc = true },
+  { source = "LICENSE", dest = "/usr/share/licenses/tilog/LICENSE", mode = "644" },
+]
 
 [dev-dependencies]
 vt100 = "0.18.1"

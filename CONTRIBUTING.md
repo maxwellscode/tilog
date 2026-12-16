@@ -65,7 +65,20 @@ for the Linux and Apple silicon ones, and attaches the archives and `SHA256SUMS`
 3. Tag the release itself: `git tag v0.2.0 && git push origin v0.2.0`. The workflow refuses a tag that
    does not belong to the version in `Cargo.toml`.
 
-`scripts/package.sh <target>` makes the same archive from a local build.
+`scripts/package.sh <target>` makes the same archive from a local build. For the Linux builds the
+workflow also makes a `.deb` and an `.rpm` (with cargo-deb and cargo-generate-rpm, from
+`[package.metadata.deb]` and `[package.metadata.generate-rpm]` in `Cargo.toml`) and installs each
+once on Ubuntu and Fedora.
+
+After the release is on GitHub:
+
+4. `cargo publish` puts it on crates.io (`cargo publish --dry-run` first).
+5. `scripts/fill-packaging.sh 0.2.0` writes `dist/tilog.rb` and `dist/PKGBUILD` with the version and
+   checksums of the release, from the templates in `packaging/`.
+6. Homebrew: copy `dist/tilog.rb` to `Formula/tilog.rb` in the tap
+   (`maxwellscode/homebrew-tap`), then `brew install maxwellscode/tap/tilog` to try it.
+7. AUR: copy `dist/PKGBUILD` into the AUR repository of `tilog`, then on Arch run
+   `makepkg -si` to try it and `makepkg --printsrcinfo > .SRCINFO` before committing.
 
 ## Code
 
