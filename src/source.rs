@@ -153,6 +153,19 @@ impl Source {
         merged
     }
 
+    /// This merged timeline built again from `sources` (after one of them was pointed
+    /// elsewhere), keeping its filter tiles, grouping, sizes and focus.
+    pub fn remerged(&self, sources: &[&Source]) -> Result<Self> {
+        let mut merged = Self::merged(sources);
+        merged.group = self.group.clone();
+        for filter in self.tiles.iter().filter_map(Tile::filter) {
+            merged.push_filter(Filter::from_specs(&filter.specs())?)?;
+        }
+        merged.split = self.split.clone();
+        merged.set_focus(self.focus);
+        Ok(merged)
+    }
+
     fn assemble(
         path: String,
         name: String,

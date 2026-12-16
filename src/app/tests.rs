@@ -998,3 +998,33 @@ fn goto_with_a_sign_moves_by_that_much_from_the_time_shown() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn edit_keeps_the_source_in_the_merged_timeline() {
+    let (dir, paths) = logs("edit-merge", 3);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.add_path(&paths[1]).unwrap();
+    app.run_command_line("merge");
+    let timeline = app.sources.len() - 1;
+    app.tab = timeline + 1;
+    app.run_command_line("filter line");
+    assert!(app.sources[timeline].is_merged());
+
+    app.tab = 1;
+    app.run_command_line(&format!("edit {}", paths[2]));
+    let edited = app.sources[0].id();
+    let rebuilt = &app.sources[timeline];
+    assert!(rebuilt.is_merged(), "still in its place");
+    assert!(
+        rebuilt.members().contains(&edited),
+        "with the edited source"
+    );
+    assert_eq!(rebuilt.tiles().len(), 2, "and its filter");
+    assert!(
+        !info_text(&app).contains("kept the old one"),
+        "{}",
+        info_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

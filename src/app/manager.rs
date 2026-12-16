@@ -85,12 +85,8 @@ impl App {
         self.sources[index] = edited;
 
         let mut message = format!("{old_name} now reads {}", self.sources[index].path());
-        let in_timeline = self
-            .sources
-            .iter()
-            .any(|s| s.is_merged() && s.members().contains(&old_id));
-        if in_timeline {
-            message += " (:merge again to update the merged timeline)";
+        if let Some(problem) = self.remerge_after_edit(old_id, self.sources[index].id()) {
+            message += &format!(" (the merged timeline kept the old one: {problem})");
         }
         Ok(message)
     }
@@ -102,6 +98,30 @@ impl App {
             .get(self.managed_index())
             .filter(|source| !source.is_stdin() && !source.is_merged())
             .map(Source::path)
+    }
+
+    /// A merged timeline that had the source `old` gets the source `new` in its place, built
+    /// again where it is (same tab, filters and sizes). A timeline that can't be rebuilt stays
+    /// as it was, with the old source's lines; then this says why.
+    fn remerge_after_edit(&mut self, old: u64, new: u64) -> Option<String> {
+        let mut problem = None;
+        for index in 0..self.sources.len() {
+            let timeline = &self.sources[index];
+            if !timeline.is_merged() || !timeline.members().contains(&old) {
+                continue;
+            }
+            let members: Vec<&Source> = timeline
+                .members()
+                .iter()
+                .map(|&id| if id == old { new } else { id })
+                .filter_map(|id| self.sources.iter().find(|source| source.id() == id))
+                .collect();
+            match timeline.remerged(&members) {
+                Ok(rebuilt) => self.sources[index] = rebuilt,
+                Err(err) => problem = Some(format!("{err:#}")),
+            }
+        }
+        problem
     }
 
     /// Closes source `index`. The tab that is showing and the selection stay on the sources
