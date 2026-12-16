@@ -80,6 +80,7 @@ impl App {
             },
             Command::Write { path, force } => self.write(&path, force),
             Command::GotoTime(when) => self.goto_time(&when),
+            Command::GotoBy(ms) => self.goto_by(ms),
             Command::Clear => self.clear(),
             Command::Filter { spec, all: true } => self.filter_everywhere(&spec),
             Command::Filter { spec, all: false } => {
@@ -157,6 +158,16 @@ impl App {
                 self.error(format!("{} exists: :write -f replaces it", path.display()));
             }
             Some(Err(err)) => self.error(format!("cannot write {}: {err}", path.display())),
+            None => self.error(NO_SOURCE),
+        }
+    }
+
+    /// `:goto -5m`: the moment that far from the first line shown, which needs a time.
+    pub(super) fn goto_by(&mut self, ms: i64) {
+        let from = self.with_target(|tile| tile.shown_time());
+        match from {
+            Some(Some(from)) => self.goto_time(&When::at(from + ms)),
+            Some(None) => self.error("no time in the lines shown: scroll to a line that has one"),
             None => self.error(NO_SOURCE),
         }
     }

@@ -31,6 +31,8 @@ pub enum Command {
     Goto(u64),
     /// Jump to a moment in the log.
     GotoTime(When),
+    /// Jump this many milliseconds from the time shown: `:goto -5m`.
+    GotoBy(i64),
     /// A variant can also have named fields, like a struct.
     Filter {
         spec: FilterSpec,
@@ -121,40 +123,40 @@ pub static SPECS: &[Spec] = &[
     // Sources.
     Spec {
         names: &["add", "a"],
-        usage: ":add <path>",
-        help: "Add a source: file, ssh:host:/path, docker:name, kube:pod, ssh:host:docker:name, cmd:..., or a named one",
+        usage: ":add <source>",
+        help: "open: app.log · ssh:web1:/var/log/app.log · kube:prod/api-0",
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| (!args.is_empty()).then(|| Command::Add(args.join(" "))),
     },
     Spec {
         names: &["edit", "e"],
-        usage: ":edit <path>",
-        help: "Point the selected source somewhere else (a new pod, another file), keeping its filters",
+        usage: ":edit <source>",
+        help: "point elsewhere, filters stay: kube:prod/api-7f9c2",
         build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
     },
     Spec {
         names: &["close"],
         usage: ":close",
-        help: "Close the focused tile (a main tile or the overview selection closes its source)",
+        help: "close the focused tile (a main tile closes its source)",
         build: |args| args.is_empty().then_some(Command::Close),
     },
     Spec {
         names: &["sources"],
         usage: ":sources",
-        help: "List the open sources to open, add, change, close or reorder them (S)",
+        help: "list, open, change, close and move sources (S)",
         build: |args| args.is_empty().then_some(Command::Sources),
     },
     Spec {
         names: &["overview", "o"],
         usage: ":overview",
-        help: "Back to the overview of all sources (Esc in a tab)",
+        help: "back to all sources (Esc)",
         build: |args| args.is_empty().then_some(Command::Overview),
     },
     // Looking at a log.
     Spec {
         names: &["filter"],
         usage: ":filter [-a] [-r] [-i] [-v] <text>",
-        help: "New tile with the entries matching text (-a on every source, -r regex, -i ignore case, -v or !text: without it)",
+        help: "tile of matches: ERROR · -i timeout · -v health · -a ERROR",
         build: |args| {
             let (flags, rest) = split_flags(args);
             // Words were split on whitespace, so runs of spaces in the pattern collapse to one.
@@ -178,7 +180,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["highlight", "hl"],
         usage: ":highlight [-r] [-i] [text]",
-        help: "Mark text in every tile, like / search with flags; no text clears",
+        help: "mark text everywhere: order-4711 · -r 5\\d\\d · no text clears",
         build: |args| {
             let (flags, rest) = split_flags(args);
             let pattern = (!rest.is_empty()).then(|| rest.join(" "));
@@ -192,11 +194,12 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["goto", "g"],
-        usage: ":goto <line | time>",
-        help: "Jump to a line number, or to a time like 08:16 or 2026-10-03 08:16:50 (focused tile)",
+        usage: ":goto <line | time | -5m>",
+        help: "jump: 1200 · 08:16 · 2026-10-03 08:16 · -5m · +30s",
         // Slice pattern: matches a slice with exactly one element and names it `n`.
         build: |args| match args {
             [n] if n.parse::<u64>().is_ok() => n.parse().ok().map(Command::Goto),
+            [by] if by.starts_with(['+', '-']) => merge::parse_offset(by).ok().map(Command::GotoBy),
             [] => None,
             _ => When::parse(&args.join(" ")).map(Command::GotoTime),
         },
@@ -204,13 +207,13 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["top"],
         usage: ":top",
-        help: "Jump to the first line (focused tile)",
+        help: "jump to the first line",
         build: |args| args.is_empty().then_some(Command::Top),
     },
     Spec {
         names: &["follow", "f"],
         usage: ":follow [all]",
-        help: "Jump to the newest line and follow: the focused tile, or every tile with all",
+        help: "back to the newest line and follow (all: every tile)",
         build: |args| match args {
             [] => Some(Command::Follow { all: false }),
             ["all"] => Some(Command::Follow { all: true }),
@@ -220,7 +223,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["pause", "p"],
         usage: ":pause [all]",
-        help: "Stop following where you are: the focused tile, or every tile with all",
+        help: "stop following here (all: every tile)",
         build: |args| match args {
             [] => Some(Command::Pause { all: false }),
             ["all"] => Some(Command::Pause { all: true }),
@@ -230,20 +233,20 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["clear"],
         usage: ":clear",
-        help: "In a source tab: close all filter tiles. On the overview: empty the selected view",
+        help: "close all filter tiles (overview: empty the selected view)",
         build: |args| args.is_empty().then_some(Command::Clear),
     },
     Spec {
         names: &["group"],
         usage: ":group [auto|off|regex]",
-        help: "How lines form one entry: indented ones continue (auto), none (off), or a regex that starts one",
+        help: "what one entry is: auto · off · ^\\d{4}-",
         build: |args| Some(Command::Group((!args.is_empty()).then(|| args.join(" ")))),
     },
     // Several sources.
     Spec {
         names: &["merge"],
         usage: ":merge [source...]",
-        help: "One tab with sources interleaved by timestamp (tab numbers like 1 2, or names; default all)",
+        help: "one timeline by timestamp: 1 3 · api web (nothing: all)",
         build: |args| {
             Some(Command::Merge(
                 args.iter().map(|word| (*word).to_string()).collect(),
@@ -252,8 +255,8 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["offset"],
-        usage: ":offset <+2h|-30m|+90s>",
-        help: "Add a time shift to this source's timestamps, then :merge again (clock skew, zones)",
+        usage: ":offset <+2h | -90s>",
+        help: "shift this source's clock, then :merge: +2h · -90s",
         build: |args| match args {
             [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
             _ => None,
@@ -263,7 +266,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["write", "w"],
         usage: ":write [-f] <file>",
-        help: "Save the focused tile's lines to a file (a filter writes all its matches; -f replaces a file)",
+        help: "save the tile's lines: errors.txt · -f errors.txt",
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| {
             let (force, rest) = match args {
@@ -279,7 +282,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["save"],
         usage: ":save [name]",
-        help: "Save sources, filters and tab as a session (name optional once loaded)",
+        help: "save the session: deploy (no name: the loaded one)",
         build: |args| match args {
             [] => Some(Command::Save(None)),
             [name] => Some(Command::Save(Some((*name).to_string()))),
@@ -289,7 +292,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["load"],
         usage: ":load <name>",
-        help: "Replace everything with a saved session",
+        help: "load a session: deploy (Tab lists them)",
         build: |args| match args {
             [name] => Some(Command::Load((*name).to_string())),
             _ => None,
@@ -298,26 +301,26 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["new"],
         usage: ":new",
-        help: "Close every source and start fresh (asks to save first if something is not saved)",
+        help: "close everything and start fresh (asks to save)",
         build: |args| args.is_empty().then_some(Command::New),
     },
     // tilog itself.
     Spec {
         names: &["reload"],
         usage: ":reload",
-        help: "Reload config.toml (colors) without restarting",
+        help: "read config.toml again",
         build: |args| args.is_empty().then_some(Command::Reload),
     },
     Spec {
         names: &["help", "h", "?"],
         usage: ":help",
-        help: "Show this help",
+        help: "all keys and commands",
         build: |args| args.is_empty().then_some(Command::Help),
     },
     Spec {
         names: &["quit", "q", "exit"],
         usage: ":quit",
-        help: "Exit tilog",
+        help: "quit (q on the overview)",
         build: |args| args.is_empty().then_some(Command::Quit),
     },
 ];
@@ -400,6 +403,9 @@ mod tests {
         assert_eq!(parse("/help"), Ok(Command::Help));
         assert_eq!(parse("  /Q  "), Ok(Command::Quit));
         assert_eq!(parse("/goto 42"), Ok(Command::Goto(42)));
+        assert_eq!(parse("goto -5m"), Ok(Command::GotoBy(-300_000)));
+        assert_eq!(parse("goto +90s"), Ok(Command::GotoBy(90_000)));
+        assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
     }
 
@@ -618,7 +624,7 @@ mod tests {
             parse("/add my logs/a b.log"),
             Ok(Command::Add("my logs/a b.log".into()))
         );
-        assert_eq!(parse("/add"), Err(ParseError::Usage(":add <path>")));
+        assert_eq!(parse("/add"), Err(ParseError::Usage(":add <source>")));
         assert_eq!(parse("/o"), Ok(Command::Overview));
     }
 
@@ -661,11 +667,11 @@ mod tests {
         assert_eq!(parse("/"), Err(ParseError::Unknown(String::new())));
         assert_eq!(
             parse("/goto"),
-            Err(ParseError::Usage(":goto <line | time>"))
+            Err(ParseError::Usage(":goto <line | time | -5m>"))
         );
         assert_eq!(
             parse("/goto abc"),
-            Err(ParseError::Usage(":goto <line | time>"))
+            Err(ParseError::Usage(":goto <line | time | -5m>"))
         );
         assert_eq!(parse("/quit now"), Err(ParseError::Usage(":quit")));
     }

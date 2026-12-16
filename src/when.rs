@@ -1,4 +1,5 @@
 //! A moment typed by the user for `:goto`: `08:16:50`, `8:16`, `2026-10-03 08:16` or just a date.
+//! (`:goto -5m` becomes one too: the time shown, moved by that much.)
 //!
 //! It is read in the clock of the log itself (log timestamps without a zone are taken as UTC,
 //! see `timestamp`), and it does not have to match a line: `:goto` lands on the first line at or
@@ -53,6 +54,15 @@ impl When {
         })
     }
 
+    /// Exactly `ms` milliseconds since 1970.
+    pub fn at(ms: i64) -> Self {
+        let day = ms - ms.rem_euclid(DAY_MS);
+        Self {
+            day_start: Some(day),
+            time_of_day: ms - day,
+        }
+    }
+
     /// The moment in milliseconds since 1970. Without a date, the most recent such time of day
     /// that is not after `newest`, the time of the newest line of the log.
     pub fn resolve(&self, newest: i64) -> i64 {
@@ -88,6 +98,17 @@ mod tests {
         assert_eq!(at("2026-10-01T07:00:01"), ms("2026-10-01 07:00:01"));
         assert_eq!(at("2026-10-02"), ms("2026-10-02 00:00:00"));
         assert_eq!(at("08:16:50.250"), ms("2026-10-03 08:16:50"));
+    }
+
+    #[test]
+    fn an_exact_moment_stays_that_moment() {
+        for text in [
+            "2026-10-03 08:16:50",
+            "1969-12-31 23:59:59",
+            "2026-10-03 00:00:00",
+        ] {
+            assert_eq!(When::at(ms(text)).resolve(0), ms(text), "{text}");
+        }
     }
 
     #[test]

@@ -47,7 +47,7 @@ impl App {
         }
     }
 
-    /// `:edit <path>`: the source reads from somewhere else, for example the new pod after a
+    /// `:edit <source>`: the source reads from somewhere else, for example the new pod after a
     /// deploy. Its filters, sizes, grouping and clock offset stay, and so does its place (and
     /// tab number). If the new path can't be opened, the old source stays as it was.
     pub(super) fn edit_source(&mut self, text: &str) -> Result<String> {

@@ -133,7 +133,7 @@ impl App {
             self.prompt.candidates.clear();
         }
         self.quit_asked = Some(now);
-        self.info("press Ctrl+C again to quit (or q on the overview)");
+        self.info("press Ctrl+C again to quit");
     }
 
     fn on_help_key(&mut self, key: KeyEvent, areas: &Areas) {

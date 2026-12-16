@@ -61,7 +61,7 @@ const WHEEL_LINES: u64 = 3;
 /// Columns moved per sideways scroll step.
 const H_STEP: usize = 8;
 
-const NO_SOURCE: &str = "no source yet: add one with :add <path>";
+const NO_SOURCE: &str = "no source yet: add one with :add <source>";
 
 /// A one-line message, shown on the status line until the next key press.
 struct Notice {

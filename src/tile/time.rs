@@ -1,4 +1,4 @@
-//! `:goto <time>`: jumping to a moment in the log.
+//! `:goto <time>` and `:goto -5m`: jumping to a moment in the log.
 
 use std::fs;
 
@@ -44,6 +44,23 @@ impl Tile {
             return self.jump_to_time_in_file(&path, floor, when, now, height);
         }
         self.jump_to_time_in_rows(when, now, height)
+    }
+
+    /// Where `:goto -5m` counts from: the time of the marked line (where a jump, `]` or `n`
+    /// landed) if it is on screen, else of the first line shown that has one.
+    pub fn shown_time(&self) -> Option<i64> {
+        let now = timestamp::now_ms();
+        let skip = self.label_cols();
+        let time_of =
+            |row: &String| timestamp::parse(&row.chars().skip(skip).collect::<String>(), now);
+        let height = self.shown_height.get();
+        let rows = self.visible(height);
+        let marked = self
+            .marked_rows()
+            .and_then(|marked| marked.start.checked_sub(self.top_seq(height)))
+            .and_then(|index| rows.get(usize::try_from(index).ok()?))
+            .and_then(time_of);
+        marked.or_else(|| rows.iter().find_map(time_of))
     }
 
     fn jump_to_time_in_file(

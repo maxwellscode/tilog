@@ -960,3 +960,41 @@ fn edit_picked_from_the_menu_starts_from_the_current_path() {
     assert_eq!(app.prompt.input.text(), "edit ");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn goto_with_a_sign_moves_by_that_much_from_the_time_shown() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-goto-by-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("minutes.log");
+    let content: String = (0..60)
+        .map(|m| format!("2026-10-03 08:{m:02}:00 INFO minute {m}\n"))
+        .collect();
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    // Drawing tells the tile how tall it is, as on the screen.
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    let mut draw = |app: &App| {
+        terminal.draw(|frame| app.render(frame)).unwrap();
+    };
+    draw(&app);
+
+    app.run_command_line("goto 08:30");
+    assert_eq!(info_text(&app), "jumped to 08:30:00");
+    draw(&app);
+    app.run_command_line("goto -5m");
+    assert_eq!(
+        info_text(&app),
+        "jumped to 08:25:00",
+        "from the time shown, not the newest"
+    );
+    draw(&app);
+    app.run_command_line("goto +90s");
+    assert_eq!(
+        info_text(&app),
+        "jumped to 08:27:00",
+        "the first line at or after 08:26:30"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

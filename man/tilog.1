@@ -173,10 +173,10 @@ Dragging the line between two tiles of a source tab resizes them.
 Commands are typed after \fB:\fR. A command that takes arguments waits for them when it is picked
 from the menu. They are listed by topic, as in the menu.
 .TP
-\fB:add\fR \fIpath\fR
+\fB:add\fR \fIsource\fR
 Add a source: any of the forms under \fBSOURCES\fR.
 .TP
-\fB:edit\fR \fIpath\fR
+\fB:edit\fR \fIsource\fR
 Point the selected source somewhere else, for example the new pod after a deploy. Its filters,
 sizes and offset stay, and so does its tab number. If the new path can't be opened, nothing
 changes.
@@ -198,9 +198,11 @@ keeps the entries that do not match. A filter opened in a filter tile narrows it
 \fB:highlight\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
 Mark text in every tile, like a search with flags. Without text it clears the marks.
 .TP
-\fB:goto\fR \fIline\fR|\fItime\fR
+\fB:goto\fR \fIline\fR|\fItime\fR|\fB\-5m\fR
 Jump to a line number, or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
-or after that time is shown.
+or after that time is shown. With a sign, the jump is from the line you are looking at (the
+marked one, else the first shown): \fB\-5m\fR goes five minutes back, \fB+30s\fR thirty seconds
+on; \fBh\fR, \fBm\fR, \fBs\fR and \fBms\fR work.
 .TP
 .B :top
 Jump to the first line.
