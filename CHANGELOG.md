@@ -26,6 +26,8 @@ The first public version.
 - Short lines: a timestamp shows its time of day, Spring Boot and Tomcat lines leave out process
   id, thread and package, and JSON and logfmt lines read as time, level and message. `t` shows the
   full lines; search and filters always use them.
+- `w` wraps long lines onto the rows below (indented, so they don't read as lines of their own);
+  by default they are cut at the edge and `h` / `l` scroll sideways.
 - Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the
   sizes.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.

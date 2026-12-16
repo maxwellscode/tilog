@@ -5,10 +5,12 @@ use std::fs;
 use anyhow::{Context, Result, bail};
 
 use crate::history::{self, TimeFound};
+use crate::lines::Lines;
 use crate::timestamp;
 use crate::when::When;
 
 use super::content::SourceContent;
+use super::frozen::Bounded;
 use super::{Content, Tile};
 
 /// Rows read per step while scanning, and the most rows a scan looks at.
@@ -54,10 +56,15 @@ impl Tile {
         let time_of =
             |row: &String| timestamp::parse(&row.chars().skip(skip).collect::<String>(), now);
         let height = self.shown_height.get();
-        let rows = self.visible(height);
+        // The lines on screen when the tile was last drawn (with wrapped lines, fewer than its
+        // rows); before it ever was, the lines the view starts with.
+        let top = self
+            .first_drawn_seq()
+            .unwrap_or_else(|| self.top_seq(height));
+        let rows = Bounded::of(&self.content, self.frozen_end).range(top, height);
         let marked = self
             .marked_rows()
-            .and_then(|marked| marked.start.checked_sub(self.top_seq(height)))
+            .and_then(|marked| marked.start.checked_sub(top))
             .and_then(|index| rows.get(usize::try_from(index).ok()?))
             .and_then(time_of);
         marked.or_else(|| rows.iter().find_map(time_of))

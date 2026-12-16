@@ -93,6 +93,7 @@ impl Tile {
 
     /// In a history window: reads on from disk when the view is about to pass its last line.
     pub(super) fn extend_window(&mut self, height: usize, n: u64) {
+        let tall = self.lines_tall(height);
         let Content::Source(SourceContent {
             path: Some(path),
             window: Some(window),
@@ -101,7 +102,7 @@ impl Tile {
         else {
             return;
         };
-        let needed = self.view.top(&window.lines, height) + height as u64 + n;
+        let needed = self.view.top(&window.lines, tall) + height as u64 + n;
         if needed < window.lines.end_seq() {
             return;
         }

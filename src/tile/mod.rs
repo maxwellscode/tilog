@@ -7,6 +7,8 @@
 mod content;
 mod frozen;
 mod login;
+mod rows;
+pub use rows::Drawn;
 mod scroll;
 mod search;
 #[cfg(test)]
@@ -16,7 +18,7 @@ mod title;
 mod window;
 mod write;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
@@ -71,6 +73,13 @@ pub struct Tile {
     /// Whether the tile was last drawn in the short view (`crate::short`), so that a mouse
     /// selection copies the text that was on screen.
     short: Cell<bool>,
+    /// The same for wrapped lines (`rows`).
+    wrap: Cell<bool>,
+    /// What each row of the screen showed when the tile was last drawn: the line, and the
+    /// column the row starts at (see `rows`).
+    drawn: RefCell<Vec<(u64, usize, usize)>>,
+    /// While wrapping: how many of the newest lines fit on the screen whole (`rows`).
+    bottom_lines: Cell<usize>,
     /// While the view is not following: the end the lines had when it stopped (see `frozen`).
     frozen_end: Option<u64>,
 }
@@ -86,6 +95,9 @@ impl Tile {
             marked: None,
             shown_height: Cell::new(DEFAULT_HEIGHT),
             short: Cell::new(false),
+            wrap: Cell::new(false),
+            drawn: RefCell::new(Vec::new()),
+            bottom_lines: Cell::new(1),
             frozen_end: None,
         }
     }
@@ -293,14 +305,8 @@ impl Tile {
     pub fn visible(&self, height: usize) -> Vec<String> {
         self.shown_height.set(height.max(1));
         let lines = Bounded::of(&self.content, self.frozen_end);
-        let rows = lines.range(self.view.top(&lines, height), height);
+        let rows = lines.range(self.view.top(&lines, self.lines_tall(height)), height);
         rows.iter().map(|row| printable(row)).collect()
-    }
-
-    /// The rows as they are drawn: `visible`, in the short view if `short`.
-    pub fn shown(&self, height: usize, short: bool) -> Vec<String> {
-        self.short.set(short);
-        self.in_view(self.visible(height))
     }
 
     /// `rows` as the view the tile was last drawn with shows them.
@@ -356,14 +362,10 @@ impl Tile {
 
     /// Sequence number of the first line on screen, for a tile `height` rows tall.
     pub fn top_seq(&self, height: usize) -> u64 {
-        self.view
-            .top(&Bounded::of(&self.content, self.frozen_end), height)
-    }
-
-    /// Sequence number of the newest line, if there is any.
-    pub fn last_seq(&self) -> Option<u64> {
-        let lines = Bounded::of(&self.content, self.frozen_end);
-        (lines.end_seq() > lines.first_seq()).then(|| lines.end_seq() - 1)
+        self.view.top(
+            &Bounded::of(&self.content, self.frozen_end),
+            self.lines_tall(height),
+        )
     }
 
     /// The text of lines `from_seq` to `to_seq` (inclusive), as it is shown.

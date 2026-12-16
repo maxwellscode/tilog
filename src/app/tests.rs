@@ -1036,9 +1036,10 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     let line =
         "2026-10-03T08:14:03.412Z  INFO 1 --- [exec-2] c.e.shop.OrderController : Order created";
     stream_source(&mut app, &[line.to_string()]);
+    let shown = |tile: &crate::tile::Tile, short: bool| tile.draw_rows(10, 200, short, false).shown;
     let tile = app.sources[0].tile_mut(0).unwrap();
     assert_eq!(
-        tile.shown(10, true),
+        shown(tile, true),
         ["08:14:03 INFO OrderController: Order created"]
     );
     assert_eq!(
@@ -1054,6 +1055,86 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     assert!(!app.short);
     assert_eq!(info_text(&app), "full lines (t shortens them)");
     let tile = app.sources[0].tile_mut(0).unwrap();
-    assert_eq!(tile.shown(10, app.short), [line]);
+    assert_eq!(shown(tile, app.short), [line]);
     assert_eq!(tile.text_between(0, 0), [line]);
+}
+
+#[test]
+fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
+    let mut app = App::new();
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    // Ten lines; every other one takes three rows of a tile 10 columns wide.
+    let lines: Vec<String> = (0..10)
+        .map(|i| {
+            if i % 2 == 0 {
+                format!("{i}{}", "x".repeat(24))
+            } else {
+                format!("short {i}")
+            }
+        })
+        .collect();
+    stream_source(&mut app, &lines);
+    app.on_key(
+        KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE),
+        &areas,
+    );
+    assert!(app.wrap);
+    assert_eq!(info_text(&app), "long lines wrap (w cuts them at the edge)");
+
+    // Following: the newest line is on the last row, the long line before it fills three.
+    let tile = app.sources[0].tile_mut(0).unwrap();
+    let drawn = tile.draw_rows(5, 10, false, true);
+    let text: Vec<String> = drawn
+        .rows
+        .iter()
+        .map(|row| {
+            let piece: String = drawn.shown[row.line]
+                .chars()
+                .skip(row.from)
+                .take(10 - row.indent)
+                .collect();
+            format!("{}{piece}", " ".repeat(row.indent))
+        })
+        .collect();
+    assert_eq!(
+        text,
+        [
+            "short 7",
+            "8xxxxxxxxx",
+            "  xxxxxxxx",
+            "  xxxxxxx",
+            "short 9"
+        ]
+    );
+    assert_eq!(drawn.max_x, 0, "nothing to scroll sideways");
+    let base = drawn.rows[4].seq - 9; // the sequence number of the first line
+    // A click on the third row, after its indent, is on line 8, ten characters in.
+    assert_eq!(tile.point_at(2, 2), Some((base + 8, 10)));
+    assert_eq!(tile.point_at(2, 0), Some((base + 8, 10)));
+    assert_eq!(tile.point_at(99, 3), Some((base + 9, 3)));
+
+    // Scrolling up starts from what was on screen, not from where ten cut lines would start.
+    tile.scroll_up(5, 1);
+    let drawn = tile.draw_rows(5, 10, false, true);
+    assert_eq!(drawn.rows[0].seq, base + 6);
+
+    // A marked line that wrapped lines above would push off the screen is shown at the top.
+    tile.jump_to_line(9);
+    let drawn = tile.draw_rows(5, 10, false, true);
+    assert!(
+        drawn.rows.iter().any(|row| row.seq == base + 8),
+        "{:?}",
+        drawn.rows
+    );
+
+    // Scrolling down reaches the end, and the view follows again.
+    tile.scroll_down(5, 1);
+    tile.draw_rows(5, 10, false, true);
+    tile.scroll_down(5, 1);
+    assert!(tile.is_following());
+
+    // Cut again: one row per line, from the top the view had.
+    let drawn = tile.draw_rows(5, 10, false, false);
+    assert_eq!(drawn.rows.len(), 5);
+    assert!(drawn.max_x > 0);
 }

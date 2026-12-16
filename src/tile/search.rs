@@ -63,7 +63,7 @@ impl Tile {
         let bounded = Bounded::of(&self.content, self.frozen_end);
         let lines: &dyn Lines = &bounded;
         let (first, end) = (lines.first_seq(), lines.end_seq());
-        let top = self.view.top(lines, height);
+        let top = self.view.top(lines, self.lines_tall(height));
         let following = self.view.is_following();
         // The match the last jump landed on, if it is still on screen.
         let current = self
@@ -134,7 +134,9 @@ impl Tile {
     /// Filters: moves to the next (`forward`) or previous entry, shows it in the filter's own
     /// pane, and returns where it is in the source, so the main tile can show it too.
     pub fn step_match(&mut self, forward: bool, height: usize) -> Option<MatchStep> {
-        let anchor = self.top_seq(height);
+        let anchor = self
+            .first_drawn_seq()
+            .unwrap_or_else(|| self.top_seq(height));
         let (index, wrapped, at, rows, first, total) = match &mut self.content {
             Content::Filter(view) => {
                 let (index, wrapped) = view.step(forward, anchor)?;
@@ -163,10 +165,11 @@ impl Tile {
             _ => return None,
         };
         let last = first + rows as u64;
+        let tall = self.lines_tall(height);
         let top = self
             .view
-            .top(&Bounded::of(&self.content, self.frozen_end), height);
-        if first < top || last > top + height as u64 {
+            .top(&Bounded::of(&self.content, self.frozen_end), tall);
+        if first < top || last > top + tall as u64 {
             self.view.jump_to(first.saturating_sub(height as u64 / 3));
         }
         Some(MatchStep {

@@ -34,6 +34,14 @@ impl App {
             KeyCode::Char('&') => self.open_prompt(Prompt::Filter),
             KeyCode::Char(':') => self.open_prompt(Prompt::Command),
             KeyCode::Char('S') => self.open_sources_box(),
+            KeyCode::Char('w') => {
+                self.wrap = !self.wrap;
+                self.info(if self.wrap {
+                    "long lines wrap (w cuts them at the edge)"
+                } else {
+                    "long lines are cut at the edge (w wraps them, h/l scroll)"
+                });
+            }
             KeyCode::Char('t') => {
                 self.short = !self.short;
                 self.info(if self.short {

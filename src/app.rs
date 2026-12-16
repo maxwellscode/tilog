@@ -216,6 +216,8 @@ pub struct App {
     no_color: bool,
     /// Lines are drawn in the short view (`crate::short`); `t` shows them in full.
     short: bool,
+    /// Long lines are wrapped onto the rows below instead of cut at the edge (`w`).
+    wrap: bool,
 }
 
 impl App {
@@ -244,6 +246,7 @@ impl App {
             last_sample: Instant::now(),
             no_color: ui::mono::requested(),
             short: true,
+            wrap: false,
         }
     }
 

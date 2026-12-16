@@ -63,7 +63,7 @@ tilog app.log.2.gz                           # compressed logs are unpacked with
 ```
 
 Keys follow `less`: `j k Space b g G` scroll, `/` searches, `&` filters (`&!` leaves out), `:` runs a command
-(`:add`, `:merge`, `:save`, ...), `?` shows all keys, `1`-`9` open a source, `q` goes back.
+(`:add`, `:merge`, `:save`, ...), `?` shows all keys, `1`-`9` open a source, `w` wraps long lines, `q` goes back.
 In a filter tile, `n` / `N` step through its matches and the main tile shows each one in
 its place in the file.
 

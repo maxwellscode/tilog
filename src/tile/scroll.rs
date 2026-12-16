@@ -16,27 +16,20 @@ impl Tile {
         }
         let position = usize::try_from(
             self.view
-                .top(&lines, height)
+                .top(&lines, self.lines_tall(height))
                 .saturating_sub(lines.first_seq()),
         )
         .ok()?;
         Some((total - height + 1, position))
     }
 
-    pub fn hscroll(&self) -> usize {
-        self.hscroll
-    }
-
-    /// How far the text is really scrolled sideways: what was asked for, but never past the
-    /// end of the longest visible line.
-    pub fn display_hscroll(&self, height: usize, width: usize) -> usize {
-        self.hscroll.min(self.max_hscroll(height, width))
-    }
-
     /// The most the text can be scrolled sideways: the longest *visible* line, minus the width.
     /// (Lines that are scrolled off screen vertically can't be measured, for a filter tile
     /// they'd have to be read from disk first.)
     pub fn max_hscroll(&self, height: usize, width: usize) -> usize {
+        if self.wrap.get() {
+            return 0;
+        }
         let longest = self
             .in_view(self.visible(height))
             .iter()
@@ -60,27 +53,42 @@ impl Tile {
 
     pub fn scroll_up(&mut self, height: usize, n: u64) {
         self.forget_step();
+        self.stop_where_shown();
         // About to scroll past the oldest loaded line: fetch older ones from disk first.
+        let tall = self.lines_tall(height);
         let lines = Bounded::of(&self.content, self.frozen_end);
         if self
             .view
-            .top(&lines, height)
+            .top(&lines, tall)
             .saturating_sub(lines.first_seq())
             < n
         {
             self.load_older();
         }
         self.view
-            .scroll_up(&Bounded::of(&self.content, self.frozen_end), height, n);
+            .scroll_up(&Bounded::of(&self.content, self.frozen_end), tall, n);
     }
 
     pub fn scroll_down(&mut self, height: usize, n: u64) {
         self.forget_step();
         self.extend_window(height, n);
+        let tall = self.lines_tall(height);
         self.view
-            .scroll_down(&Bounded::of(&self.content, self.frozen_end), height, n);
+            .scroll_down(&Bounded::of(&self.content, self.frozen_end), tall, n);
         if self.view.is_following() {
             self.leave_window(); // scrolled down to the end of the file: back to the live view
+        }
+    }
+
+    /// A followed view with wrapped lines starts lower than the view counts in lines: it fits
+    /// fewer of them. Leaving it starts from the line that was at the top of the screen, so
+    /// the text doesn't jump.
+    fn stop_where_shown(&mut self) {
+        if self.wrap.get()
+            && self.view.is_following()
+            && let Some(seq) = self.first_drawn_seq()
+        {
+            self.view.jump_to(seq);
         }
     }
 
@@ -100,9 +108,10 @@ impl Tile {
 
     /// Stops following, with the view where it is now.
     pub fn pause(&mut self) {
-        let height = self.shown_height.get();
+        self.stop_where_shown();
+        let tall = self.lines_tall(self.shown_height.get());
         self.view
-            .scroll_up(&Bounded::of(&self.content, self.frozen_end), height, 0);
+            .scroll_up(&Bounded::of(&self.content, self.frozen_end), tall, 0);
     }
 
     pub fn jump_to_end(&mut self) {

@@ -3,7 +3,7 @@
 use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
 use crate::theme::{self, Theme};
-use crate::tile::Tile;
+use crate::tile::{Drawn, Tile};
 use ratatui::Frame;
 use ratatui::layout::Margin;
 use ratatui::layout::Rect;
@@ -64,62 +64,52 @@ impl App {
         let height = usize::from(area.height.saturating_sub(BORDER_ROWS));
         let width = usize::from(area.width.saturating_sub(BORDER_ROWS));
 
-        // The full rows too: a search that matches only what the short view leaves out still
-        // marks the row it jumped to.
-        let full = tile.visible(height);
-        let rows = tile.shown(height, self.short);
-        let longest = rows
-            .iter()
-            .map(|row| row.chars().count())
-            .max()
-            .unwrap_or(0);
-        let max_x = longest.saturating_sub(width);
-        let x = tile.hscroll().min(max_x);
-
-        let text = self.styled_rows(index, tile, (&full, &rows), height, x, width);
+        let drawn = tile.draw_rows(height, width, self.short, self.wrap);
+        let text = self.styled_rows(index, tile, &drawn, width);
         let text = self.with_question(tile, text, height);
         let block = self.frame_of(tile, name, area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
-        render_scrollbars(frame, tile, area, (height, width), (x, max_x));
+        render_scrollbars(frame, tile, area, (height, width), (drawn.x, drawn.max_x));
     }
 
-    /// The visible rows of `tile`, colored, cut to the view (`x` columns scrolled, `width`
-    /// shown), with the mouse selection and the marked entry drawn on them.
+    /// The rows of `drawn`, colored, each the piece of its line it shows (`width` columns),
+    /// with the mouse selection and the marked entry drawn on them.
     fn styled_rows(
         &self,
         index: usize,
         tile: &Tile,
-        (full, rows): (&[String], &[String]),
-        height: usize,
-        x: usize,
+        drawn: &Drawn,
         width: usize,
     ) -> Vec<Line<'static>> {
         let highlight = self.active_highlight();
         // The text selected with the mouse in this tile, row by row.
         let selection = self.selection.filter(|selection| selection.tile == index);
-        let top = tile.top_seq(height);
         let current = tile.marked_rows();
-        rows.iter()
-            .enumerate()
-            .map(|(row, text)| {
-                let marked = selection.and_then(|selection| selection.columns_in(top + row as u64));
+        drawn
+            .rows
+            .iter()
+            .map(|row| {
+                let seq = row.seq;
+                let marked = selection.and_then(|selection| selection.columns_in(seq));
                 let line = theme::render_row(
-                    text,
+                    &drawn.shown[row.line],
                     &self.theme,
                     highlight,
                     tile.label_cols(),
-                    x,
-                    width,
+                    row.from + drawn.x,
+                    width - row.indent,
                     marked,
                 );
+                let mut line = line;
+                if row.indent > 0 {
+                    line.spans.insert(0, Span::raw(" ".repeat(row.indent)));
+                }
                 // The entry `n` / `N` is at stands out from its surroundings: the stepped
-                // entry of a filter, or else the match of the search that is on.
-                let seq = top + row as u64;
+                // entry of a filter, or else the match of the search that is on. The search
+                // looks at the full line: what the short view leaves out can be the match.
                 let searched = current.is_none()
                     && tile.match_row() == Some(seq)
-                    && highlight.is_some_and(|highlight| {
-                        full.get(row).is_some_and(|full| highlight.is_match(full))
-                    });
+                    && highlight.is_some_and(|highlight| highlight.is_match(&drawn.full[row.line]));
                 if searched || current.as_ref().is_some_and(|rows| rows.contains(&seq)) {
                     self.marked_row(line, width)
                 } else {
