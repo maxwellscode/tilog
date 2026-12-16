@@ -14,18 +14,25 @@ The first public version.
   (`ssh:host:docker:name`). Named sources in `~/.config/tilog/config.toml`.
 - Tabs per source and an overview; a merged timeline of several sources by timestamp; saved sessions.
 - A filter tile per source, live and file-backed, with whole entries for stack traces; `n` / `N`
-  step through its matches and the main pane shows each one in its place in the file.
+  step through its matches and the main tile shows each one in its place in the file.
 - Prompt history: Up and Down (or Ctrl+P and Ctrl+N) bring back earlier searches, filters and
   commands.
-- The matches box of Tab shows the folder it lists (the sessions folder for `:load` and `:save`), and
-  `:sessions` says where the sessions are saved.
+- The matches box of Tab shows the folder it lists (the sessions folder for `:load` and `:save`).
+- `tilog --continue` opens what was open when tilog last quit; `:new` starts empty. `:new` and
+  `:load` first ask `save current session? (y/n, Esc cancels)` when there are unsaved changes.
+- The Sources box (`S` or `:sources`): every source with its lines, rate and state; open, add,
+  change the path of (`e`, or `:edit`), close (`d d`) and reorder (`J` / `K`) sources. `:edit`
+  keeps the filters, sizes and clock offset of the source.
+- Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the
+  sizes.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.
 - Colors and other terminal escape sequences in the logs are removed as lines are read.
-- Search with highlight, `]` / `[` between error lines, `:goto` a line or a time, `:write` lines to
+- Search with highlight, `]` / `[` between error lines, `:goto` a line, a time or a step back or ahead in time (`-5m`, `+30s`), `:write` lines to
   a file, `:pause` and `:follow` for one tile or all.
 - Reconnect with backoff for dropped commands; docker and kubectl catch up on what was missed,
   without repeating lines. Log rotation (also `copytruncate`), a source limit of nine.
-- A closed terminal or `kill` stops the commands tilog started, as `q` does.
+- A closed terminal or `kill` stops the commands tilog started, as `q` does. Ctrl+C quits when it
+  is pressed twice.
 - SSH login questions (password, passphrase, code, host key) answered in the tile of the source.
 - Level coloring for common formats (Java, logfmt, JSON, nginx, klog, ...), configurable in TOML;
   `NO_COLOR` is honored. Mouse selection and copy.
