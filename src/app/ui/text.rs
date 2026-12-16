@@ -1,5 +1,26 @@
 //! Small text helpers for the screen.
 
+/// The parts joined with ` · `, leaving out the least important ones (highest rank) until it
+/// fits in `room` columns. What stays keeps its order. If even the rank-0 parts don't fit,
+/// they are all there and the caller cuts the line.
+pub(super) fn fit_parts(parts: &[(String, u8)], room: usize) -> String {
+    let join = |most: u8| {
+        parts
+            .iter()
+            .filter(|(_, rank)| *rank <= most)
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    let mut most = parts.iter().map(|(_, rank)| *rank).max().unwrap_or(0);
+    let mut text = join(most);
+    while most > 0 && text.chars().count() > room {
+        most -= 1;
+        text = join(most);
+    }
+    text
+}
+
 /// `count(1, "line", "lines")` is `1 line`, `count(1234, …)` is `1,234 lines`.
 pub(super) fn count(n: u64, one: &str, many: &str) -> String {
     format!("{} {}", thousands(n), if n == 1 { one } else { many })
@@ -92,6 +113,22 @@ pub(super) fn wrap_words(text: &str, width: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fit_parts_drops_the_least_important_first_and_keeps_the_order() {
+        let parts: Vec<(String, u8)> = [("a key", 0), ("extra", 2), ("b key", 1), ("q", 0)]
+            .iter()
+            .map(|&(t, r)| (t.to_string(), r))
+            .collect();
+        assert_eq!(fit_parts(&parts, 100), "a key · extra · b key · q");
+        assert_eq!(fit_parts(&parts, 20), "a key · b key · q");
+        assert_eq!(fit_parts(&parts, 10), "a key · q");
+        assert_eq!(
+            fit_parts(&parts, 3),
+            "a key · q",
+            "the must-stay parts stay"
+        );
+    }
 
     #[test]
     fn wraps_at_spaces_and_cuts_words_that_are_too_long() {

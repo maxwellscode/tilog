@@ -1,6 +1,6 @@
 //! The bottom line: the prompt, or a message and the stats.
 
-use super::text::{count, ellipsize_end, rate_text};
+use super::text::{count, ellipsize_end, fit_parts, rate_text};
 use crate::app::App;
 use crate::source::Source;
 use crate::tile::Tile;
@@ -46,33 +46,77 @@ impl App {
         }
     }
 
-    /// What the status line says when nothing else does: the keys that matter here.
+    /// What the status line says when nothing else does, all of it (for tests).
+    #[cfg(test)]
     pub(in crate::app) fn hint(&self) -> String {
+        fit_parts(&self.hint_parts(), usize::MAX)
+    }
+
+    /// The parts of the hint, each with how much it matters: 0 must stay, 1 goes when there is
+    /// no room, 2 goes first. A narrow terminal drops parts rather than cutting one in two.
+    fn hint_parts(&self) -> Vec<(String, u8)> {
+        let parts = |list: &[(&str, u8)]| -> Vec<(String, u8)> {
+            list.iter()
+                .map(|&(text, rank)| (text.to_string(), rank))
+                .collect()
+        };
         if let Some(index) = self.asking_index() {
-            return format!(
-                "{} asks: type the answer · Enter sends · Esc gives up · Tab next tile",
-                self.sources[index].name()
-            );
+            let mut list = vec![(
+                format!("{} asks: type the answer", self.sources[index].name()),
+                0,
+            )];
+            list.extend(parts(&[
+                ("Enter sends", 0),
+                ("Esc gives up", 1),
+                ("Tab next tile", 2),
+            ]));
+            return list;
         }
         if self.sources_box.is_some() {
-            return "Enter open · a add · e change path · d d close · J/K move · q close"
-                .to_string();
+            return parts(&[
+                ("Enter open", 0),
+                ("a add", 1),
+                ("e change path", 1),
+                ("d d close", 1),
+                ("J/K move", 2),
+                ("q close", 0),
+            ]);
         }
         if let Some(highlight) = &self.highlight {
-            return format!("“{}” · n/N next/previous · Esc clears", highlight.label());
+            let mut list = vec![(format!("“{}”", highlight.label()), 0)];
+            list.extend(parts(&[("n/N next/previous", 0), ("Esc clears", 1)]));
+            return list;
         }
         let in_filter = self.tab > 0
             && self
                 .tile_ref(self.target_index())
                 .is_some_and(Tile::is_filter);
         if in_filter {
-            return "scroll, then n/N step from there · Tab, G: main tile back to live · +/- size · ? help · q back"
-                .to_string();
+            return parts(&[
+                ("scroll, then n/N step from there", 0),
+                ("Tab, G: main tile back to live", 2),
+                ("+/- size", 1),
+                ("? help", 0),
+                ("q back", 2),
+            ]);
         }
         if self.current_source().is_some() {
-            "/ search · & filter · : command · ? help · q back".to_string()
+            parts(&[
+                ("/ search", 0),
+                ("& filter", 0),
+                (": command", 0),
+                ("? help", 0),
+                ("q back", 1),
+            ])
         } else {
-            "/ search · : command · Enter open · S sources · ? help · q quit".to_string()
+            parts(&[
+                ("/ search", 1),
+                (": command", 0),
+                ("Enter open", 0),
+                ("S sources", 1),
+                ("? help", 0),
+                ("q quit", 1),
+            ])
         }
     }
 
@@ -122,7 +166,9 @@ impl App {
             }
             Some(notice) if notice.is_error => Span::from(ellipsize_end(&notice.text, room)).red(),
             Some(notice) => Span::from(ellipsize_end(&notice.text, room)).green(),
-            None => Span::from(ellipsize_end(&self.hint(), room)).dark_gray(),
+            None => {
+                Span::from(ellipsize_end(&fit_parts(&self.hint_parts(), room), room)).dark_gray()
+            }
         };
         frame.render_widget(Line::from(left), area);
         if show_stats {
