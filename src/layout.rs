@@ -1,4 +1,4 @@
-//! Pure geometry: how many rectangles go where. No state, no drawing, so it is easy to test.
+//! Pure geometry: how many rectangles go where (the overview; a source tab is `split`). No state, no drawing, so it is easy to test.
 
 use ratatui::layout::{Constraint, Layout, Rect};
 
@@ -22,18 +22,6 @@ pub fn grid(area: Rect, n: usize) -> Vec<Rect> {
         tiles.extend(cells.iter().copied());
     }
     tiles
-}
-
-/// A source tab: the main tile (index 0) on the left, filter tiles stacked top-down on the
-/// right. Until the first filter exists, the main tile gets the full width.
-pub fn main_and_filters(area: Rect, tile_count: usize) -> Vec<Rect> {
-    if tile_count <= 1 {
-        return vec![area];
-    }
-    let [left, right] =
-        Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(area);
-    let rows = Layout::vertical(vec![Constraint::Fill(1); tile_count - 1]).split(right);
-    std::iter::once(left).chain(rows.iter().copied()).collect()
 }
 
 /// Moves `index` by `delta` within `0..len`, wrapping around at both ends.
@@ -68,18 +56,6 @@ mod tests {
 
         assert_eq!(grid(AREA, 4).len(), 4);
         assert_eq!(grid(AREA, 5).len(), 5); // 3 + 2
-    }
-
-    #[test]
-    fn source_tab_layout() {
-        assert_eq!(main_and_filters(AREA, 1), [AREA]);
-
-        let tiles = main_and_filters(AREA, 3);
-        assert_eq!(tiles.len(), 3);
-        assert_eq!(tiles[0].width, 45);
-        assert_eq!(tiles[1].x, 45);
-        assert_eq!((tiles[1].height, tiles[2].height), (20, 20));
-        assert_eq!(tiles[2].y, 20);
     }
 
     #[test]

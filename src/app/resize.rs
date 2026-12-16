@@ -1,0 +1,160 @@
+//! Resizing the tiles of a source tab: dragging the line between two tiles with the mouse
+//! (a double click evens it out again), `+` / `-` on the selected tile and `=`, and the
+//! highlight on the line under the mouse. The sizes themselves are kept in `split::Split`.
+
+use crate::app::{App, Areas};
+use crate::split::Border;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::Frame;
+use ratatui::layout::Position;
+use ratatui::style::{Color, Style};
+use std::time::{Duration, Instant};
+
+/// Two presses on the same line within this time are a double click.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+/// What the mouse is doing with the lines between tiles.
+#[derive(Default)]
+pub(super) struct Resize {
+    /// The line under the mouse, drawn highlighted.
+    hover: Option<Border>,
+    /// The line being dragged, and how far the mouse grabbed it from where it is (a drag
+    /// keeps that distance, so the line does not jump to the pointer).
+    drag: Option<(Border, i32)>,
+    /// The last press on a line, to notice a double click.
+    last_press: Option<(Border, Instant)>,
+}
+
+impl App {
+    /// `+`, `-` and `=` in a source tab. Returns whether the key was one of them.
+    pub(super) fn on_resize_key(&mut self, key: KeyEvent, areas: &Areas) -> bool {
+        if key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return false;
+        }
+        let grow = match key.code {
+            KeyCode::Char('+') => true,
+            KeyCode::Char('-') => false,
+            KeyCode::Char('=') => {
+                let Some(source) = self.current_source_mut() else {
+                    return false;
+                };
+                source.split_mut().even();
+                self.info("tiles evened out");
+                return true;
+            }
+            _ => return false,
+        };
+        let Some(source) = self.current_source_mut() else {
+            return false;
+        };
+        let (focus, count) = (source.focus(), source.tiles().len());
+        if count < 2 {
+            self.info("+ and - share the room between tiles: open a filter with & first");
+        } else if !source.split_mut().resize(focus, grow, areas.body, count) {
+            self.info(if grow {
+                "no room left to make this tile bigger"
+            } else {
+                "this tile is as small as it gets"
+            });
+        }
+        true
+    }
+
+    /// The mouse on the lines between tiles. Returns `None` if the event is not theirs, so it
+    /// goes on to the tiles; otherwise whether the screen needs drawing again. A mouse that
+    /// merely moves only needs that when the highlighted line changes.
+    pub(super) fn on_border_mouse(&mut self, mouse: MouseEvent, areas: &Areas) -> Option<bool> {
+        let at = areas
+            .borders
+            .iter()
+            .find(|(_, rect)| rect.contains(Position::new(mouse.column, mouse.row)))
+            .map(|&(border, _)| border);
+        // Where the mouse is, along the axis a line moves on.
+        let along = |border: Border| match border {
+            Border::Main => i32::from(mouse.column),
+            Border::Filters(_) => i32::from(mouse.row),
+        };
+
+        match mouse.kind {
+            MouseEventKind::Moved => {
+                let changed = self.resize.hover != at;
+                self.resize.hover = at;
+                Some(changed)
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                let border = at?;
+                self.selection = None;
+                let now = Instant::now();
+                let double = self.resize.last_press.is_some_and(|(last, when)| {
+                    last == border && now.duration_since(when) < DOUBLE_CLICK
+                });
+                let source = self.current_source_mut()?;
+                if double {
+                    source.split_mut().even_border(border);
+                    self.resize.last_press = None;
+                    self.resize.drag = None;
+                } else {
+                    let count = source.tiles().len();
+                    let now_at = source.split().position(border, areas.body, count);
+                    self.resize.drag = Some((border, i32::from(now_at) - along(border)));
+                    self.resize.last_press = Some((border, now));
+                }
+                Some(true)
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                let (border, offset) = self.resize.drag?;
+                let to = u16::try_from((along(border) + offset).max(0)).unwrap_or(u16::MAX);
+                let source = self.current_source_mut()?;
+                let count = source.tiles().len();
+                source.split_mut().drag(border, areas.body, count, to);
+                Some(true)
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                self.resize.drag.take()?;
+                self.resize.hover = at;
+                Some(true)
+            }
+            _ => None,
+        }
+    }
+
+    /// Draws the line under the mouse (or the one being dragged) highlighted, so it is clear
+    /// that it can be grabbed. Only the frame characters change, not the titles on them.
+    pub(super) fn paint_border(&self, frame: &mut Frame, areas: &Areas) {
+        let Some(border) = self
+            .resize
+            .drag
+            .map(|(border, _)| border)
+            .or(self.resize.hover)
+        else {
+            return;
+        };
+        let Some(&(_, rect)) = areas.borders.iter().find(|(b, _)| *b == border) else {
+            return;
+        };
+        // Without color, reverse video shows it as clearly.
+        let style = if self.no_color {
+            Style::new().reversed()
+        } else {
+            Style::new().fg(Color::Cyan).bold()
+        };
+        let buffer = frame.buffer_mut();
+        for y in rect.top()..rect.bottom() {
+            for x in rect.left()..rect.right() {
+                if let Some(cell) = buffer.cell_mut((x, y))
+                    && cell.symbol().chars().next().is_some_and(is_frame_char)
+                {
+                    cell.set_style(style);
+                }
+            }
+        }
+    }
+}
+
+/// A box-drawing character: the lines and corners of a tile's frame.
+fn is_frame_char(c: char) -> bool {
+    ('\u{2500}'..='\u{257F}').contains(&c)
+}

@@ -1,6 +1,7 @@
 //! How the screen is divided: the fixed regions and the rectangle of every tile.
 
 use super::BORDER_ROWS;
+use crate::split::Border;
 use ratatui::layout::Constraint;
 use ratatui::layout::Layout;
 use ratatui::layout::Rect;
@@ -13,6 +14,8 @@ pub(super) struct Areas {
     /// One line: messages and stats, or the prompt while typing.
     pub(super) status: Rect,
     pub(super) tiles: Vec<Rect>,
+    /// In a source tab: where the lines between its tiles can be grabbed to resize them.
+    pub(super) borders: Vec<(Border, Rect)>,
 }
 
 impl Areas {
@@ -31,6 +34,7 @@ impl Areas {
             body,
             status,
             tiles: Vec::new(),
+            borders: Vec::new(),
         }
     }
 

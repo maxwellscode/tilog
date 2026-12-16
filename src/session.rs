@@ -39,6 +39,9 @@ pub struct SourceState {
     /// One entry per filter tile, in tile order.
     #[serde(default)]
     pub filters: Vec<FilterTile>,
+    /// The main column's share of the width in percent, if it was changed (see `split`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_width: Option<u16>,
 }
 
 /// Sessions saved before grouping existed have no `group` key; they get the default.
@@ -50,6 +53,9 @@ fn default_group() -> String {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct FilterTile {
     pub chain: Vec<FilterSpec>,
+    /// Its share of the filter column's height, if the sizes were changed (see `split`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<u16>,
 }
 
 impl Session {
@@ -149,6 +155,7 @@ mod tests {
                                 ignore_case: false,
                                 exclude: false,
                             }],
+                            weight: Some(30),
                         },
                         FilterTile {
                             chain: vec![
@@ -165,8 +172,10 @@ mod tests {
                                     exclude: false,
                                 },
                             ],
+                            weight: Some(10),
                         },
                     ],
+                    main_width: Some(60),
                 },
                 SourceState {
                     path: "ssh:prod-2:/var/log/nginx/access.log".into(),
@@ -175,6 +184,7 @@ mod tests {
                     focus: 0,
                     group: "off".into(),
                     filters: vec![],
+                    main_width: None,
                 },
             ],
         }
@@ -202,6 +212,22 @@ mod tests {
         let session: Session = toml::from_str(text).unwrap();
         assert_eq!(session.sources[0].group, "auto");
         assert!(session.sources[0].filters.is_empty());
+        assert_eq!(session.sources[0].main_width, None);
+    }
+
+    #[test]
+    fn default_sizes_write_nothing_and_old_filters_load_without_a_weight() {
+        let mut session = sample();
+        session.sources[0].main_width = None;
+        for filter in &mut session.sources[0].filters {
+            filter.weight = None;
+        }
+        let text = toml::to_string_pretty(&session).unwrap();
+        assert!(
+            !text.contains("main_width") && !text.contains("weight"),
+            "{text}"
+        );
+        assert_eq!(toml::from_str::<Session>(&text).unwrap(), session);
     }
 
     #[test]

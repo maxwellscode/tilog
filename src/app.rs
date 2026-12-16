@@ -3,13 +3,15 @@
 //! This file holds the state (`App`) and the event loop. The behaviour is split by topic into
 //! child modules, each adding methods to `App`: `keys` (keyboard and mouse), `ui` (drawing),
 //! `commands` (the `:` commands), `sources` (opening sources, sessions), `selection` (mouse
-//! selection and copying) and `areas` (the screen layout). Child modules can use this file's
+//! selection and copying), `resize` (the sizes of the tiles in a source tab) and `areas` (the
+//! screen layout). Child modules can use this file's
 //! private items: a module may see everything in the modules above it.
 
 mod areas;
 mod commands;
 mod keys;
 mod recall;
+mod resize;
 mod selection;
 mod sources;
 #[cfg(test)]
@@ -19,6 +21,7 @@ mod ui;
 use self::areas::Areas;
 use self::keys::Prompt;
 use self::recall::Recall;
+use self::resize::Resize;
 use crate::config::NamedSource;
 use crate::highlight::Highlight;
 use crate::input::InputBox;
@@ -185,6 +188,8 @@ pub struct App {
     session_name: Option<String>,
     /// The text being selected with the mouse, or just selected (until the next key or click).
     selection: Option<Selection>,
+    /// The line between two tiles under the mouse or being dragged.
+    resize: Resize,
     show_help: bool,
     /// How far the help screen is scrolled.
     help_scroll: usize,
@@ -210,6 +215,7 @@ impl App {
             highlight: None,
             session_name: None,
             selection: None,
+            resize: Resize::default(),
             show_help: false,
             help_scroll: 0,
             quit: false,
@@ -260,13 +266,16 @@ impl App {
             if event::poll(timeout)? {
                 let size = terminal.size()?;
                 let areas = self.areas(Rect::new(0, 0, size.width, size.height));
-                match event::read()? {
-                    Event::Key(key) if key.kind == KeyEventKind::Press => self.on_key(key, &areas),
+                // Any input, a resize included, may have changed the screen. Except a mouse
+                // that only moves: the terminal reports every step, and most change nothing.
+                input_seen |= match event::read()? {
+                    Event::Key(key) if key.kind == KeyEventKind::Press => {
+                        self.on_key(key, &areas);
+                        true
+                    }
                     Event::Mouse(mouse) => self.on_mouse(mouse, &areas),
-                    _ => {}
-                }
-                // Any input, a resize included, may have changed the screen.
-                input_seen = true;
+                    _ => true,
+                };
             }
         }
         Ok(())
@@ -324,10 +333,15 @@ impl App {
 
     fn areas(&self, screen: Rect) -> Areas {
         let mut areas = Areas::new(screen);
-        areas.tiles = match self.current_source() {
-            None => layout::grid(areas.body, self.sources.len()),
-            Some(source) => layout::main_and_filters(areas.body, source.tiles().len()),
-        };
+        let body = areas.body;
+        match self.current_source() {
+            None => areas.tiles = layout::grid(body, self.sources.len()),
+            Some(source) => {
+                let (split, count) = (source.split(), source.tiles().len());
+                areas.tiles = split.tiles(body, count);
+                areas.borders = split.borders(body, count);
+            }
+        }
         areas
     }
 

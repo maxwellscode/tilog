@@ -82,6 +82,9 @@ impl App {
         if self.prompt.open.is_none() && self.answer_question(key) {
             return;
         }
+        if self.prompt.open.is_none() && self.on_resize_key(key, areas) {
+            return;
+        }
 
         let target = self.target_index();
         let (height, width) = (areas.tile_height(target), areas.tile_width(target));

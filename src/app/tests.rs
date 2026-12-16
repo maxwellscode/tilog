@@ -658,3 +658,72 @@ fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
     app.on_key(ctrl_c, &areas);
     assert!(app.quit);
 }
+
+#[test]
+fn tiles_of_a_source_tab_resize_with_keys_and_mouse_and_keep_their_size_in_a_session() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    let (dir, paths) = logs("resize", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.tab = 1;
+    app.run_command_line("filter line");
+    app.run_command_line("filter from");
+    let screen = Rect::new(0, 0, 100, 42); // a body of 40 rows
+    let heights = |app: &App| -> Vec<u16> {
+        app.areas(screen).tiles[1..]
+            .iter()
+            .map(|t| t.height)
+            .collect()
+    };
+    let press = |app: &mut App, ch: char| {
+        let areas = app.areas(screen);
+        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    };
+    let mouse = |app: &mut App, kind: MouseEventKind, column: u16, row: u16| {
+        let areas = app.areas(screen);
+        app.on_mouse(
+            MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            },
+            &areas,
+        )
+    };
+    assert_eq!(heights(&app), [20, 20]);
+
+    // The second filter is focused: + makes it taller, = evens out again.
+    press(&mut app, '+');
+    assert_eq!(heights(&app), [18, 22]);
+    press(&mut app, '=');
+    assert_eq!(heights(&app), [20, 20]);
+
+    // The line between the filters is at row 1 + 20 (under the tab bar). Hovering it only
+    // redraws when the highlight changes; dragging it moves it, and no text gets selected.
+    assert!(mouse(&mut app, MouseEventKind::Moved, 70, 21));
+    assert!(!mouse(&mut app, MouseEventKind::Moved, 71, 21));
+    assert!(
+        mouse(&mut app, MouseEventKind::Moved, 72, 5),
+        "leaving it redraws too"
+    );
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 70, 21);
+    mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 70, 11);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 70, 11);
+    assert_eq!(heights(&app), [10, 30]);
+    assert!(app.selection.is_none());
+
+    // A double click on it evens it out.
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 70, 11);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 70, 11);
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 70, 11);
+    assert_eq!(heights(&app), [20, 20]);
+
+    // Sizes go into a session and come back from it.
+    press(&mut app, '-');
+    let session = app.snapshot();
+    let restored = Source::from_state(&session.sources[0]).unwrap();
+    assert_eq!(restored.split(), app.sources[0].split());
+    std::fs::remove_dir_all(dir).unwrap();
+}

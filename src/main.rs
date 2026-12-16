@@ -27,6 +27,7 @@ mod severity;
 mod signals;
 mod source;
 mod spec;
+mod split;
 mod stream;
 mod stream_filter;
 mod tail;

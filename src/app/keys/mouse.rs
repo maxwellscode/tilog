@@ -6,9 +6,14 @@ use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
 impl App {
-    pub(in crate::app) fn on_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
+    /// Returns whether the screen needs drawing again.
+    pub(in crate::app) fn on_mouse(&mut self, mouse: MouseEvent, areas: &Areas) -> bool {
         if self.show_help {
-            return;
+            return false;
+        }
+        // The lines between tiles first: a press there resizes instead of selecting text.
+        if let Some(redraw) = self.on_border_mouse(mouse, areas) {
+            return redraw;
         }
         let position = Position::new(mouse.column, mouse.row);
         let tile_under_mouse = areas.tiles.iter().position(|rect| rect.contains(position));
@@ -58,7 +63,7 @@ impl App {
             | MouseEventKind::ScrollLeft
             | MouseEventKind::ScrollRight => {
                 let Some(index) = tile_under_mouse else {
-                    return;
+                    return false;
                 };
                 let (height, width) = (areas.tile_height(index), areas.tile_width(index));
                 let shift = mouse.modifiers.contains(KeyModifiers::SHIFT);
@@ -81,5 +86,6 @@ impl App {
             }
             _ => {}
         }
+        true
     }
 }

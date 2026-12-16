@@ -11,6 +11,7 @@ use crate::layout::rotate;
 use crate::merge::{self, MemberInit};
 use crate::session::{FilterTile, SourceState};
 use crate::spec::SourceSpec;
+use crate::split::Split;
 use crate::tile::Tile;
 
 /// Maximum number of lines kept in memory for a source's main tile.
@@ -48,6 +49,8 @@ pub struct Source {
     focus: usize,
     /// Which lines belong together as one entry, for the filter tiles.
     group: GroupRule,
+    /// How the tab is divided between the main tile and the filter tiles.
+    split: Split,
     /// Added to this source's timestamps when it is merged with others (clock skew, time zone).
     clock_offset_ms: i64,
     /// For a merged timeline: the ids of the sources it is made of.
@@ -168,6 +171,7 @@ impl Source {
             tiles: vec![main],
             focus: 0,
             group: GroupRule::default(),
+            split: Split::default(),
             clock_offset_ms: 0,
             members: Vec::new(),
             collect_fresh: false,
@@ -251,6 +255,8 @@ impl Source {
         for tile in &state.filters {
             source.push_filter(Filter::from_specs(&tile.chain)?)?;
         }
+        let weights: Vec<Option<u16>> = state.filters.iter().map(|tile| tile.weight).collect();
+        source.split = Split::from_saved(state.main_width, &weights);
         source.set_focus(state.focus);
         Ok(source)
     }
@@ -272,8 +278,10 @@ impl Source {
             .tiles
             .iter()
             .filter_map(Tile::filter)
-            .map(|filter| FilterTile {
+            .enumerate()
+            .map(|(index, filter)| FilterTile {
                 chain: filter.specs(),
+                weight: self.split.saved_weight(index),
             })
             .collect();
         SourceState {
@@ -283,6 +291,7 @@ impl Source {
             focus: self.focus,
             group: self.group.describe(),
             filters,
+            main_width: self.split.saved_main(),
         }
     }
 
@@ -327,6 +336,14 @@ impl Source {
 
     pub fn focus(&self) -> usize {
         self.focus
+    }
+
+    pub fn split(&self) -> &Split {
+        &self.split
+    }
+
+    pub fn split_mut(&mut self) -> &mut Split {
+        &mut self.split
     }
 
     pub fn main(&self) -> &Tile {
@@ -413,6 +430,7 @@ impl Source {
             }
         };
         self.tiles.push(tile);
+        self.split.added();
         self.focus = self.tiles.len() - 1;
         Ok(())
     }
@@ -430,13 +448,15 @@ impl Source {
             .filter_map(Tile::filter)
             .map(Filter::specs)
             .collect();
-        let focus = self.focus;
+        let (focus, split) = (self.focus, self.split.clone());
 
         self.tiles.truncate(1); // dropping the old tiles stops their scanner threads
+        self.split.cleared();
         self.group = rule;
         for chain in chains {
             self.push_filter(Filter::from_specs(&chain)?)?;
         }
+        self.split = split; // the same tiles again, so the same sizes
         self.set_focus(focus);
         Ok(())
     }
@@ -445,6 +465,7 @@ impl Source {
     pub fn close_filters(&mut self) -> usize {
         let closed = self.tiles.len() - 1;
         self.tiles.truncate(1);
+        self.split.cleared();
         self.focus = 0;
         closed
     }
@@ -459,6 +480,7 @@ impl Source {
             return false;
         }
         self.tiles.remove(self.focus);
+        self.split.removed(self.focus - 1);
         self.focus -= 1;
         true
     }

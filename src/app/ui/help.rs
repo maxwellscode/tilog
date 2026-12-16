@@ -84,6 +84,10 @@ const KEYS: &[(&str, &str)] = &[
     ),
     ("Tab Shift+Tab", "select the next / previous window"),
     (
+        "+ - =",
+        "in a source tab: the selected tile bigger / smaller, = evens them out. Or drag the line between two tiles (double click evens it)",
+    ),
+    (
         "Enter",
         "on the overview: open the selected source in its own tab",
     ),
