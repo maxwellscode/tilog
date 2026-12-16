@@ -1208,3 +1208,42 @@ fn errors_on_the_overview_lead_on_to_the_next_source_that_has_some() {
     // The others did not move.
     assert!(app.sources[0].main().is_following());
 }
+
+#[test]
+fn close_takes_a_source_and_tab_offers_the_selected_one() {
+    let (dir, paths) = logs("close-arg", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.selected = 1;
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let typed = |app: &mut App, text: &str| {
+        for c in text.chars() {
+            key(app, KeyCode::Char(c));
+        }
+    };
+
+    // Tab after `close ` puts in the source that `:close` alone would close.
+    key(&mut app, KeyCode::Char(':'));
+    typed(&mut app, "close ");
+    key(&mut app, KeyCode::Tab);
+    assert_eq!(app.prompt.input.text(), "close log1.log");
+    key(&mut app, KeyCode::Esc);
+
+    // A tab number or a name closes that one, whatever is selected.
+    app.run_command_line("close 3");
+    assert_eq!(info_text(&app), "closed log2.log");
+    app.run_command_line("close log0.log");
+    assert_eq!(info_text(&app), "closed log0.log");
+    assert_eq!(app.sources.len(), 1);
+    app.run_command_line("close nope");
+    assert_eq!(
+        error_text(&app),
+        "no source \"nope\": use the number in front of a tab, or its name"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -32,6 +32,7 @@ The first public version.
 - On the overview, `]` / `[` go on from the errors of one source to those of the next.
 - The sources box shows each source as its path, with the name first only when the path doesn't
   hold it.
+- `:close` takes a source (tab number or name); Tab puts in the one that would close.
 - Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the
   sizes.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.

@@ -104,7 +104,14 @@ impl App {
                     Err(err) => self.error(format!("{err:#}")),
                 }
             }
-            Command::Close => self.close(),
+            Command::Close(None) => self.close(),
+            Command::Close(Some(word)) => match self.source_index(&word) {
+                Some(index) => match self.close_source(index) {
+                    Some(name) => self.info(format!("closed {name}")),
+                    None => self.error(NO_SOURCE),
+                },
+                None => self.error(no_such_source(&word)),
+            },
             Command::Highlight { pattern: None, .. } => {
                 self.highlight = None;
                 self.info("highlight cleared");
@@ -289,6 +296,16 @@ impl App {
         }
     }
 
+    /// The source a word names: the number in front of its tab, or its name.
+    fn source_index(&self, word: &str) -> Option<usize> {
+        match word.parse::<usize>() {
+            Ok(tab) => tab
+                .checked_sub(1)
+                .filter(|&index| index < self.sources.len()),
+            Err(_) => self.sources.iter().position(|source| source.name() == word),
+        }
+    }
+
     /// `:merge`: one new tab with the chosen sources interleaved by timestamp. There is only
     /// ever one, so merging again replaces it (which is also how a changed `:offset` is applied).
     pub(super) fn merge(&mut self, words: &[String]) {
@@ -303,20 +320,14 @@ impl App {
             );
         }
         for word in words {
-            let found = match word.parse::<usize>() {
-                Ok(tab) => tab.checked_sub(1).and_then(|index| self.sources.get(index)),
-                Err(_) => self.sources.iter().find(|source| source.name() == word),
-            };
-            match found {
+            match self.source_index(word).map(|index| &self.sources[index]) {
                 Some(source) if !source.is_merged() => {
                     if !ids.contains(&source.id()) {
                         ids.push(source.id());
                     }
                 }
                 _ => {
-                    self.error(format!(
-                        "no source \"{word}\" (use the number in front of a tab, or its name)"
-                    ));
+                    self.error(no_such_source(word));
                     return;
                 }
             }
@@ -409,4 +420,8 @@ impl App {
             }
         }
     }
+}
+
+fn no_such_source(word: &str) -> String {
+    format!("no source \"{word}\": use the number in front of a tab, or its name")
 }

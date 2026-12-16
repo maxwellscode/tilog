@@ -194,8 +194,9 @@ Point the selected source somewhere else, for example the new pod after a deploy
 sizes and offset stay, and so does its tab number. If the new path can't be opened, nothing
 changes.
 .TP
-.B :close
-Close the focused tile (a main tile closes its source).
+\fB:close\fR [\fIsource\fR]
+Close the focused tile (a main tile closes its source), or the source given by its tab number
+or name. Tab after \fB:close\fR puts in the one that would close.
 .TP
 .B :sources
 Open the sources box (\fBS\fR).

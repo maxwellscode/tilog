@@ -88,7 +88,7 @@ impl App {
             let text = format!(" {index}: {label} ");
             let width = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
             let style = if index == self.tab {
-                Style::new().black().on_cyan().bold()
+                Style::new().white().on_cyan().bold()
             } else {
                 Style::new().gray()
             };

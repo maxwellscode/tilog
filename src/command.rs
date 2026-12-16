@@ -39,7 +39,8 @@ pub enum Command {
         /// Open it on every source, not just the current one.
         all: bool,
     },
-    Close,
+    /// Close the focused tile, or the source named (a tab number or a name).
+    Close(Option<String>),
     /// `None` shows the current rule; otherwise `auto`, `off`, or a regex (see `GroupRule`).
     Group(Option<String>),
     /// `pattern: None` clears the highlight.
@@ -138,9 +139,13 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["close"],
-        usage: ":close",
-        help: "close the focused tile (a main tile closes its source)",
-        build: |args| args.is_empty().then_some(Command::Close),
+        usage: ":close [source]",
+        help: "close the focused tile, or a source. e.g. 2 · api.log",
+        build: |args| match args {
+            [] => Some(Command::Close(None)),
+            [source] => Some(Command::Close(Some((*source).to_string()))),
+            _ => None,
+        },
     },
     Spec {
         names: &["sources"],

@@ -140,6 +140,8 @@ enum ArgKind {
     Session,
     /// The host in `ssh:host:/path`, from `~/.ssh/config`.
     Ssh,
+    /// An open source, by its name (`:close`).
+    Source,
 }
 
 /// The matches listed after Tab on an ambiguous argument, and which one is highlighted.

@@ -181,6 +181,7 @@ impl App {
             "write" | "w" if partial.starts_with('-') => return None,
             "write" | "w" => ArgKind::Path,
             "load" | "save" => ArgKind::Session,
+            "close" => ArgKind::Source,
             _ => return None,
         };
         let head = text[..text.len() - partial.len()].to_string();
@@ -217,6 +218,29 @@ impl App {
                     head.clone(),
                     String::new(),
                     session::dir().ok().map(|dir| completion::with_tilde(&dir)),
+                )
+            }
+            ArgKind::Source => {
+                // On nothing typed, the source `:close` alone would close: Enter confirms it.
+                // Else the open sources whose name starts with what is typed.
+                let names: Vec<String> = if partial.is_empty() {
+                    let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+                    self.sources
+                        .get(index)
+                        .map(|source| source.name().to_string())
+                        .into_iter()
+                        .collect()
+                } else {
+                    self.sources
+                        .iter()
+                        .map(|source| source.name().to_string())
+                        .collect()
+                };
+                (
+                    completion::complete_from(&partial, &names),
+                    head.clone(),
+                    String::new(),
+                    None,
                 )
             }
             ArgKind::Ssh => {
