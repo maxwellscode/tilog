@@ -822,3 +822,50 @@ fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
     assert_eq!(app.tab, 2);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn new_asks_only_when_something_is_not_saved() {
+    let (dir, paths) = logs("new", 2);
+    let mut app = App::new();
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, ch: char| {
+        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    };
+    app.sources.push(Source::fake_stdin());
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+
+    // Nothing saved yet: it asks, and any key but y keeps everything.
+    app.run_command_line("new");
+    assert!(app.confirm_new);
+    press(&mut app, 'n');
+    assert_eq!(
+        (app.sources.len(), info_text(&app).as_str()),
+        (3, "nothing closed")
+    );
+
+    // y goes ahead. The pipe stays.
+    app.run_command_line("new");
+    press(&mut app, 'y');
+    assert_eq!(app.sources.len(), 1);
+    assert!(app.sources[0].is_stdin());
+
+    // As saved (looking at another tab or tile is no change): no question.
+    app.add_path(&paths[0]).unwrap();
+    app.mark_saved();
+    app.tab = 2;
+    app.sources[1].set_focus(0);
+    assert!(!app.has_unsaved_changes());
+    app.run_command_line("new");
+    assert!(!app.confirm_new);
+    assert_eq!(app.sources.len(), 1);
+
+    // A filter opened after saving is a change.
+    app.add_path(&paths[1]).unwrap();
+    app.mark_saved();
+    app.tab = 2;
+    app.run_command_line("filter line");
+    assert!(app.has_unsaved_changes());
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -132,6 +132,7 @@ impl App {
                 }
             }
             Command::Sessions => self.sessions(),
+            Command::New => self.new_session(),
         }
     }
 
@@ -357,6 +358,7 @@ impl App {
         match self.snapshot().save(&name) {
             Ok(path) => {
                 self.session_name = Some(name);
+                self.mark_saved();
                 self.info(format!("saved {}", path.display()));
             }
             Err(err) => self.error(format!("{err:#}")),

@@ -116,6 +116,10 @@ impl App {
         };
 
         let left = match &self.notice {
+            _ if self.confirm_new => {
+                let question = "not saved: close anyway (y/n)?";
+                Span::from(ellipsize_end(question, room)).yellow().bold()
+            }
             Some(notice) if notice.is_error => Span::from(ellipsize_end(&notice.text, room)).red(),
             Some(notice) => Span::from(ellipsize_end(&notice.text, room)).green(),
             None => Span::from(ellipsize_end(&self.hint(), room)).dark_gray(),

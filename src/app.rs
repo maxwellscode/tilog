@@ -31,6 +31,7 @@ use crate::input::InputBox;
 use crate::layout;
 use crate::layout::rotate;
 use crate::select::Selection;
+use crate::session::SourceState;
 use crate::source::Source;
 use crate::theme::Theme;
 use crate::tile::Tile;
@@ -189,6 +190,10 @@ pub struct App {
     highlight: Option<Highlight>,
     /// Name of the session last loaded or saved, so a bare `:save` knows where to write.
     session_name: Option<String>,
+    /// What was open at the last `:save` or `:load` (see `has_unsaved_changes`).
+    saved: Option<Vec<SourceState>>,
+    /// `:new` asks whether to drop unsaved changes; the next key answers.
+    confirm_new: bool,
     /// The text being selected with the mouse, or just selected (until the next key or click).
     selection: Option<Selection>,
     /// The line between two tiles under the mouse or being dragged.
@@ -219,6 +224,8 @@ impl App {
             named_sources: Vec::new(),
             highlight: None,
             session_name: None,
+            saved: None,
+            confirm_new: false,
             selection: None,
             resize: Resize::default(),
             show_help: false,

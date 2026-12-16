@@ -211,9 +211,10 @@ existing file.
 .B :close
 Close the focused tile (a main tile closes its source).
 .TP
-\fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:sessions\fR
+\fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:sessions\fR, \fB:new\fR
 Save, restore and list sessions: which sources are open, their filters, the sizes of their tiles,
-and the tab.
+and the tab. \fB:new\fR closes everything and starts fresh; if what is open is not saved as it
+is, it asks first.
 .TP
 .B :reload
 Reload the configuration without restarting.

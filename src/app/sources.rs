@@ -1,8 +1,9 @@
-//! Opening, naming and restoring sources: `add_path`, the source limit, sessions, the config.
+//! Opening, naming and restoring sources: `add_path`, the source limit, sessions, `:new`, the
+//! config.
 
 use super::{Added, App, MAX_SOURCES};
 use crate::config;
-use crate::session::Session;
+use crate::session::{Session, SourceState};
 use crate::source::Source;
 use crate::theme::Theme;
 use anyhow::Result;
@@ -132,6 +133,7 @@ impl App {
         };
         self.selected = (session.selected + kept).min(self.sources.len().saturating_sub(1));
         self.session_name = Some(name.to_string());
+        self.mark_saved();
 
         match problems.first() {
             None => self.info(format!("loaded session {name}")),
@@ -143,6 +145,45 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    /// `:new`: back to the empty overview, with no session loaded. If what is open has
+    /// changes that no session holds, it asks first (`y` goes ahead, see `on_confirm_key`).
+    pub(super) fn new_session(&mut self) {
+        if self.has_unsaved_changes() {
+            self.confirm_new = true;
+        } else {
+            self.start_fresh();
+        }
+    }
+
+    /// Closes every source and forgets the session. Standard input stays: a pipe can't be
+    /// opened again.
+    pub(super) fn start_fresh(&mut self) {
+        self.sources.retain(Source::is_stdin);
+        self.tab = 0;
+        self.selected = 0;
+        self.session_name = None;
+        self.saved = None;
+        self.highlight = None;
+        self.sources_box = None;
+        self.info("new session");
+    }
+
+    /// Remembers what is open as saved, after `:save` or `:load`.
+    pub(super) fn mark_saved(&mut self) {
+        self.saved = Some(comparable(self.snapshot()));
+    }
+
+    /// Whether what is open differs from the session last saved or loaded (or, with none,
+    /// whether anything is open at all). Which tab or tile is showing doesn't count: looking
+    /// around is not a change.
+    pub(super) fn has_unsaved_changes(&self) -> bool {
+        let now = comparable(self.snapshot());
+        match &self.saved {
+            Some(saved) => now != *saved,
+            None => !now.is_empty(),
+        }
     }
 
     /// Reads the configuration file: colors and named sources. A broken file changes nothing
@@ -194,4 +235,13 @@ impl App {
             sources,
         }
     }
+}
+
+/// A session's sources without what only says where you were looking (the focused tile).
+fn comparable(session: Session) -> Vec<SourceState> {
+    session
+        .sources
+        .into_iter()
+        .map(|state| SourceState { focus: 0, ..state })
+        .collect()
 }
