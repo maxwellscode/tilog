@@ -158,12 +158,44 @@ impl App {
 
     /// `]` / `[`: jump to the next or previous error line of the focused tile.
     pub(super) fn next_error(&mut self, forward: bool, height: usize) {
-        match self.with_target(|tile| tile.find_error(forward, height)) {
+        let found = self.with_target(|tile| tile.find_error(forward, height));
+        // On the overview, the errors of one source lead on to those of the next, so that
+        // `]` alone walks through every log (the merged timeline has them in time order).
+        if self.tab == 0
+            && matches!(found, Some(Some(true) | None))
+            && self.error_in_next_source(forward, height)
+        {
+            return;
+        }
+        match found {
             Some(Some(false)) => {}
             Some(Some(true)) => self.info("error lines wrapped around"),
             Some(None) => self.error("no error lines in what is loaded"),
             None => self.error(NO_SOURCE),
         }
+    }
+
+    /// Selects the next source (`forward`, else the previous) that has an error line, and shows
+    /// its first one (or last, going back). `false` if no other source has one.
+    fn error_in_next_source(&mut self, forward: bool, height: usize) -> bool {
+        let count = self.sources.len();
+        for step in 1..count {
+            let index = if forward {
+                (self.selected + step) % count
+            } else {
+                (self.selected + count - step) % count
+            };
+            let Some(tile) = self.sources[index].tile_mut(0) else {
+                continue;
+            };
+            if tile.first_error(forward, height) {
+                self.selected = index;
+                let name = self.sources[index].name().to_string();
+                self.info(format!("on to the errors of {name}"));
+                return true;
+            }
+        }
+        false
     }
 
     /// `n` / `N`: jump to the next or previous match of the search. `true` if there was one.

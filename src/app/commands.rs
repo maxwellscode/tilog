@@ -127,6 +127,7 @@ impl App {
             Command::Group(rule) => self.group(rule),
             Command::Merge(words) => self.merge(&words),
             Command::Offset(ms) => self.offset(ms),
+            Command::Sync => self.sync(),
             Command::Save(name) => {
                 if self.save(name) {
                     self.saved_for_question();
@@ -169,6 +170,51 @@ impl App {
             Some(Some(from)) => self.goto_time(&When::at(from + ms)),
             Some(None) => self.error("no time in the lines shown: scroll to a line that has one"),
             None => self.error(NO_SOURCE),
+        }
+    }
+
+    /// `:sync`: every other source shows the moment this one shows (its marked line, or the
+    /// first line on screen with a time), clock offsets taken into account: in an incident,
+    /// what the other services did at the same time.
+    pub(super) fn sync(&mut self) {
+        let here = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let time = match self.with_target(|tile| tile.shown_time()) {
+            Some(Some(time)) => time,
+            Some(None) => {
+                self.error("no time in the lines shown: scroll to a line that has one");
+                return;
+            }
+            None => {
+                self.error(NO_SOURCE);
+                return;
+            }
+        };
+        let moment = time + self.sources[here].clock_offset_ms();
+        let (mut moved, mut without) = (0, 0);
+        for (index, source) in self.sources.iter_mut().enumerate() {
+            if index == here || source.is_merged() {
+                continue;
+            }
+            let when = When::at(moment - source.clock_offset_ms());
+            match source.tile_mut(0).map(|tile| tile.jump_to_time(&when)) {
+                Some(Ok(_)) => moved += 1,
+                _ => without += 1,
+            }
+        }
+        let clock = timestamp::utc_clock(time);
+        let sources = |n: usize| format!("{n} {}", if n == 1 { "source" } else { "sources" });
+        match (moved, without) {
+            (0, 0) => self.error("no other source to show it in: :add one first"),
+            (0, _) => self.error("the other sources have no times to go to"),
+            (moved, 0) => self.info(format!(
+                "{} at {clock} (:follow all goes back to live)",
+                sources(moved)
+            )),
+            (moved, without) => self.info(format!(
+                "{} at {clock}, {} without times (:follow all goes back to live)",
+                sources(moved),
+                sources(without)
+            )),
         }
     }
 

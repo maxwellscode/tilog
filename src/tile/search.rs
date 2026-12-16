@@ -116,6 +116,27 @@ impl Tile {
         Some(wrapped)
     }
 
+    /// Moves to the first error line held (`forward`) or the last, and marks it; `false`, and
+    /// the view stays where it is, if there is none.
+    pub fn first_error(&mut self, forward: bool, height: usize) -> bool {
+        let row = {
+            let bounded = Bounded::of(&self.content, self.frozen_end);
+            let lines: &dyn Lines = &bounded;
+            if forward {
+                scan_forward(lines, severity::errors(), lines.first_seq())
+            } else {
+                scan_backward(lines, severity::errors(), lines.end_seq())
+            }
+        };
+        let Some(row) = row else {
+            return false;
+        };
+        self.error_row = Some(row);
+        self.marked = Some(row..row + 1);
+        self.view.jump_to(row.saturating_sub(height as u64 / 3));
+        true
+    }
+
     /// Is this a filter, whose entries `n` / `N` can walk through and the main tile can follow?
     pub fn is_filter(&self) -> bool {
         matches!(self.content, Content::Filter(_) | Content::StreamFilter(_))

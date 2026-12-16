@@ -1138,3 +1138,73 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
     assert_eq!(drawn.rows.len(), 5);
     assert!(drawn.max_x > 0);
 }
+
+#[test]
+fn sync_shows_the_same_moment_in_every_source_with_their_clock_offsets() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-sync-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // api writes UTC, db the local time two hours ahead; db's offset brings it in line.
+    let write = |name: &str, hour: u32| {
+        let path = dir.join(name);
+        let content: String = (0..60)
+            .map(|m| format!("2026-10-03 {hour:02}:{m:02}:00 INFO minute {m}\n"))
+            .collect();
+        std::fs::write(&path, content).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let (api, db) = (write("api.log", 8), write("db.log", 10));
+    let mut app = App::new();
+    app.add_path(&api).unwrap();
+    app.add_path(&db).unwrap();
+    app.sources[1].set_clock_offset_ms(-2 * 3_600_000);
+    app.tab = 1;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    let mut draw = |app: &App| {
+        terminal.draw(|frame| app.render(frame)).unwrap();
+    };
+    draw(&app);
+
+    app.run_command_line("goto 08:30");
+    draw(&app);
+    app.run_command_line("sync");
+    assert_eq!(
+        info_text(&app),
+        "1 source at 08:30:00 (:follow all goes back to live)"
+    );
+    let db_time = app.sources[1].main().shown_time().unwrap();
+    assert_eq!(timestamp::utc_clock(db_time), "10:30:00");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn errors_on_the_overview_lead_on_to_the_next_source_that_has_some() {
+    let mut app = App::new();
+    let quiet: Vec<String> = (0..20).map(|i| format!("INFO fine {i}")).collect();
+    let mut noisy = quiet.clone();
+    noisy[5] = "ERROR first".to_string();
+    noisy[15] = "ERROR second".to_string();
+    stream_source(&mut app, &quiet);
+    stream_source(&mut app, &quiet);
+    stream_source(&mut app, &noisy);
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, c: char| {
+        app.on_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE), &areas);
+    };
+
+    // The selected source has none: on to the next that has, past the one without.
+    press(&mut app, ']');
+    assert_eq!(app.selected, 2);
+    assert_eq!(info_text(&app), "on to the errors of stdin");
+    let first = app.sources[2].main().marked_rows().unwrap().start;
+    // Within that source as before, and when it would wrap, the only one with errors wraps.
+    press(&mut app, ']');
+    assert_eq!(
+        app.sources[2].main().marked_rows().unwrap().start,
+        first + 10
+    );
+    press(&mut app, ']');
+    assert_eq!(app.selected, 2);
+    assert_eq!(info_text(&app), "error lines wrapped around");
+    // The others did not move.
+    assert!(app.sources[0].main().is_following());
+}

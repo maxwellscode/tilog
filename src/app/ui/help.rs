@@ -76,7 +76,7 @@ const KEYS: &[(&str, &str)] = &[
     ),
     (
         "] [",
-        "next / previous error line (ERROR, level=error, [crit], HTTP 5xx, ...)",
+        "next / previous error line (ERROR, level=error, [crit], HTTP 5xx, ...); on the overview on through every source",
     ),
     (
         "&text",

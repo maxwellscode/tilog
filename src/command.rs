@@ -54,6 +54,8 @@ pub enum Command {
     Merge(Vec<String>),
     /// Milliseconds added to the timestamps of the current source.
     Offset(i64),
+    /// Every other source shows the moment this one shows.
+    Sync,
     Add(String),
     /// Point the selected source somewhere else, keeping its filters and sizes.
     Edit(String),
@@ -254,6 +256,12 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
+        names: &["sync"],
+        usage: ":sync",
+        help: "show the moment of the marked line in every source. e.g. after ] · n · :goto",
+        build: |args| args.is_empty().then_some(Command::Sync),
+    },
+    Spec {
         names: &["offset"],
         usage: ":offset <+2h | -90s>",
         help: "shift this source's clock for :merge. e.g. +2h · -90s",
@@ -429,6 +437,7 @@ mod tests {
                 "clear",
                 "group",
                 "merge",
+                "sync",
                 "offset",
                 "write",
                 "save",
@@ -440,7 +449,7 @@ mod tests {
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);
-        assert_eq!(names("s"), ["sources", "save"]);
+        assert_eq!(names("s"), ["sources", "sync", "save"]);
         assert_eq!(names("n"), ["new"]);
         assert_eq!(names("g"), ["goto", "group"]);
         assert_eq!(names("h"), ["highlight", "help"]);

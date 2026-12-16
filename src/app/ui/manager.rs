@@ -14,16 +14,14 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 const MAX_WIDTH: u16 = 140;
 /// Rows above the first source: the column names.
 const HEADER_ROWS: u16 = 1;
-/// Widths of the columns other than the path, which gets what is left.
+/// Widths of the columns other than the source, which gets what is left.
 const NUMBER: usize = 2;
-const NAME: usize = 16;
-const KIND: usize = 6;
 const LINES: usize = 11;
 const RATE: usize = 8;
 const FILTERS: usize = 7;
 const STATE: usize = 26;
 /// The spaces between the columns.
-const GAPS: usize = 7;
+const GAPS: usize = 5;
 
 impl App {
     /// Where the box is: centered over the tiles, leaving the tab bar and the status line
@@ -73,24 +71,18 @@ impl App {
         };
         let area = self.sources_box_area(frame.area());
         let inner_width = usize::from(area.width.saturating_sub(BORDER_ROWS));
-        let fixed = NUMBER + NAME + KIND + LINES + RATE + FILTERS + STATE + GAPS;
-        let path_width = inner_width.saturating_sub(fixed).max(10);
-        let row = |cells: [&str; 8]| {
-            let [number, name, kind, path, lines, rate, filters, state] = cells;
+        let fixed = NUMBER + LINES + RATE + FILTERS + STATE + GAPS;
+        let source_width = inner_width.saturating_sub(fixed).max(10);
+        let row = |cells: [&str; 6]| {
+            let [number, source, lines, rate, filters, state] = cells;
             format!(
-                "{number:>NUMBER$} {:<NAME$} {kind:<KIND$} {:<path_width$} {lines:>LINES$} {rate:>RATE$} {filters:>FILTERS$} {}",
-                ellipsize_end(name, NAME),
-                ellipsize_start(path, path_width),
+                "{number:>NUMBER$} {source:<source_width$} {lines:>LINES$} {rate:>RATE$} {filters:>FILTERS$} {}",
                 ellipsize_end(state, STATE),
             )
         };
 
-        let mut text = vec![
-            Line::from(row([
-                "#", "name", "kind", "reads", "lines", "rate", "filters", "state",
-            ]))
-            .dark_gray(),
-        ];
+        let mut text =
+            vec![Line::from(row(["#", "source", "lines", "rate", "filters", "state"])).dark_gray()];
         if self.sources.is_empty() {
             text.push(Line::from("no sources yet · a adds one").dark_gray());
         }
@@ -108,9 +100,7 @@ impl App {
             let filters = source.tiles().len() - 1;
             let line = Line::from(row([
                 &(index + 1).to_string(),
-                source.name(),
-                kind(source),
-                source.path(),
+                &described(source, source_width),
                 &thousands(main.total_lines()),
                 &rate_text(source.rate()),
                 &if filters == 0 {
@@ -144,19 +134,21 @@ impl App {
     }
 }
 
-/// What kind of source it is, from how it was written (`ssh:…`, `docker:…`, a path, …).
-fn kind(source: &Source) -> &'static str {
+/// What a source reads, in `width` columns: its path (`ssh:web1:/var/log/app.log`), which holds
+/// the name of its tab. A name from the config is not in the path, so it comes first. A path
+/// too long is cut at the start, where it is the same for many sources.
+fn described(source: &Source, width: usize) -> String {
     if source.is_stdin() {
-        return "stdin";
+        return "standard input".to_string();
     }
     if source.is_merged() {
-        return "merged";
+        return "merged timeline".to_string();
     }
-    match source.path().split_once(':').map(|(scheme, _)| scheme) {
-        Some("ssh") => "ssh",
-        Some("docker") => "docker",
-        Some("kube" | "k8s") => "kube",
-        Some("cmd") => "cmd",
-        _ => "file",
+    let (name, path) = (source.name(), source.path());
+    if path.contains(name) {
+        return ellipsize_start(path, width);
     }
+    let name = ellipsize_end(name, width / 3);
+    let room = width.saturating_sub(name.chars().count() + 2);
+    format!("{name}  {}", ellipsize_start(path, room))
 }

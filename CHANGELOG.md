@@ -28,6 +28,10 @@ The first public version.
   full lines; search and filters always use them.
 - `w` wraps long lines onto the rows below (indented, so they don't read as lines of their own);
   by default they are cut at the edge and `h` / `l` scroll sideways.
+- `:sync`: every other source shows the moment of the marked line, clock offsets included.
+- On the overview, `]` / `[` go on from the errors of one source to those of the next.
+- The sources box shows each source as its path, with the name first only when the path doesn't
+  hold it.
 - Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the
   sizes.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.

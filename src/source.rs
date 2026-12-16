@@ -196,6 +196,10 @@ impl Source {
         matches!(self.spec, SourceSpec::Merged)
     }
 
+    pub fn clock_offset_ms(&self) -> i64 {
+        self.clock_offset_ms
+    }
+
     pub fn set_clock_offset_ms(&mut self, offset: i64) {
         self.clock_offset_ms = offset;
     }

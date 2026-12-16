@@ -137,6 +137,8 @@ from the top of what is shown.
 .TP
 \fB] [\fR
 Next and previous error line (\fBERROR\fR, \fBlevel=error\fR, \fB[crit]\fR, HTTP 5xx, ...).
+On the overview, the last error of one source leads on to the first of the next, so they walk
+through every log; the merged timeline has them in time order.
 .TP
 \fB&\fItext\fR
 Filter: open a tile with the matching entries. An entry is a line with the lines that belong
@@ -231,6 +233,11 @@ or only lines matching the regular expression start one.
 .TP
 \fB:merge\fR [\fIsource\fR...]
 One tab with the sources interleaved by timestamp. Tab numbers or names; all by default.
+.TP
+.B :sync
+Every other source shows the moment of the marked line (where \fB]\fR, \fBn\fR or \fB:goto\fR
+landed), or of the first line on screen with a time; clock offsets are taken into account.
+\fB:follow all\fR goes back to live.
 .TP
 \fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR
 Shift this source's timestamps, then merge again (clock skew, time zones).
