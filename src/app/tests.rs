@@ -66,7 +66,10 @@ fn the_same_log_is_not_opened_twice() {
         .as_ref()
         .map(|n| n.text.clone())
         .unwrap_or_default();
-    assert!(message.contains("selected tab 2 (already open"), "{message}");
+    assert!(
+        message.contains("selected tab 2 (already open"),
+        "{message}"
+    );
     assert_eq!(app.sources.len(), 2);
     std::fs::remove_dir_all(&dir).unwrap();
 }

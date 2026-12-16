@@ -167,10 +167,7 @@ A click selects a tile or a tab, dragging selects text and copies it, the wheel 
 Dragging the line between two tiles of a source tab resizes them.
 .SH COMMANDS
 Commands are typed after \fB:\fR. A command that takes arguments waits for them when it is picked
-from the menu.
-.TP
-.B :help
-Show the help.
+from the menu. They are listed by topic, as in the menu.
 .TP
 \fB:add\fR \fIpath\fR
 Add a source: any of the forms under \fBSOURCES\fR.
@@ -179,6 +176,9 @@ Add a source: any of the forms under \fBSOURCES\fR.
 Point the selected source somewhere else, for example the new pod after a deploy. Its filters,
 sizes and offset stay, and so does its tab number. If the new path can't be opened, nothing
 changes.
+.TP
+.B :close
+Close the focused tile (a main tile closes its source).
 .TP
 .B :sources
 Open the sources box (\fBS\fR).
@@ -194,6 +194,20 @@ keeps the entries that do not match. A filter opened in a filter tile narrows it
 \fB:highlight\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
 Mark text in every tile, like a search with flags. Without text it clears the marks.
 .TP
+\fB:goto\fR \fIline\fR|\fItime\fR
+Jump to a line number, or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
+or after that time is shown.
+.TP
+.B :top
+Jump to the first line.
+.TP
+\fB:follow\fR [\fBall\fR], \fB:pause\fR [\fBall\fR]
+Follow the newest line, or stop where you are, in the focused tile or in every tile. A paused
+view shows the lines it had; what arrives meanwhile appears when following resumes.
+.TP
+.B :clear
+In a source tab, close all filter tiles. On the overview, empty the selected view.
+.TP
 \fB:group\fR [\fBauto\fR|\fBoff\fR|\fIregex\fR]
 How lines form one entry: indented lines continue the one above (\fBauto\fR), none do (\fBoff\fR),
 or only lines matching the regular expression start one.
@@ -208,9 +222,6 @@ Shift this source's timestamps, then merge again (clock skew, time zones).
 Save the focused tile's lines to a file. A filter saves all its matches. \fB\-f\fR replaces an
 existing file.
 .TP
-.B :close
-Close the focused tile (a main tile closes its source).
-.TP
 \fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:sessions\fR, \fB:new\fR
 Save, restore and list sessions: which sources are open, their filters, the sizes of their tiles,
 and the tab. \fB:new\fR closes everything and starts fresh; if what is open is not saved as it
@@ -219,19 +230,8 @@ is, it asks first.
 .B :reload
 Reload the configuration without restarting.
 .TP
-\fB:follow\fR [\fBall\fR], \fB:pause\fR [\fBall\fR]
-Follow the newest line, or stop where you are, in the focused tile or in every tile. A paused
-view shows the lines it had; what arrives meanwhile appears when following resumes.
-.TP
-.B :top
-Jump to the first line.
-.TP
-\fB:goto\fR \fIline\fR|\fItime\fR
-Jump to a line number, or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
-or after that time is shown.
-.TP
-.B :clear
-In a source tab, close all filter tiles. On the overview, empty the selected view.
+.B :help
+Show the help.
 .TP
 .B :quit
 Exit.

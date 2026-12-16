@@ -116,13 +116,10 @@ impl Spec {
     }
 }
 
+/// In the order the `:` menu, `?` and the manual page list them: by topic, and within a
+/// topic the most used first, so a typed prefix offers that one first.
 pub static SPECS: &[Spec] = &[
-    Spec {
-        names: &["help", "h", "?"],
-        usage: ":help",
-        help: "Show this help",
-        build: |args| args.is_empty().then_some(Command::Help),
-    },
+    // Sources.
     Spec {
         names: &["add", "a"],
         usage: ":add <path>",
@@ -137,11 +134,24 @@ pub static SPECS: &[Spec] = &[
         build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
     },
     Spec {
+        names: &["close"],
+        usage: ":close",
+        help: "Close the focused tile (a main tile or the overview selection closes its source)",
+        build: |args| args.is_empty().then_some(Command::Close),
+    },
+    Spec {
+        names: &["sources"],
+        usage: ":sources",
+        help: "List the open sources to open, add, change, close or reorder them (S)",
+        build: |args| args.is_empty().then_some(Command::Sources),
+    },
+    Spec {
         names: &["overview", "o"],
         usage: ":overview",
         help: "Back to the overview of all sources (Esc in a tab)",
         build: |args| args.is_empty().then_some(Command::Overview),
     },
+    // Looking at a log.
     Spec {
         names: &["filter"],
         usage: ":filter [-a] [-r] [-i] [-v] <text>",
@@ -173,7 +183,7 @@ pub static SPECS: &[Spec] = &[
         build: |args| {
             let (flags, rest) = split_flags(args);
             let pattern = (!rest.is_empty()).then(|| rest.join(" "));
-            // Every window is highlighted anyway, so `-a` has nothing to add.
+            // Every tile is highlighted anyway, so `-a` has nothing to add.
             (!flags.all && !flags.exclude).then_some(Command::Highlight {
                 pattern,
                 regex: flags.regex,
@@ -182,94 +192,21 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
-        names: &["group"],
-        usage: ":group [auto|off|regex]",
-        help: "How lines form one entry: indented ones continue (auto), none (off), or a regex that starts one",
-        build: |args| Some(Command::Group((!args.is_empty()).then(|| args.join(" ")))),
-    },
-    Spec {
-        names: &["merge"],
-        usage: ":merge [source...]",
-        help: "One tab with sources interleaved by timestamp (tab numbers like 1 2, or names; default all)",
-        build: |args| {
-            Some(Command::Merge(
-                args.iter().map(|word| (*word).to_string()).collect(),
-            ))
-        },
-    },
-    Spec {
-        names: &["offset"],
-        usage: ":offset <+2h|-30m|+90s>",
-        help: "Add a time shift to this source's timestamps, then :merge again (clock skew, zones)",
+        names: &["goto", "g"],
+        usage: ":goto <line | time>",
+        help: "Jump to a line number, or to a time like 08:16 or 2026-10-03 08:16:50 (focused tile)",
+        // Slice pattern: matches a slice with exactly one element and names it `n`.
         build: |args| match args {
-            [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
-            _ => None,
+            [n] if n.parse::<u64>().is_ok() => n.parse().ok().map(Command::Goto),
+            [] => None,
+            _ => When::parse(&args.join(" ")).map(Command::GotoTime),
         },
     },
     Spec {
-        names: &["write", "w"],
-        usage: ":write [-f] <file>",
-        help: "Save the focused tile's lines to a file (a filter writes all its matches; -f replaces a file)",
-        // Rejoined with single spaces, so a path with spaces still works.
-        build: |args| {
-            let (force, rest) = match args {
-                ["-f", rest @ ..] => (true, rest),
-                rest => (false, rest),
-            };
-            (!rest.is_empty()).then(|| Command::Write {
-                path: rest.join(" "),
-                force,
-            })
-        },
-    },
-    Spec {
-        names: &["close"],
-        usage: ":close",
-        help: "Close the focused tile (a main tile or the overview selection closes its source)",
-        build: |args| args.is_empty().then_some(Command::Close),
-    },
-    Spec {
-        names: &["save"],
-        usage: ":save [name]",
-        help: "Save sources, filters and tab as a session (name optional once loaded)",
-        build: |args| match args {
-            [] => Some(Command::Save(None)),
-            [name] => Some(Command::Save(Some((*name).to_string()))),
-            _ => None,
-        },
-    },
-    Spec {
-        names: &["load"],
-        usage: ":load <name>",
-        help: "Replace everything with a saved session",
-        build: |args| match args {
-            [name] => Some(Command::Load((*name).to_string())),
-            _ => None,
-        },
-    },
-    Spec {
-        names: &["new"],
-        usage: ":new",
-        help: "Close every source and start fresh (asks first if something is not saved)",
-        build: |args| args.is_empty().then_some(Command::New),
-    },
-    Spec {
-        names: &["sessions"],
-        usage: ":sessions",
-        help: "List saved sessions",
-        build: |args| args.is_empty().then_some(Command::Sessions),
-    },
-    Spec {
-        names: &["sources"],
-        usage: ":sources",
-        help: "List the open sources to open, add, change, close or reorder them (S)",
-        build: |args| args.is_empty().then_some(Command::Sources),
-    },
-    Spec {
-        names: &["reload"],
-        usage: ":reload",
-        help: "Reload config.toml (colors) without restarting",
-        build: |args| args.is_empty().then_some(Command::Reload),
+        names: &["top"],
+        usage: ":top",
+        help: "Jump to the first line (focused tile)",
+        build: |args| args.is_empty().then_some(Command::Top),
     },
     Spec {
         names: &["follow", "f"],
@@ -292,27 +229,97 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
-        names: &["top"],
-        usage: ":top",
-        help: "Jump to the first line (focused tile)",
-        build: |args| args.is_empty().then_some(Command::Top),
-    },
-    Spec {
-        names: &["goto", "g"],
-        usage: ":goto <line | time>",
-        help: "Jump to a line number, or to a time like 08:16 or 2026-10-03 08:16:50 (focused tile)",
-        // Slice pattern: matches a slice with exactly one element and names it `n`.
-        build: |args| match args {
-            [n] if n.parse::<u64>().is_ok() => n.parse().ok().map(Command::Goto),
-            [] => None,
-            _ => When::parse(&args.join(" ")).map(Command::GotoTime),
-        },
-    },
-    Spec {
         names: &["clear"],
         usage: ":clear",
         help: "In a source tab: close all filter tiles. On the overview: empty the selected view",
         build: |args| args.is_empty().then_some(Command::Clear),
+    },
+    Spec {
+        names: &["group"],
+        usage: ":group [auto|off|regex]",
+        help: "How lines form one entry: indented ones continue (auto), none (off), or a regex that starts one",
+        build: |args| Some(Command::Group((!args.is_empty()).then(|| args.join(" ")))),
+    },
+    // Several sources.
+    Spec {
+        names: &["merge"],
+        usage: ":merge [source...]",
+        help: "One tab with sources interleaved by timestamp (tab numbers like 1 2, or names; default all)",
+        build: |args| {
+            Some(Command::Merge(
+                args.iter().map(|word| (*word).to_string()).collect(),
+            ))
+        },
+    },
+    Spec {
+        names: &["offset"],
+        usage: ":offset <+2h|-30m|+90s>",
+        help: "Add a time shift to this source's timestamps, then :merge again (clock skew, zones)",
+        build: |args| match args {
+            [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
+            _ => None,
+        },
+    },
+    // Saving.
+    Spec {
+        names: &["write", "w"],
+        usage: ":write [-f] <file>",
+        help: "Save the focused tile's lines to a file (a filter writes all its matches; -f replaces a file)",
+        // Rejoined with single spaces, so a path with spaces still works.
+        build: |args| {
+            let (force, rest) = match args {
+                ["-f", rest @ ..] => (true, rest),
+                rest => (false, rest),
+            };
+            (!rest.is_empty()).then(|| Command::Write {
+                path: rest.join(" "),
+                force,
+            })
+        },
+    },
+    Spec {
+        names: &["save"],
+        usage: ":save [name]",
+        help: "Save sources, filters and tab as a session (name optional once loaded)",
+        build: |args| match args {
+            [] => Some(Command::Save(None)),
+            [name] => Some(Command::Save(Some((*name).to_string()))),
+            _ => None,
+        },
+    },
+    Spec {
+        names: &["load"],
+        usage: ":load <name>",
+        help: "Replace everything with a saved session",
+        build: |args| match args {
+            [name] => Some(Command::Load((*name).to_string())),
+            _ => None,
+        },
+    },
+    Spec {
+        names: &["sessions"],
+        usage: ":sessions",
+        help: "List saved sessions",
+        build: |args| args.is_empty().then_some(Command::Sessions),
+    },
+    Spec {
+        names: &["new"],
+        usage: ":new",
+        help: "Close every source and start fresh (asks first if something is not saved)",
+        build: |args| args.is_empty().then_some(Command::New),
+    },
+    // tilog itself.
+    Spec {
+        names: &["reload"],
+        usage: ":reload",
+        help: "Reload config.toml (colors) without restarting",
+        build: |args| args.is_empty().then_some(Command::Reload),
+    },
+    Spec {
+        names: &["help", "h", "?"],
+        usage: ":help",
+        help: "Show this help",
+        build: |args| args.is_empty().then_some(Command::Help),
     },
     Spec {
         names: &["quit", "q", "exit"],
@@ -409,36 +416,36 @@ mod tests {
         assert_eq!(
             names(""),
             [
-                "help",
                 "add",
                 "edit",
+                "close",
+                "sources",
                 "overview",
                 "filter",
                 "highlight",
+                "goto",
+                "top",
+                "follow",
+                "pause",
+                "clear",
                 "group",
                 "merge",
                 "offset",
                 "write",
-                "close",
                 "save",
                 "load",
-                "new",
                 "sessions",
-                "sources",
+                "new",
                 "reload",
-                "follow",
-                "pause",
-                "top",
-                "goto",
-                "clear",
-                "quit"
+                "help",
+                "quit",
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);
-        assert_eq!(names("s"), ["save", "sessions", "sources"]);
+        assert_eq!(names("s"), ["sources", "save", "sessions"]);
         assert_eq!(names("n"), ["new"]);
-        assert_eq!(names("g"), ["group", "goto"]);
-        assert_eq!(names("h"), ["help", "highlight"]);
+        assert_eq!(names("g"), ["goto", "group"]);
+        assert_eq!(names("h"), ["highlight", "help"]);
         assert_eq!(names("hl"), ["highlight"]);
         assert_eq!(names("o"), ["overview", "offset"]);
         assert_eq!(names("m"), ["merge"]);
