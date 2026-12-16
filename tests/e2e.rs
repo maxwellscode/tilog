@@ -98,7 +98,9 @@ impl Tilog {
         drop(command);
         drop(slave);
 
-        let screen = Arc::new(Mutex::new(vt100::Parser::new(ROWS, COLS, 0)));
+        // vt100 takes sizes as `NonZero`: a screen of zero rows or columns can't be built.
+        let size = |n: u16| n.try_into().expect("the screen is not empty");
+        let screen = Arc::new(Mutex::new(vt100::Parser::new(size(ROWS), size(COLS), 0)));
         let raw = Arc::new(Mutex::new(Vec::new()));
         let mut reader = master.try_clone().unwrap();
         let (screen_in, raw_in) = (screen.clone(), raw.clone());

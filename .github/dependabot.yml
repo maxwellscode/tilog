@@ -8,3 +8,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The `msrv` job pins the oldest Rust tilog supports (`rust-version` in Cargo.toml).
+      # It is raised by hand together with `rust-version`, never by a bump of the action.
+      - dependency-name: dtolnay/rust-toolchain
