@@ -9,7 +9,7 @@ and for checking production errors afterwards. Written in Rust. [Homepage](https
 It feels like `less` and `tail`, works with no configuration, and never changes a log or a
 server. If you know `less`, you already know most of it.
 
-![tilog following four logs, filtering one for ERROR, and stepping through the matches](docs/demo.gif)
+![tilog following four logs, filtering one for ERROR, stepping through the matches, giving the filter more room, and listing the sources](docs/demo.gif)
 
 - **Live:** watch the logs of several VMs, containers and pods side by side during a deployment.
 - **Review:** open the logs, jump between errors, filter, and save what you found.
@@ -101,10 +101,10 @@ suite reproduce most of it.
 
 | | |
 |---|---|
-| Binary | about 3 MB (2.6 MB on macOS, 3.3 MB for the static Linux build), no runtime |
+| Binary | about 3 MB (2.7 MB on macOS, 3.3 MB for the static Linux build), no runtime |
 | First log line on screen | about 12 ms after start, for a 10 KB file and a 1.1 GB file alike (it opens at the end) |
-| Idle | 0.1 % CPU with one file, 0.3 % with nine sources: nothing is redrawn when nothing changed |
-| Memory | 16 MB with a 1.1 GB file open, 21 MB with nine sources, 15 MB after 5 million lines through a pipe |
+| Idle | 0.3 % CPU with one file, 0.5 % with nine sources: nothing is redrawn when nothing changed, and moving the mouse redraws only when it crosses a tile border |
+| Memory | 15 MB with a 1.1 GB file open, 17 MB with nine sources, 15 MB after 5 million lines through a pipe |
 | Throughput | 5 million lines (490 MB) through a pipe in 3.2 s |
 | Filter over a 1.1 GB file | 2.5 million matches found in about a second, 16 bytes per match |
 | One hour under load (Linux VM, static build) | 13 million lines at 5,000 a second, the file rotated every minute (rename and `copytruncate` in turn), a filter and a live pod beside it: every line arrived, 7 to 8 MB of memory, 7 % of one core, no growth in threads or open files |

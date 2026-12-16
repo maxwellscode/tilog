@@ -139,7 +139,9 @@ def record(binary):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     tmux("kill-server")
     tmux("new-session", "-d", "-s", "demo", "-x", str(COLS), "-y", str(ROWS),
-         "-c", work, f"{binary} " + " ".join(SOURCES))
+         "-c", work,
+         # a config and state of its own: the demo never reads or writes the user's
+         f"env XDG_CONFIG_HOME={work} XDG_STATE_HOME={work} {binary} " + " ".join(SOURCES))
     frames = []  # (screen, seconds)
 
     def snap(seconds, wait=0.35):
@@ -154,14 +156,18 @@ def record(binary):
         for ch in "ERROR":
             keys(ch, literal=True); snap(0.18, 0.1)
         keys("Enter"); snap(2.0, 0.8)               # a filter tile next to the live log
-        keys("n"); snap(2.4, 0.5)                   # n: the main pane shows the first match...
+        keys("n"); snap(2.4, 0.5)                   # n: the main tile shows the first match...
         keys("n"); snap(2.4, 0.5)                   # ...and the next one, in its place
         keys("Tab"); keys("g"); snap(0.8, 0.4)
+        keys("+", literal=True); snap(0.4, 0.2)    # + gives the filter tile more room
+        keys("+", literal=True); snap(1.4, 0.2)
         keys(":"); snap(0.4, 0.2)
-        for ch in "fo":
+        for ch in "go":
             keys(ch, literal=True); snap(0.25, 0.1)  # the command menu narrows down
-        snap(2.0, 0.3)
-        keys("Escape"); keys("q"); snap(1.5, 0.5)    # back to the overview
+        snap(2.4, 0.3)                               # ...with examples to adapt
+        keys("Escape"); keys("q"); snap(1.0, 0.5)    # back to the overview
+        keys("S", literal=True); snap(2.6, 0.5)      # S: every source, its lines and state
+        keys("q"); snap(1.2, 0.4)
     finally:
         writer.terminate()
         tmux("kill-server")
@@ -197,7 +203,7 @@ def main():
     small[0].save(os.path.join(args.out, "demo.gif"), save_all=True, append_images=small[1:],
                   duration=[int(s * 1000) for _, s in frames], loop=0, optimize=True,
                   disposal=1)
-    # two stills for the README: the overview, and a filter with the main pane following it
+    # two stills for the README: the overview, and a filter with the main tile following it
     images[0].save(os.path.join(args.out, "screenshot-overview.png"), optimize=True)
     images[min(len(images) - 1, 9)].save(os.path.join(args.out, "screenshot-filter.png"), optimize=True)
     print("wrote docs/demo.gif and two screenshots,", len(frames), "frames")
