@@ -1,6 +1,7 @@
 //! Copying text to the system clipboard.
 //!
-//! On the local machine the platform's own tool does it (`pbcopy`, `wl-copy`, `xclip`, `xsel`).
+//! On the local machine the platform's own tool does it (`pbcopy`, `wl-copy`, `xclip`, `xsel`;
+//! in WSL, Windows' own `clip.exe`, so the text lands where Windows programs paste from).
 //! Over ssh those would fill the clipboard of the *remote* machine, so there, and anywhere no
 //! tool is found, the terminal is asked to do it with an OSC 52 escape sequence, which most
 //! modern terminals (iTerm2, kitty, WezTerm, Alacritty, tmux with `set-clipboard on`) honor.
@@ -11,16 +12,38 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Result, bail};
 
-/// How the text got to the clipboard, for the message shown to the user.
-pub fn copy(text: &str) -> Result<&'static str> {
+/// How the text got to the clipboard.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Via {
+    /// A program put it there: that one is sure.
+    Program(&'static str),
+    /// The terminal was asked to (OSC 52). Whether it did, nothing tells.
+    Terminal,
+}
+
+/// The key that makes a mouse drag select with the terminal instead of tilog.
+pub fn terminal_selection_key() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Option"
+    } else {
+        "Shift"
+    }
+}
+
+/// Puts `text` on the clipboard, and says how.
+pub fn copy(text: &str) -> Result<Via> {
     if text.is_empty() {
         bail!("nothing selected");
     }
     let over_ssh = env::var_os("SSH_CONNECTION").is_some() || env::var_os("SSH_TTY").is_some();
+    // In WSL the Linux tools are usually missing, and fill a clipboard Windows doesn't see.
+    if !over_ssh && in_wsl() && pipe_bytes("clip.exe", &[], &utf16_for_clip(text)).is_ok() {
+        return Ok(Via::Program("clip.exe"));
+    }
     if !over_ssh {
         for (program, args) in local_tools() {
             if pipe_to(program, args, text).is_ok() {
-                return Ok(program);
+                return Ok(Via::Program(program));
             }
         }
     }
@@ -29,7 +52,22 @@ pub fn copy(text: &str) -> Result<&'static str> {
     let mut stdout = io::stdout();
     stdout.write_all(osc52(text).as_bytes())?;
     stdout.flush()?;
-    Ok("the terminal")
+    Ok(Via::Terminal)
+}
+
+/// Whether tilog runs in the Windows Subsystem for Linux (WSL sets these in every process).
+fn in_wsl() -> bool {
+    env::var_os("WSL_DISTRO_NAME").is_some() || env::var_os("WSL_INTEROP").is_some()
+}
+
+/// `text` as `clip.exe` reads it without mangling anything beyond ASCII: UTF-16 (little
+/// endian) after a byte order mark. Plain UTF-8 would be read in the console's code page.
+fn utf16_for_clip(text: &str) -> Vec<u8> {
+    let mut bytes = vec![0xff, 0xfe];
+    for unit in text.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    bytes
 }
 
 /// The clipboard programs to try on this system, best first.
@@ -48,6 +86,11 @@ fn local_tools() -> Vec<(&'static str, &'static [&'static str])> {
 
 /// Runs `program` with `text` on its stdin.
 fn pipe_to(program: &str, args: &[&str], text: &str) -> Result<()> {
+    pipe_bytes(program, args, text.as_bytes())
+}
+
+/// Runs `program` with `bytes` on its stdin.
+fn pipe_bytes(program: &str, args: &[&str], bytes: &[u8]) -> Result<()> {
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::piped())
@@ -55,7 +98,7 @@ fn pipe_to(program: &str, args: &[&str], text: &str) -> Result<()> {
         .stderr(Stdio::null())
         .spawn()?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(text.as_bytes())?;
+        stdin.write_all(bytes)?;
     } // closing stdin tells the program the text is complete
     if !child.wait()?.success() {
         bail!("{program} failed");
@@ -108,6 +151,12 @@ mod tests {
             assert_eq!(base64(plain.as_bytes()), encoded, "for {plain:?}");
         }
         assert_eq!(base64("ä€".as_bytes()), "w6Tigqw=");
+    }
+
+    #[test]
+    fn clip_exe_gets_utf16_with_a_byte_order_mark() {
+        assert_eq!(utf16_for_clip("Aä"), [0xff, 0xfe, 0x41, 0x00, 0xe4, 0x00]);
+        assert_eq!(utf16_for_clip("🙂").len(), 2 + 4, "a surrogate pair");
     }
 
     #[test]

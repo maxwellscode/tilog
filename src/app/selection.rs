@@ -44,11 +44,21 @@ impl App {
             Ok(via) => {
                 let lines = text.lines().count().max(1);
                 let noun = if lines == 1 { "line" } else { "lines" };
-                self.info(format!("copied {lines} {noun} to the clipboard ({via})"));
+                let key = clipboard::terminal_selection_key();
+                self.info(match via {
+                    clipboard::Via::Program(program) => {
+                        format!("copied {lines} {noun} to the clipboard ({program})")
+                    }
+                    // Nothing says whether the terminal did it: say what to do if not.
+                    clipboard::Via::Terminal => format!(
+                        "asked the terminal to copy {lines} {noun} (nothing there? {key}+drag selects with the terminal)"
+                    ),
+                });
             }
             Err(err) => {
                 self.error(format!(
-                    "not copied ({err:#}): Shift+drag selects with the terminal"
+                    "not copied ({err:#}): {}+drag selects with the terminal",
+                    clipboard::terminal_selection_key()
                 ));
             }
         }
