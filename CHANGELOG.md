@@ -37,9 +37,9 @@ The first public version.
 - `:clear` always empties the view, so only new lines show; `:close filters` closes the filter tiles.
 - `:add` takes wildcards in the file name: `:add /var/log/nginx/*.log`.
 - `:offset` rebuilds the merged timeline at once instead of waiting for the next `:merge`.
-- `Ctrl+G` / `:stats [10m]`: a box with the lines and bytes of every tile of the tab, per minute
-  and per day, over the times in the lines. Next to the whole log, a filter says what a kind of
-  log line costs in storage.
+- `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all
+  lines or of the last 30 minutes by their timestamps. Next to the whole log, a filter says what
+  a kind of log line costs in storage.
 - In WSL, a mouse selection is copied with Windows' `clip.exe` (found on the `PATH` or under `/mnt/c`), so it can be pasted in Windows.
   When only the terminal can be asked to copy, the message says so and how to select instead.
 - Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the

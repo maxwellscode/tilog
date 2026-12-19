@@ -160,8 +160,8 @@ In a source tab: make the selected tile bigger or smaller; \fB=\fR evens all til
 The line between two tiles can also be dragged with the mouse; a double click evens it out.
 .TP
 .B Ctrl+G
-The log volume box: how much log every tile of the tab makes (every source on the overview),
-over the span of the times in the lines, so it works on yesterday's file too. See \fB:stats\fR.
+The log volume box: how much log every tile of the tab makes (every source on the overview).
+See \fB:stats\fR.
 .TP
 .B Enter
 On the overview, open the selected source in its tab.
@@ -250,14 +250,14 @@ landed), or of the first line on screen with a time; clock offsets are taken int
 Shift this source's timestamps (clock skew, time zones) for the merged timeline, which is built
 again at once with the new shift, and for \fB:sync\fR.
 .TP
-\fB:stats\fR [\fI10m\fR|\fI90s\fR|\fI2h\fR]
+\fB:stats\fR [\fI30min\fR|\fI90s\fR|\fI2h\fR|\fI1d\fR]
 Open the log volume box (\fBCtrl+G\fR): for the main tile and every filter tile of the tab
-(on the overview, every source), the lines and their bytes as in the log file, over the time from
-the oldest to the newest timestamp, as a size per minute and per day. With a duration, only the
-lines of that much time before the newest one count. Next to the whole log, a filter answers
-what a kind of log line costs in storage: \fB&CacheWarmup\fR then \fB:stats 10m\fR. Lines
-without a time (a stack trace) count with the line above them. \fBr\fR counts again,
-\fBq\fR closes the box.
+(on the overview, every source), the lines, their bytes as in the log file, and the time from the
+oldest to the newest timestamp. With a duration, only the lines of that much time before the
+newest one count, so the timestamps tell, not when the lines arrived, and it works on yesterday's
+file too. Next to the whole log, a filter answers what a kind of log line costs in storage:
+\fB&CacheWarmup\fR then \fB:stats 30min\fR. Lines without a time (a stack trace) count with
+the line above them. \fBr\fR counts again, \fBq\fR closes the box.
 .TP
 \fB:write\fR [\fB\-f\fR] \fIfile\fR
 Save the focused tile's lines to a file. A filter saves all its matches. \fB\-f\fR replaces an

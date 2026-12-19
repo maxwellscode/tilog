@@ -1,7 +1,7 @@
-//! `:stats`: how much log a tile's lines make, and how fast it grows.
+//! `:stats`: how much log a tile's lines make, all of them or those of the last minutes.
 //!
 //! Answers "how much storage do these extra log lines cost?" without counting by hand: the
-//! bytes of the lines as they are in the log file, over the time their timestamps span. The
+//! bytes of the lines as they are in the log file, and the time their timestamps span. The
 //! time comes from the lines, not from when they arrived, so it works just as well on a file
 //! read the next week as on a live stream.
 
@@ -26,13 +26,6 @@ pub struct Stats {
     pub partial: bool,
     /// A filter over a file is still finding its matches: counting again later gives more.
     pub scanning: bool,
-}
-
-impl Stats {
-    /// Bytes per millisecond, when there is a time span to divide by.
-    pub fn bytes_per_ms(&self) -> Option<f64> {
-        (self.span_ms > 0).then(|| self.bytes as f64 / self.span_ms as f64)
-    }
 }
 
 impl Tile {
@@ -213,12 +206,9 @@ mod tests {
     }
 
     #[test]
-    fn without_times_there_is_no_rate() {
+    fn without_times_there_is_no_span() {
         let stats = count(&Rows(vec!["a", "b"]), None, seconds).stats;
-        assert_eq!(
-            (stats.lines, stats.bytes, stats.bytes_per_ms()),
-            (2, 4, None)
-        );
+        assert_eq!((stats.lines, stats.bytes, stats.span_ms), (2, 4, 0));
     }
 
     #[test]

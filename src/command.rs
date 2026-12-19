@@ -280,8 +280,8 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["stats"],
-        usage: ":stats [10m | 90s | 2h]",
-        help: "log volume of every tile: bytes, per minute, per day (also Ctrl+G). e.g. 10m",
+        usage: ":stats [30min | 90s | 2h]",
+        help: "lines and bytes of every tile, of all lines or the last ones (also Ctrl+G). e.g. 30min",
         build: |args| match args {
             [] => Some(Command::Stats(None)),
             [last] => stats_window(last).map(|ms| Command::Stats(Some(ms))),
@@ -420,12 +420,20 @@ pub fn parse(input: &str) -> Result<Command, ParseError> {
     (spec.build)(&args).ok_or(ParseError::Usage(spec.usage))
 }
 
-/// The window of `:stats 10m`: a positive amount with a unit (`s`, `m`, `h`), no sign.
+/// The window of `:stats 30m`: a positive amount and a unit, written short or long (`90s`,
+/// `30min`, `2h`, `1day`). No sign: it always reaches back from the newest line.
 fn stats_window(text: &str) -> Option<i64> {
-    if text.starts_with(['+', '-']) {
-        return None;
-    }
-    merge::parse_offset(text).ok().filter(|ms| *ms >= 1000)
+    let digits = text.find(|c: char| !c.is_ascii_digit())?;
+    let (amount, unit) = text.split_at(digits);
+    let unit_ms = match unit.to_ascii_lowercase().as_str() {
+        "s" | "sec" | "secs" | "second" | "seconds" => 1000,
+        "m" | "min" | "mins" | "minute" | "minutes" => 60_000,
+        "h" | "hour" | "hours" => 3_600_000,
+        "d" | "day" | "days" => 86_400_000,
+        _ => return None,
+    };
+    let amount: i64 = amount.parse().ok().filter(|&n| n > 0)?;
+    amount.checked_mul(unit_ms)
 }
 
 #[cfg(test)]
@@ -445,6 +453,12 @@ mod tests {
         assert!(parse("stats 10").is_err(), "a window needs a unit");
         assert!(parse("stats -10m").is_err());
         assert!(parse("stats 0").is_err());
+        assert!(parse("stats 0m").is_err());
+        assert_eq!(parse("stats 30min"), Ok(Command::Stats(Some(1_800_000))));
+        assert_eq!(parse("stats 90sec"), Ok(Command::Stats(Some(90_000))));
+        assert_eq!(parse("stats 2hours"), Ok(Command::Stats(Some(7_200_000))));
+        assert_eq!(parse("stats 1d"), Ok(Command::Stats(Some(86_400_000))));
+        assert!(parse("stats 5ms").is_err());
         assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
     }

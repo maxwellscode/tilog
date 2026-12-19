@@ -97,7 +97,7 @@ const KEYS: &[(&str, &str)] = &[
     ),
     (
         "Ctrl+G",
-        "log volume box: lines and bytes of every tile of the tab (every source on the overview), per minute and per day, over the times in the lines. :stats 10m counts the last 10 minutes; r counts again",
+        "log volume box: lines, bytes and the time they span, for every tile of the tab (every source on the overview). :stats 30min counts only the last 30 minutes; r counts again",
     ),
     (
         "Enter",
