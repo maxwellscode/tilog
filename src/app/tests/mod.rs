@@ -8,6 +8,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 
 mod commands;
 mod finding;
+mod markers;
 mod screen;
 mod sessions;
 mod sources;
