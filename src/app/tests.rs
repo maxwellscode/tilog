@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::ask::Replace;
+use crate::timestamp;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 /// `count` small log files in a fresh temp directory.
