@@ -9,7 +9,7 @@ and for checking production errors afterwards. Written in Rust. [Homepage](https
 It feels like `less` and `tail`, works with no configuration, and never changes a log or a
 server. If you know `less`, you already know most of it.
 
-![tilog following four logs, filtering one for ERROR, stepping through the matches, giving the filter more room, and listing the sources](docs/demo.gif)
+![tilog following four logs, setting a marker as a rollout starts, filtering one for ERROR, stepping through the matches, counting the errors and warnings of each tile, and listing the markers and the sources](docs/demo.gif)
 
 - **Live:** watch the logs of several VMs, containers and pods side by side during a deployment.
 - **Review:** open the logs, jump between errors, filter, and save what you found.
@@ -78,9 +78,13 @@ and `:stats #deploy` counts from there (`:stats #deploy..#verify` just that phas
 ┌ Log volume · api.log · last 30m ─────────────────────────────────────────────────────────────┐
 │tile                     lines  errors   warns      size     time share                        │
 │api.log                  1,981      42     120   142 KiB      30m  100% ████████████████████████│
-│&CacheWarmup               181              12    15 KiB      30m    9% ██▏                     │
+│&CacheWarmup               181       0      12    15 KiB      30m    9% ██▏                     │
 └ r count again · q close ─────────────────────────────────────────────────────────────────────┘
 ```
+
+`:markers` lists the markers, and Enter jumps to the first line after one:
+
+![Two markers, #deploy and #verify, in the tab bar, on the lines where they were set, and in the :markers box](docs/screenshot-markers.png)
 
 Lines are drawn short, so that a narrow tile still shows what happened: the time of day instead
 of the whole timestamp, Spring Boot and Tomcat lines without process id, thread and package,

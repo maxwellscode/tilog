@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Records a short session of tilog and renders it as docs/demo.gif and two screenshots.
+"""Records a short session of tilog and renders it as docs/demo.gif and the screenshots.
 
 It runs the real program in a tmux server of its own (`tmux -L tilog-demo`, so no other tmux
 is touched), on copies of the example logs that `examples/live.sh` keeps writing to, captures
@@ -107,6 +107,12 @@ class Renderer:
         self.pad, self.bar = 16, 34
         self.size = (COLS * self.cw + 2 * self.pad, ROWS * self.ch + 2 * self.pad + self.bar)
 
+    def font(self, ch, bold):
+        # Menlo Bold has no box-drawing or block characters: draw those with the regular face
+        if bold and not ("\u2500" <= ch <= "\u259f"):
+            return self.bold
+        return self.regular
+
     def draw(self, screen):
         img = Image.new("RGB", self.size, (24, 24, 37))
         d = ImageDraw.Draw(img)
@@ -125,7 +131,7 @@ class Renderer:
                 if ch != " ":
                     if dim:
                         f = blend(f, b, 0.5)
-                    d.text((x, y), ch, fill=f, font=self.bold if bold else self.regular)
+                    d.text((x, y), ch, fill=f, font=self.font(ch, bold))
         # the window's background behind the cells
         return img
 
@@ -143,6 +149,12 @@ def record(binary):
          # a config and state of its own: the demo never reads or writes the user's
          f"env XDG_CONFIG_HOME={work} XDG_STATE_HOME={work} {binary} " + " ".join(SOURCES))
     frames = []  # (screen, seconds)
+    stills = {}  # name: index of a frame kept as a screenshot
+
+    def type_command(text):
+        keys(":"); time.sleep(0.15)
+        keys(text, literal=True); time.sleep(0.15)
+        keys("Enter")
 
     def snap(seconds, wait=0.35):
         time.sleep(wait)
@@ -151,6 +163,9 @@ def record(binary):
     try:
         time.sleep(2.5)
         snap(2.2)                                   # the overview: four sources, all live
+        stills["overview"] = len(frames) - 1
+        type_command("marker deploy")               # :marker deploy, as a rollout starts
+        snap(1.6, 0.6)                              # #deploy in the tab bar and in the logs
         keys("1"); snap(1.3)                        # one source on its own
         keys("&"); snap(0.5, 0.2)
         for ch in "ERROR":
@@ -158,6 +173,7 @@ def record(binary):
         keys("Enter"); snap(2.0, 0.8)               # a filter tile next to the live log
         keys("n"); snap(2.4, 0.5)                   # n: the main tile shows the first match...
         keys("n"); snap(2.4, 0.5)                   # ...and the next one, in its place
+        stills["filter"] = len(frames) - 1
         keys("Tab"); keys("g"); snap(0.8, 0.4)
         keys("+", literal=True); snap(0.4, 0.2)    # + gives the filter tile more room
         keys("+", literal=True); snap(1.4, 0.2)
@@ -165,14 +181,21 @@ def record(binary):
         for ch in "go":
             keys(ch, literal=True); snap(0.25, 0.1)  # the command menu narrows down
         snap(2.4, 0.3)                               # ...with examples to adapt
-        keys("Escape"); keys("q"); snap(1.0, 0.5)    # back to the overview
+        keys("Escape")
+        type_command("marker verify")                # the next phase of the rollout
+        snap(1.2, 0.5)
+        keys("C-g"); snap(3.0, 0.8)                  # Ctrl+G: lines, errors and warnings per tile
+        keys("q")
+        type_command("markers"); snap(2.6, 0.5)      # :markers: every marker, Enter jumps to it
+        stills["markers"] = len(frames) - 1
+        keys("q"); keys("q"); snap(1.0, 0.5)         # back to the overview
         keys("S", literal=True); snap(2.6, 0.5)      # S: every source, its lines and state
         keys("q"); snap(1.2, 0.4)
     finally:
         writer.terminate()
         tmux("kill-server")
         shutil.rmtree(work, ignore_errors=True)
-    return frames
+    return frames, stills
 
 def main():
     ap = argparse.ArgumentParser()
@@ -189,7 +212,7 @@ def main():
             break
     else:
         sys.exit("no monospace font found: pass --font")
-    frames = record(args.bin)
+    frames, stills = record(args.bin)
     r = Renderer(font, args.size)
     images = [r.draw(screen) for screen, _ in frames]
 
@@ -203,9 +226,9 @@ def main():
     small[0].save(os.path.join(args.out, "demo.gif"), save_all=True, append_images=small[1:],
                   duration=[int(s * 1000) for _, s in frames], loop=0, optimize=True,
                   disposal=1)
-    # two stills for the README: the overview, and a filter with the main tile following it
-    images[0].save(os.path.join(args.out, "screenshot-overview.png"), optimize=True)
-    images[min(len(images) - 1, 9)].save(os.path.join(args.out, "screenshot-filter.png"), optimize=True)
-    print("wrote docs/demo.gif and two screenshots,", len(frames), "frames")
+    # stills for the README and the homepage
+    for name, index in stills.items():
+        images[index].save(os.path.join(args.out, f"screenshot-{name}.png"), optimize=True)
+    print("wrote docs/demo.gif and", len(stills), "screenshots,", len(frames), "frames")
 
 main()

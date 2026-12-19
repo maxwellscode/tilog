@@ -71,7 +71,7 @@
       <a href="https://github.com/maxwellscode/tilog/blob/main/CHANGELOG.md">Changelog</a>
     </p>
     <img class="demo" src="demo.gif" width="932" height="626"
-         alt="tilog following four logs, filtering one for ERROR, stepping through the matches, giving the filter more room, and listing the sources">
+         alt="tilog following four logs, setting a marker as a rollout starts, filtering one for ERROR, stepping through the matches, counting the errors and warnings of each tile, and listing the markers and the sources">
   </div>
 </header>
 
@@ -111,13 +111,21 @@ tilog app.log.2.gz                           <span class="c"># compressed logs</
     one in its place, with the lines around it.</p>
   </div>
 
+  <div class="figure">
+    <img class="shot" src="screenshot-markers.png" width="932" height="626"
+         alt="Two markers, #deploy and #verify, in the tab bar, on the lines where they were set, and in the :markers box">
+    <p>Markers for the phases of a rollout: <code>:marker deploy</code> as it starts, then
+    <code>:stats #deploy</code> counts the lines, errors and warnings since, and <code>:goto #deploy</code>
+    jumps back to it.</p>
+  </div>
+
   <h2>The keys that matter</h2>
   <table>
     <tr><th>Key</th><th></th></tr>
     <tr><td><code>/text</code>, <code>n N</code></td><td>search, next and previous match</td></tr>
     <tr><td><code>&amp;text</code></td><td>open a filter tile with the matching entries (a stack trace stays whole)</td></tr>
     <tr><td><code>] [</code></td><td>next and previous error line</td></tr>
-    <tr><td><code>:</code></td><td>commands: <code>:merge</code>, <code>:goto 08:16</code>, <code>:write</code>, <code>:save</code>, <code>:pause all</code> ...</td></tr>
+    <tr><td><code>:</code></td><td>commands: <code>:merge</code>, <code>:goto 08:16</code>, <code>:marker</code>, <code>:stats</code>, <code>:write</code>, <code>:save</code>, <code>:pause all</code> ...</td></tr>
     <tr><td><code>0</code>&ndash;<code>9</code>, <code>Tab</code></td><td>overview, sources, tiles</td></tr>
     <tr><td><code>?</code></td><td>all keys and commands</td></tr>
   </table>
