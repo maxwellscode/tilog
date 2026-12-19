@@ -100,31 +100,21 @@ impl App {
                 ("Tab, G: main tile back to live", 2),
                 ("+/- size", 1),
                 ("? help", 0),
-                ("q back", 2),
             ]);
         }
-        let lines = if self.short {
-            "t full lines"
-        } else {
-            "t short lines"
-        };
+        // `:` first: its menu shows every command, so it leads to everything else.
         if self.current_source().is_some() {
             parts(&[
+                (": command", 0),
                 ("/ search", 0),
                 ("& filter", 0),
-                (": command", 0),
-                (lines, 2),
                 ("? help", 0),
-                ("q back", 1),
             ])
         } else {
             parts(&[
-                ("/ search", 1),
                 (": command", 0),
+                ("/ search", 1),
                 ("Enter open", 0),
-                ("S sources", 1),
-                ("+/- size", 3),
-                (lines, 2),
                 ("? help", 0),
                 ("q quit", 1),
             ])
