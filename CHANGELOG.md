@@ -51,7 +51,6 @@ The first public version.
 - The line between two tiles under the mouse (or being dragged) is blue, so it reads as
   something to grab, not as a selected frame. A scrollbar on that line keeps its own look.
 - The tab bar shows only `tilog`; a click on it shows the version too, and another hides it.
-- The key hints on the status line are in the terminal's own text color instead of dark gray.
 - `clock = "local"` in the config shows the clock in the tab bar in the machine's own time zone
   (`15:56:04 CET`) instead of UTC, for logs written in local time.
 - The `:` prompt no longer flickers while lines stream in: the cursor is hidden while a frame is
