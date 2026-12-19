@@ -154,7 +154,13 @@ impl App {
         } else if tile.is_following() {
             Span::styled(" FOLLOW ", style::FOLLOW)
         } else {
-            Span::styled(" PAUSED ", style::PAUSED)
+            // Without color, PAUSED is reverse video like FOLLOW: both are as easy to spot.
+            let paused = if self.no_color {
+                Style::new().bold().reversed()
+            } else {
+                style::PAUSED
+            };
+            Span::styled(" PAUSED ", paused)
         };
         // Which tile is selected is also shown without color: bold border against a dim one.
         let border = if selected {

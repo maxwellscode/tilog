@@ -1,12 +1,14 @@
 //! The styles of what is selected or stands out: the active tab, the selected row of a list,
-//! the frame of the selected tile, and the FOLLOW / PAUSED / HISTORY labels.
+//! the frame of the selected tile, the FOLLOW / PAUSED / HISTORY labels and a line being
+//! resized.
 //!
-//! One rule for all of them: bold, with their own text color *and* background, taken from the
-//! fixed 256-color palette (16 and up), which terminal themes don't change. A color of the
-//! terminal's own sixteen (`cyan`, `green`, `darkgray`) is whatever the theme makes of it, light
-//! on one and dark on the next; text on it can all but disappear. Each pair here has a contrast
-//! of about 7:1 or more. Without color (`NO_COLOR`) a background becomes reverse video and bold
-//! stays, so all of it still stands out.
+//! One rule for all of them: bold, with their own text color, and a background where there is
+//! one, taken from the fixed 256-color palette (16 and up), which terminal themes don't change.
+//! A color of the terminal's own sixteen (`cyan`, `green`, `darkgray`) is whatever the theme
+//! makes of it, light on one and dark on the next; text on it can all but disappear. Each pair
+//! with a background has a contrast of about 7:1 or more. (PAUSED is the exception: the
+//! terminal's own yellow, as it always was.) Without color (`NO_COLOR`) a background becomes
+//! reverse video and bold stays, so all of it still stands out.
 
 use ratatui::style::{Color, Modifier, Style};
 
@@ -33,12 +35,18 @@ pub(in crate::app) const SELECTED_FRAME: Style = Style::new()
     .fg(Color::Indexed(37))
     .add_modifier(Modifier::BOLD);
 
-/// The view follows the newest line: white on dark green (`#005f00`).
-pub(in crate::app) const FOLLOW: Style = bold(WHITE, Color::Indexed(22));
+/// The view follows the newest line: black on green (`#00af00`).
+pub(in crate::app) const FOLLOW: Style = bold(BLACK, Color::Indexed(34));
 
-/// The view stays where it is and new lines don't show: black on amber (`#d7af00`), as easy to
-/// spot as FOLLOW, because it is the one to notice.
-pub(in crate::app) const PAUSED: Style = bold(BLACK, Color::Indexed(178));
+/// The view stays where it is and new lines don't show: bold yellow text, no background.
+pub(in crate::app) const PAUSED: Style =
+    Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
+
+/// A line between two tiles under the mouse, or being dragged: amber, and drawn dashed (see
+/// `resize::paint_border`), so it reads as something to grab, not as a selection.
+pub(in crate::app) const GRABBED_LINE: Style = Style::new()
+    .fg(Color::Indexed(178))
+    .add_modifier(Modifier::BOLD);
 
 /// A window of older lines read from disk: white on dark magenta (`#870087`).
 pub(in crate::app) const HISTORY: Style = bold(WHITE, Color::Indexed(90));

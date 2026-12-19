@@ -3,12 +3,13 @@
 //! and the highlight on the line under the mouse. The sizes themselves are kept in
 //! `split::Split` for a source tab and in `grid::Grid` for the overview.
 
+use crate::app::ui::style;
 use crate::app::{App, Areas};
 use crate::split::Border;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
 use ratatui::layout::Position;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use std::time::{Duration, Instant};
 
 /// Two presses on the same line within this time are a double click.
@@ -179,18 +180,33 @@ impl App {
         let style = if self.no_color {
             Style::new().reversed()
         } else {
-            Style::new().fg(Color::Cyan).bold()
+            style::GRABBED_LINE
         };
         let buffer = frame.buffer_mut();
         for y in rect.top()..rect.bottom() {
             for x in rect.left()..rect.right() {
-                if let Some(cell) = buffer.cell_mut((x, y))
-                    && cell.symbol().chars().next().is_some_and(is_frame_char)
-                {
-                    cell.set_style(style);
+                let Some(cell) = buffer.cell_mut((x, y)) else {
+                    continue;
+                };
+                let Some(c) = cell.symbol().chars().next().filter(|&c| is_frame_char(c)) else {
+                    continue;
+                };
+                // Dashed, so it reads as a line to grab rather than as a selected frame.
+                if let Some(dashed) = dashed(c) {
+                    cell.set_char(dashed);
                 }
+                cell.set_style(style);
             }
         }
+    }
+}
+
+/// The dashed form of a frame's straight line; corners and the scrollbars' heavy lines stay.
+fn dashed(c: char) -> Option<char> {
+    match c {
+        '─' => Some('╌'),
+        '│' => Some('╎'),
+        _ => None,
     }
 }
 
