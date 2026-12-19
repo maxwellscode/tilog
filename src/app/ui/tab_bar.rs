@@ -8,7 +8,7 @@ use crate::source::Source;
 use crate::timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::text::Span;
 use std::ops::Range;
@@ -18,6 +18,10 @@ const OVERVIEW_TAB: &str = " 0: Overview ";
 
 /// Columns kept free at the right end of the tab bar for the clock (`19:23:13 UTC`) and a gap.
 pub(super) const CLOCK_RESERVE: usize = 15;
+
+/// The active tab's background: a dark teal from the fixed 256-color palette (`#008787`). The
+/// terminal's own cyan is light in many themes (Terminal.app), and white text on it hard to read.
+const ACTIVE_TAB_BG: Color = Color::Indexed(30);
 
 impl App {
     /// The tab bar for a screen `width` columns wide, and the horizontal span of each tab so
@@ -88,7 +92,7 @@ impl App {
             let text = format!(" {index}: {label} ");
             let width = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
             let style = if index == self.tab {
-                Style::new().white().on_cyan().bold()
+                Style::new().white().bg(ACTIVE_TAB_BG).bold()
             } else {
                 Style::new().gray()
             };
