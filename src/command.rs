@@ -78,6 +78,10 @@ pub enum Command {
     },
     /// Remove the marker named, or all of them.
     ClearMarker(Option<String>),
+    /// The box that lists the markers.
+    Markers,
+    /// Jump to where a marker is: `:goto rollout`.
+    GotoMarker(String),
     /// Save the focused tile's lines to a file. `force` replaces an existing file.
     Write {
         path: String,
@@ -222,11 +226,12 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["goto", "g"],
         usage: ":goto <line | time | -5m>",
-        help: "jump to a line or time. e.g. 1200 · 08:16 · -5m · +30s",
+        help: "jump to a line, a time or a marker. e.g. 1200 · 08:16 · -5m · +30s · rollout",
         // Slice pattern: matches a slice with exactly one element and names it `n`.
         build: |args| match args {
             [n] if n.parse::<u64>().is_ok() => n.parse().ok().map(Command::Goto),
             [by] if by.starts_with(['+', '-']) => merge::parse_offset(by).ok().map(Command::GotoBy),
+            [name] if marker_name(name).is_some() => Some(Command::GotoMarker((*name).to_string())),
             [] => None,
             _ => When::parse(&args.join(" ")).map(Command::GotoTime),
         },
@@ -307,6 +312,12 @@ pub static SPECS: &[Spec] = &[
             },
             _ => None,
         },
+    },
+    Spec {
+        names: &["markers"],
+        usage: ":markers",
+        help: "list the markers: jump to one, count from it, remove them",
+        build: |args| args.is_empty().then_some(Command::Markers),
     },
     Spec {
         names: &["marker", "mark"],
@@ -580,6 +591,11 @@ mod tests {
         );
         assert!(parse("marker rollout soon").is_err());
         assert!(parse("marker 1st").is_err(), "a name starts with a letter");
+        assert_eq!(parse("markers"), Ok(Command::Markers));
+        assert_eq!(
+            parse("goto rollout"),
+            Ok(Command::GotoMarker("rollout".into()))
+        );
         assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
     }
@@ -607,6 +623,7 @@ mod tests {
                 "sync",
                 "offset",
                 "stats",
+                "markers",
                 "marker",
                 "write",
                 "save",
@@ -624,7 +641,7 @@ mod tests {
         assert_eq!(names("h"), ["highlight", "help"]);
         assert_eq!(names("hl"), ["highlight"]);
         assert_eq!(names("o"), ["overview", "offset"]);
-        assert_eq!(names("m"), ["merge", "marker"]);
+        assert_eq!(names("m"), ["merge", "markers", "marker"]);
         assert_eq!(names("Q"), ["quit"]); // case-insensitive, matches the alias "q"
         assert_eq!(names("?"), ["help"]);
         assert!(names("zz").is_empty());
@@ -848,7 +865,7 @@ mod tests {
             Err(ParseError::Usage(":goto <line | time | -5m>"))
         );
         assert_eq!(
-            parse("/goto abc"),
+            parse("/goto 1st"),
             Err(ParseError::Usage(":goto <line | time | -5m>"))
         );
         assert_eq!(parse("/quit now"), Err(ParseError::Usage(":quit")));

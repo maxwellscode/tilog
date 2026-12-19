@@ -141,6 +141,8 @@ impl App {
             Command::Stats(window) => self.stats(window),
             Command::Marker { name, at } => self.set_marker(name, at),
             Command::ClearMarker(name) => self.clear_marker(name),
+            Command::Markers => self.open_markers_box(),
+            Command::GotoMarker(name) => self.goto_marker(&name),
             Command::Save(name) => {
                 if self.save(name) {
                     self.saved_for_question();

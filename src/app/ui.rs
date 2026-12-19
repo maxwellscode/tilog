@@ -2,6 +2,7 @@
 
 mod help;
 mod manager;
+mod markers_box;
 pub(in crate::app) mod mono;
 mod popups;
 mod stats_box;
@@ -41,6 +42,7 @@ impl App {
         self.render_status(frame, areas.status);
         // The menu and the matches of a prompt opened from the sources box go over it.
         self.render_sources_box(frame);
+        self.render_markers_box(frame);
         self.render_stats_box(frame);
         self.render_menu(frame, &areas);
         self.render_candidates(frame, &areas);

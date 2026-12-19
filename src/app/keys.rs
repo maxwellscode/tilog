@@ -5,6 +5,7 @@
 //!   a text box. `Enter` runs it, `Esc` cancels.
 
 mod manager;
+mod markers;
 mod mouse;
 mod normal;
 mod prompt;
@@ -92,6 +93,10 @@ impl App {
             self.on_sources_box_key(key);
             return;
         }
+        if self.prompt.open.is_none() && self.markers_box.is_some() {
+            self.on_markers_box_key(key);
+            return;
+        }
         if self.prompt.open.is_none() && self.answer_question(key) {
             return;
         }
@@ -132,6 +137,7 @@ impl App {
         // A prompt opened from the sources box goes first; the box with the next Ctrl+C.
         if self.prompt.open.is_none() {
             self.sources_box = None;
+            self.markers_box = None;
         }
         if self.prompt.open.is_some() {
             self.close_prompt();

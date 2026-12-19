@@ -48,6 +48,9 @@ The first public version.
   bar shows the newest one next to the clock, `rollout +4m 12s`, and a click on it switches to
   the time it was set. `:stats rollout` counts the lines from it on. `:marker clear rollout`
   removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.
+- `:markers` lists the markers, for example the phases of a rollout, with their time and how
+  long ago they were set. `Enter` (or a click) jumps to one, as `:goto rollout` does, `s`
+  counts from it, `d d` removes one and `D D` all of them.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where

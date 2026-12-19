@@ -75,6 +75,15 @@ impl App {
         if self.stats_box.is_some() {
             return parts(&[("r count again", 0), ("q close", 0)]);
         }
+        if self.markers_box.is_some() {
+            return parts(&[
+                ("Enter jump", 0),
+                ("s count from it", 1),
+                ("d d remove", 1),
+                ("D D remove all", 2),
+                ("q close", 0),
+            ]);
+        }
         if self.sources_box.is_some() {
             return parts(&[
                 ("Enter open", 0),

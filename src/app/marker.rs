@@ -1,7 +1,8 @@
-//! `:marker`: named moments to count from, such as the start of a rollout (`:marker rollout`).
+//! `:marker`: named moments to count from, such as the phases of a rollout (`:marker rollout`).
 //! The tab bar shows the newest one next to the clock, the time since it or the time it is at
-//! (a click switches), and `:stats rollout` counts the lines from it on. They are kept in the
-//! session, so `--continue` after quitting mid-rollout still counts from its start.
+//! (a click switches), `:stats rollout` counts the lines from it on, `:goto rollout` jumps
+//! there, and `:markers` lists them all. They are kept in the session, so `--continue` after
+//! quitting mid-rollout still counts from its start.
 
 use std::ops::Range;
 
@@ -13,6 +14,22 @@ use crate::when::When;
 
 /// The name of a marker set without one: `:marker`, then `:stats marker`.
 pub(crate) const DEFAULT_NAME: &str = "marker";
+
+/// The markers box (`:markers`), while it is open.
+#[derive(Debug, Default)]
+pub(super) struct MarkersBox {
+    /// The row that is highlighted: a position in `App::markers`.
+    pub highlighted: usize,
+    /// `d` or `D` was pressed once: a second one removes.
+    pub removing: Option<Removing>,
+}
+
+/// What a second `d` or `D` removes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Removing {
+    One(usize),
+    All,
+}
 
 /// One marker.
 #[derive(Debug, Clone, PartialEq)]
@@ -82,24 +99,69 @@ impl App {
             None if self.markers.is_empty() => {
                 self.error("no marker to clear: set one with :marker");
             }
-            None => {
-                let count = self.markers.len();
-                self.markers.clear();
-                self.info(if count == 1 {
-                    "marker cleared".to_string()
-                } else {
-                    format!("{count} markers cleared")
-                });
+            None => self.remove_all_markers(),
+            Some(name) => match self.markers.iter().position(|m| m.name == name) {
+                Some(index) => self.remove_marker(index),
+                None => self.error(format!("no marker {name}: {}", self.marker_names())),
+            },
+        }
+    }
+
+    /// `:markers`. The newest marker starts out highlighted.
+    pub(super) fn open_markers_box(&mut self) {
+        if self.markers.is_empty() {
+            self.error("no markers yet: set one with :marker rollout");
+            return;
+        }
+        self.show_help = false;
+        self.markers_box = Some(MarkersBox {
+            highlighted: self.markers.len() - 1,
+            removing: None,
+        });
+    }
+
+    /// `:goto rollout`: the focused tile jumps to where the marker is.
+    pub(super) fn goto_marker(&mut self, name: &str) {
+        match self.marker(name) {
+            Some(marker) => {
+                let at = marker.at;
+                self.goto_time(&at);
             }
-            Some(name) => {
-                let before = self.markers.len();
-                self.markers.retain(|m| m.name != name);
-                if self.markers.len() < before {
-                    self.info(format!("{name} cleared"));
-                } else {
-                    self.error(format!("no marker {name}: {}", self.marker_names()));
-                }
+            None => self.error(format!("no marker {name}: {}", self.marker_names())),
+        }
+    }
+
+    /// Removes the marker at `index` (in the markers box), and closes the box when none is left.
+    pub(super) fn remove_marker(&mut self, index: usize) {
+        if index >= self.markers.len() {
+            return;
+        }
+        let name = self.markers.remove(index).name;
+        self.info(format!("{name} cleared"));
+        self.keep_markers_box_in_range();
+    }
+
+    /// Removes every marker, from the box (`D D`) or with `:marker clear`.
+    pub(super) fn remove_all_markers(&mut self) {
+        let count = self.markers.len();
+        self.markers.clear();
+        self.info(if count == 1 {
+            "marker cleared".to_string()
+        } else {
+            format!("{count} markers cleared")
+        });
+        self.keep_markers_box_in_range();
+    }
+
+    /// Keeps the highlight on a marker that exists; with none left there is nothing to show.
+    fn keep_markers_box_in_range(&mut self) {
+        let last = self.markers.len().checked_sub(1);
+        match (&mut self.markers_box, last) {
+            (Some(markers_box), Some(last)) => {
+                markers_box.highlighted = markers_box.highlighted.min(last);
             }
+            (Some(_), None) => self.markers_box = None,
+            (None, _) => {}
         }
     }
 
@@ -115,6 +177,21 @@ impl App {
         } else {
             let names: Vec<&str> = self.markers.iter().map(|m| m.name.as_str()).collect();
             format!("there is {}", names.join(", "))
+        }
+    }
+
+    /// How long ago a marker set now was, `12m 4s`; nothing for one at a time of the log.
+    pub(super) fn marker_age(marker: &Marker, now_ms: i64) -> String {
+        match marker.now {
+            Some(set) => {
+                let seconds = (now_ms - set).max(0) / 1000;
+                if seconds == 0 {
+                    "0s".to_string()
+                } else {
+                    span_text(seconds * 1000)
+                }
+            }
+            None => String::new(),
         }
     }
 
@@ -139,15 +216,7 @@ impl App {
                 let time = time.split(' ').next().unwrap_or_default();
                 format!("{name} {time}")
             }
-            Some(set) => {
-                let seconds = (now_ms - set).max(0) / 1000;
-                let since = if seconds == 0 {
-                    "0s".to_string()
-                } else {
-                    span_text(seconds * 1000)
-                };
-                format!("{name} +{since}")
-            }
+            Some(_) => format!("{name} +{}", Self::marker_age(marker, now_ms)),
             None => format!("{name} {}", marker.at.clock_text()),
         })
     }

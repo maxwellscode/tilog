@@ -14,7 +14,7 @@ mod ask;
 mod commands;
 mod keys;
 mod manager;
-mod marker;
+pub(super) mod marker;
 mod recall;
 mod resize;
 mod run;
@@ -173,6 +173,8 @@ pub struct App {
     clock: Clock,
     /// The moments set with `:marker`, the newest last.
     markers: Vec<marker::Marker>,
+    /// The markers box (`:markers`), while it is open.
+    markers_box: Option<marker::MarkersBox>,
     /// Whether the tab bar shows the newest marker's time instead of the time since it (a
     /// click on it switches).
     marker_absolute: bool,
@@ -233,6 +235,7 @@ impl App {
             show_version: false,
             markers: Vec::new(),
             marker_absolute: false,
+            markers_box: None,
             named_sources: Vec::new(),
             highlight: None,
             session_name: None,

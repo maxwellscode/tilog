@@ -28,6 +28,13 @@ impl App {
             self.on_sources_box_mouse(mouse, areas);
             return true;
         }
+        if self.markers_box.is_some() {
+            if mouse.kind == MouseEventKind::Moved {
+                return false;
+            }
+            self.on_markers_box_mouse(mouse, areas);
+            return true;
+        }
         // The lines between tiles first: a press there resizes instead of selecting text.
         if let Some(redraw) = self.on_border_mouse(mouse, areas) {
             return redraw;

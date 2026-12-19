@@ -1,6 +1,7 @@
 //! Filters, search, error keys and jumps in time, across tiles and sources.
 
 use super::*;
+use crate::command::StatsWindow;
 
 #[test]
 fn n_in_a_filter_pane_moves_the_main_pane_to_the_match() {
@@ -325,5 +326,94 @@ fn clear_empties_the_view_and_close_filters_closes_the_filter_tiles() {
         error_text(&app),
         "no filter tiles to close: open one with &"
     );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-markers-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("rollout.log");
+    let content: String = (0..60)
+        .map(|m| format!("2026-10-03 08:{m:02}:00 INFO minute {m}\n"))
+        .collect();
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let screen = Rect::new(0, 0, 100, 30);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let areas = app.areas(screen);
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+
+    app.run_command_line("markers");
+    assert!(app.markers_box.is_none());
+    assert_eq!(
+        error_text(&app),
+        "no markers yet: set one with :marker rollout"
+    );
+
+    // The phases of a rollout, in order. The newest starts out highlighted.
+    for phase in ["drain 08:10", "deploy 08:20", "verify 08:40"] {
+        app.run_command_line(&format!("marker {phase}"));
+    }
+    app.run_command_line("markers");
+    assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 2);
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    for shown in [
+        "Markers",
+        "drain",
+        "08:10:00",
+        "deploy",
+        "verify",
+        "Enter jump",
+    ] {
+        assert!(text.contains(shown), "{shown} is in the box");
+    }
+
+    // Enter jumps there, as `:goto deploy` does, and closes the box.
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::Enter);
+    assert!(app.markers_box.is_none());
+    assert_eq!(info_text(&app), "jumped to 08:20:00");
+    app.run_command_line("goto drain");
+    assert_eq!(info_text(&app), "jumped to 08:10:00");
+
+    // `s` counts from it.
+    app.run_command_line("markers");
+    press(&mut app, KeyCode::Char('s'));
+    let stats_box = app.stats_box.take().expect("the log volume box opens");
+    assert_eq!(stats_box.window, StatsWindow::Marker("verify".into()));
+    assert_eq!(stats_box.rows[0].stats.lines, 20, "08:40 to 08:59");
+
+    // `d` asks, another key forgets it, `d d` removes one.
+    app.run_command_line("markers");
+    press(&mut app, KeyCode::Char('g'));
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(info_text(&app), "press d again to remove drain");
+    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(info_text(&app), "press d again to remove deploy");
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(info_text(&app), "deploy cleared");
+    let names: Vec<&str> = app.markers.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["drain", "verify"]);
+
+    // `D D` removes all, and the box goes with them.
+    press(&mut app, KeyCode::Char('D'));
+    assert_eq!(info_text(&app), "press D again to remove all 2 markers");
+    press(&mut app, KeyCode::Char('D'));
+    assert_eq!(info_text(&app), "2 markers cleared");
+    assert!(app.markers.is_empty() && app.markers_box.is_none());
     std::fs::remove_dir_all(dir).unwrap();
 }

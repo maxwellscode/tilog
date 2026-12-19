@@ -220,8 +220,8 @@ keeps the entries that do not match. A filter opened in a filter tile narrows it
 \fB:highlight\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
 Mark text in every tile, like a search with flags. Without text it clears the marks.
 .TP
-\fB:goto\fR \fIline\fR|\fItime\fR|\fB\-5m\fR
-Jump to a line number, or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
+\fB:goto\fR \fIline\fR|\fItime\fR|\fB\-5m\fR|\fImarker\fR
+Jump to a line number, to a marker (\fB:goto rollout\fR, see \fB:marker\fR), or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
 or after that time is shown. With a sign, the jump is from the line you are looking at (the
 marked one, else the first shown): \fB\-5m\fR goes five minutes back, \fB+30s\fR thirty seconds
 on; \fBh\fR, \fBm\fR, \fBs\fR and \fBms\fR work.
@@ -274,6 +274,12 @@ again moves it. The tab bar shows the newest marker next to the clock, the time 
 counts the lines from it on. \fB:marker clear rollout\fR removes one, \fB:marker clear\fR all.
 Sessions and \fB\-\-continue\fR keep them, so a rollout watched before a restart still counts
 from its start. \fB:mark\fR is the same.
+.TP
+.B :markers
+The markers box: every marker with its time and how long ago it was set, in the order they were
+set (the phases of a rollout). \fBEnter\fR (or a click on the highlighted row) jumps to it, as
+\fB:goto rollout\fR does; \fBs\fR opens the log volume box counting from it; \fBd d\fR removes
+it, \fBD D\fR removes all of them; \fBq\fR closes the box.
 .TP
 \fB:write\fR [\fB\-f\fR] \fIfile\fR
 Save the focused tile's lines to a file. A filter saves all its matches. \fB\-f\fR replaces an
