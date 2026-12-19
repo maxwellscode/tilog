@@ -7,6 +7,8 @@ use crate::timestamp;
 use anyhow::Result;
 use crossterm::event;
 use crossterm::event::{Event, KeyEventKind};
+use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
+use crossterm::{execute, queue};
 use ratatui::DefaultTerminal;
 use ratatui::layout::Rect;
 use std::time::Duration;
@@ -57,12 +59,19 @@ impl App {
 
             let now = Drawn::of(&self);
             if input_seen || now != drawn {
+                // One frame at a time: a terminal that knows synchronized output shows it whole,
+                // and the cursor (in the `:` prompt) is hidden while the changes are written,
+                // or it would flicker across the screen with every new line. `draw` shows it
+                // again where it belongs.
+                queue!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
+                terminal.hide_cursor()?;
                 terminal.draw(|frame| {
                     self.render(frame);
                     if self.no_color {
                         ui::mono::strip_colors(frame.buffer_mut());
                     }
                 })?;
+                execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
                 drawn = now;
                 input_seen = false;
             }

@@ -45,6 +45,8 @@ The first public version.
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where
   you are and that `Space` / `b` page; the mouse wheel scrolls it.
+- The `:` prompt no longer flickers while lines stream in: the cursor is hidden while a frame is
+  written, and each frame is drawn at once in terminals that support synchronized output.
 - In WSL, a mouse selection is copied with Windows' `clip.exe` (found on the `PATH` or under `/mnt/c`), so it can be pasted in Windows.
   When only the terminal can be asked to copy, the message says so and how to select instead.
 - Tiles can be resized, in a source tab and on the overview: drag a border with the mouse, or
