@@ -68,11 +68,15 @@ In a filter tile, `n` / `N` step through its matches and the main tile shows eac
 its place in the file.
 
 How much storage does a kind of log line cost? Filter on it, then `Ctrl+G` (or `:stats 10m` for
-the last ten minutes) says how many lines and bytes it makes, per minute and per day, over the
-times in the lines, so it works on last week's file as well as live:
+the last ten minutes) opens a box with the lines and bytes of every tile, per minute and per day,
+over the times in the lines, so it works on last week's file as well as live:
 
 ```text
-CacheWarmup: 61 lines · 5.1 KiB in 10m · 525 B/min · ≈ 738 KiB/day
+┌ Log volume · api.log · last 10m ──────────────────────────────────┐
+│tile                 lines      size     time    per min    per day│
+│api.log                661    47 KiB      10m    4.7 KiB    6.7 MiB│
+│&CacheWarmup            61   5.1 KiB      10m      525 B    738 KiB│
+└ r count again · q close ──────────────────────────────────────────┘
 ```
 
 Lines are drawn short, so that a narrow tile still shows what happened: the time of day instead

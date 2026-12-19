@@ -8,7 +8,7 @@ use ratatui::layout::Position;
 impl App {
     /// Returns whether the screen needs drawing again.
     pub(in crate::app) fn on_mouse(&mut self, mouse: MouseEvent, areas: &Areas) -> bool {
-        if self.show_help {
+        if self.show_help || self.stats_box.is_some() {
             return false;
         }
         if self.sources_box.is_some() {

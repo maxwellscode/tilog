@@ -84,6 +84,10 @@ impl App {
             self.on_save_question_key(key);
             return;
         }
+        if self.prompt.open.is_none() && self.stats_box.is_some() {
+            self.on_stats_box_key(key);
+            return;
+        }
         if self.prompt.open.is_none() && self.sources_box.is_some() {
             self.on_sources_box_key(key);
             return;
@@ -122,6 +126,7 @@ impl App {
         }
         self.selection = None;
         self.show_help = false;
+        self.stats_box = None;
         self.save_question = None;
         self.after_save = None;
         // A prompt opened from the sources box goes first; the box with the next Ctrl+C.

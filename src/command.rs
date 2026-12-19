@@ -281,7 +281,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["stats"],
         usage: ":stats [10m | 90s | 2h]",
-        help: "log volume of the tile's lines: bytes, per minute, per day (also Ctrl+G). e.g. 10m",
+        help: "log volume of every tile: bytes, per minute, per day (also Ctrl+G). e.g. 10m",
         build: |args| match args {
             [] => Some(Command::Stats(None)),
             [last] => stats_window(last).map(|ms| Command::Stats(Some(ms))),

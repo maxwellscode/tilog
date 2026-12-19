@@ -160,8 +160,8 @@ In a source tab: make the selected tile bigger or smaller; \fB=\fR evens all til
 The line between two tiles can also be dragged with the mouse; a double click evens it out.
 .TP
 .B Ctrl+G
-How much log the selected tile's lines make: lines, bytes, per minute and per day, over the
-span of the times in the lines (so it works on yesterday's file too). See \fB:stats\fR.
+The log volume box: how much log every tile of the tab makes (every source on the overview),
+over the span of the times in the lines, so it works on yesterday's file too. See \fB:stats\fR.
 .TP
 .B Enter
 On the overview, open the selected source in its tab.
@@ -251,12 +251,13 @@ Shift this source's timestamps (clock skew, time zones) for the merged timeline,
 again at once with the new shift, and for \fB:sync\fR.
 .TP
 \fB:stats\fR [\fI10m\fR|\fI90s\fR|\fI2h\fR]
-Log volume of the focused tile (\fBCtrl+G\fR): its lines and their bytes as in the log file,
-over the time from the oldest to the newest timestamp, as a size per minute and per day. With a
-duration, only the lines of that much time before the newest one count. On a filter tile this
-answers what a kind of log line costs in storage:
-\fB&CacheWarmup\fR then \fB:stats 10m\fR. Lines without a time (a stack trace) count with
-the line above them.
+Open the log volume box (\fBCtrl+G\fR): for the main tile and every filter tile of the tab
+(on the overview, every source), the lines and their bytes as in the log file, over the time from
+the oldest to the newest timestamp, as a size per minute and per day. With a duration, only the
+lines of that much time before the newest one count. Next to the whole log, a filter answers
+what a kind of log line costs in storage: \fB&CacheWarmup\fR then \fB:stats 10m\fR. Lines
+without a time (a stack trace) count with the line above them. \fBr\fR counts again,
+\fBq\fR closes the box.
 .TP
 \fB:write\fR [\fB\-f\fR] \fIfile\fR
 Save the focused tile's lines to a file. A filter saves all its matches. \fB\-f\fR replaces an

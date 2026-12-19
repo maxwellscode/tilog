@@ -24,6 +24,8 @@ pub struct Stats {
     /// Whether the counted lines hold only part of what was asked for: older lines aren't
     /// loaded, or the filter stopped at its limit of matches.
     pub partial: bool,
+    /// A filter over a file is still finding its matches: counting again later gives more.
+    pub scanning: bool,
 }
 
 impl Stats {
@@ -42,6 +44,7 @@ impl Tile {
             timestamp::parse(line, now)
         });
         let limited = matches!(&self.content, Content::Filter(view) if view.is_limited());
+        stats.scanning = matches!(&self.content, Content::Filter(view) if view.is_scanning());
         // Older lines on disk matter only when the window asked for reaches back to them.
         stats.partial = limited || (!self.holds_whole_log() && !covered);
         stats

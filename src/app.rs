@@ -29,6 +29,7 @@ use self::keys::Prompt;
 use self::manager::SourcesBox;
 use self::recall::Recall;
 use self::resize::Resize;
+use self::stats::StatsBox;
 use crate::config::NamedSource;
 use crate::highlight::Highlight;
 use crate::input::InputBox;
@@ -209,6 +210,8 @@ pub struct App {
     show_help: bool,
     /// The box that lists the open sources (`S`), while it is open.
     sources_box: Option<SourcesBox>,
+    /// The log volume box (Ctrl+G, `:stats`), while it is open.
+    stats_box: Option<StatsBox>,
     /// How far the help screen is scrolled.
     help_scroll: usize,
     quit: bool,
@@ -243,6 +246,7 @@ impl App {
             resize: Resize::default(),
             show_help: false,
             sources_box: None,
+            stats_box: None,
             help_scroll: 0,
             quit: false,
             quit_asked: None,

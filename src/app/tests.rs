@@ -1379,3 +1379,61 @@ fn offset_rebuilds_the_merged_timeline_at_once_and_keeps_its_filters() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
+    let (dir, paths) = logs("stats", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 1) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the line never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    app.run_command_line("filter line from");
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, code: KeyCode, modifiers: KeyModifiers| {
+        app.on_key(KeyEvent::new(code, modifiers), &areas);
+    };
+
+    press(&mut app, KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let stats_box = app.stats_box.as_ref().expect("Ctrl+G opens the box");
+    let labels: Vec<&str> = stats_box
+        .rows
+        .iter()
+        .map(|row| row.label.as_str())
+        .collect();
+    assert_eq!(labels, ["log0.log", "&line from"]);
+    let main = &stats_box.rows[0].stats;
+    assert_eq!(
+        (main.lines, main.bytes),
+        (1, 32),
+        "31 characters and the newline"
+    );
+    assert!(
+        stats_box.rows[1].selected,
+        "the new filter tile is the selected one"
+    );
+
+    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    assert!(app.stats_box.is_some(), "other keys leave the box open");
+    press(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
+    assert!(app.stats_box.is_none());
+
+    app.run_command_line("stats 10m");
+    assert_eq!(app.stats_box.as_ref().unwrap().last_ms, Some(600_000));
+    press(&mut app, KeyCode::Char('r'), KeyModifiers::NONE);
+    assert_eq!(
+        app.stats_box.as_ref().unwrap().last_ms,
+        Some(600_000),
+        "r keeps the window"
+    );
+    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    assert!(app.stats_box.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
