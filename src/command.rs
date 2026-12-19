@@ -9,7 +9,7 @@ mod args;
 
 use std::fmt;
 
-pub use self::args::{Between, StatsWindow};
+pub use self::args::{Between, Moment, StatsWindow};
 use self::args::{between, marker_name, marker_ref, split_flags, stats_window};
 use crate::filter::FilterSpec;
 use crate::merge;
@@ -298,14 +298,14 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["stats"],
-        usage: ":stats [30min | #from[..#to]]",
-        help: "lines, errors and bytes per tile: all, the last ones or from a marker (also Ctrl+G). e.g. 30min · #deploy · #deploy..#verify",
+        usage: ":stats [30min | from[..to]]",
+        help: "lines, errors and bytes per tile: all, the last ones, or from a time or #marker (also Ctrl+G). e.g. 30min · #deploy..#verify · 08:10..08:40",
         build: |args| match args {
             [] => Some(Command::Stats(StatsWindow::All)),
-            [word] if word.starts_with('#') => {
-                between(word).map(|between| Command::Stats(StatsWindow::Markers(between)))
-            }
-            [word] => stats_window(word).map(|ms| Command::Stats(StatsWindow::Last(ms))),
+            [word] => match stats_window(word) {
+                Some(ms) => Some(Command::Stats(StatsWindow::Last(ms))),
+                None => between(word).map(|between| Command::Stats(StatsWindow::Between(between))),
+            },
             _ => None,
         },
     },
@@ -346,8 +346,8 @@ pub static SPECS: &[Spec] = &[
     // Saving.
     Spec {
         names: &["write", "w"],
-        usage: ":write [-f] [#from[..#to]] <file>",
-        help: "save the tile's lines, or a marker's phase. e.g. errors.txt · -f errors.txt · #deploy..#verify deploy.txt",
+        usage: ":write [-f] [from[..to]] <file>",
+        help: "save the tile's lines, or those from a time or #marker. e.g. errors.txt · #deploy..#verify deploy.txt · 08:10..08:40 out.txt",
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| {
             let (force, rest) = match args {
@@ -355,7 +355,11 @@ pub static SPECS: &[Spec] = &[
                 rest => (false, rest),
             };
             let (between, rest) = match rest {
+                // A marker is never a file; a time is only one when nothing follows it.
                 [first, rest @ ..] if first.starts_with('#') => (Some(between(first)?), rest),
+                [first, rest @ ..] if !rest.is_empty() && between(first).is_some() => {
+                    (between(first), rest)
+                }
                 rest => (None, rest),
             };
             (!rest.is_empty()).then(|| Command::Write {
@@ -494,20 +498,44 @@ mod tests {
         assert!(parse("stats 5ms").is_err());
         assert_eq!(
             parse("stats #deploy"),
-            Ok(Command::Stats(StatsWindow::Markers(Between {
-                from: "deploy".into(),
+            Ok(Command::Stats(StatsWindow::Between(Between {
+                from: Moment::Marker("deploy".into()),
                 to: None
             })))
         );
         assert_eq!(
             parse("stats #deploy..#verify"),
-            Ok(Command::Stats(StatsWindow::Markers(Between {
-                from: "deploy".into(),
-                to: Some("verify".into())
+            Ok(Command::Stats(StatsWindow::Between(Between {
+                from: Moment::Marker("deploy".into()),
+                to: Some(Moment::Marker("verify".into()))
             })))
         );
         assert!(parse("stats deploy").is_err(), "a marker is written with #");
         assert!(parse("stats #deploy..verify").is_err());
+        // A time stands where a marker could, on either side.
+        let time = |text| Moment::Time(When::parse(text).unwrap());
+        assert_eq!(
+            parse("stats 08:10..08:40"),
+            Ok(Command::Stats(StatsWindow::Between(Between {
+                from: time("08:10"),
+                to: Some(time("08:40"))
+            })))
+        );
+        assert_eq!(
+            parse("stats #deploy..2026-10-03T08:40"),
+            Ok(Command::Stats(StatsWindow::Between(Between {
+                from: Moment::Marker("deploy".into()),
+                to: Some(time("2026-10-03 08:40"))
+            })))
+        );
+        assert_eq!(
+            parse("stats 08:10"),
+            Ok(Command::Stats(StatsWindow::Between(Between {
+                from: time("08:10"),
+                to: None
+            })))
+        );
+        assert!(parse("stats 08:10..").is_err());
         assert!(parse("stats 5x").is_err(), "neither a window nor a name");
         assert_eq!(
             parse("mark"),
@@ -686,11 +714,11 @@ mod tests {
         );
         assert_eq!(
             parse("/write"),
-            Err(ParseError::Usage(":write [-f] [#from[..#to]] <file>"))
+            Err(ParseError::Usage(":write [-f] [from[..to]] <file>"))
         );
         assert_eq!(
             parse("/write -f"),
-            Err(ParseError::Usage(":write [-f] [#from[..#to]] <file>"))
+            Err(ParseError::Usage(":write [-f] [from[..to]] <file>"))
         );
         assert_eq!(
             parse("/write -f #deploy..#verify deploy.txt"),
@@ -698,12 +726,28 @@ mod tests {
                 path: "deploy.txt".into(),
                 force: true,
                 between: Some(Between {
-                    from: "deploy".into(),
-                    to: Some("verify".into())
+                    from: Moment::Marker("deploy".into()),
+                    to: Some(Moment::Marker("verify".into()))
                 }),
             })
         );
         assert!(parse("/write #deploy").is_err(), "a file is still needed");
+        assert_eq!(
+            parse("/write 08:10..08:40 out.txt"),
+            Ok(Command::Write {
+                path: "out.txt".into(),
+                force: false,
+                between: Some(Between {
+                    from: Moment::Time(When::parse("08:10").unwrap()),
+                    to: Some(Moment::Time(When::parse("08:40").unwrap()))
+                }),
+            })
+        );
+        assert_eq!(
+            parse("/write 08:10"),
+            write("08:10", false),
+            "alone, a time is a file"
+        );
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use crate::app::marker::Removing;
 use crate::app::{App, Areas};
-use crate::command::{Between, StatsWindow};
+use crate::command::{Between, Moment, StatsWindow};
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
@@ -32,8 +32,8 @@ impl App {
                 if let Some(marker) = self.markers.get(row) {
                     let name = marker.name.clone();
                     self.markers_box = None;
-                    self.stats(StatsWindow::Markers(Between {
-                        from: name,
+                    self.stats(StatsWindow::Between(Between {
+                        from: Moment::Marker(name),
                         to: None,
                     }));
                 }

@@ -1,7 +1,7 @@
 //! Markers: the markers box, `#marker` in place of a time, and the marker's name on its line.
 
 use super::*;
-use crate::command::{Between, StatsWindow};
+use crate::command::{Between, Moment, StatsWindow};
 
 #[test]
 fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
@@ -71,8 +71,8 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     let stats_box = app.stats_box.take().expect("the log volume box opens");
     assert_eq!(
         stats_box.window,
-        StatsWindow::Markers(Between {
-            from: "verify".into(),
+        StatsWindow::Between(Between {
+            from: Moment::Marker("verify".into()),
             to: None
         })
     );
@@ -115,6 +115,33 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(
         error_text(&app),
         "#late..#early ends before it starts: use #early..#late"
+    );
+    // A plain time stands where a marker could, and the box says it as written.
+    app.run_command_line("stats #drain..08:15");
+    let stats_box = app.stats_box.take().expect("the box opens");
+    assert_eq!(stats_box.rows[0].stats.lines, 5, "08:10 to 08:14");
+    app.run_command_line("stats 08:30..2026-10-03T08:33");
+    assert_eq!(app.stats_box.as_ref().unwrap().rows[0].stats.lines, 3);
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.contains("08:30:00 to 2026-10-03 08:33:00"));
+    app.stats_box = None;
+    app.run_command_line(&format!("write -f 08:50..08:52 {}", out.display()));
+    assert!(
+        info_text(&app).starts_with("wrote 2 lines of 08:50:00..08:52:00 to "),
+        "{}",
+        info_text(&app)
+    );
+    app.run_command_line("stats #late..2026-10-03T08:00");
+    assert_eq!(
+        error_text(&app),
+        "#late..2026-10-03T08:00:00 ends before it starts: use 2026-10-03T08:00:00..#late"
     );
     app.run_command_line("marker clear late");
     app.run_command_line("marker clear early");

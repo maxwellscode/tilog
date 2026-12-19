@@ -7,7 +7,7 @@
 use super::text::{ellipsize_end, thousands};
 use crate::app::stats::StatsRow;
 use crate::app::{App, BORDER_ROWS};
-use crate::command::StatsWindow;
+use crate::command::{Moment, StatsWindow};
 use crate::tile::{bytes_text, span_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -50,11 +50,14 @@ impl App {
         let window = match &stats_box.window {
             StatsWindow::All => "all lines".to_string(),
             StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
-            // Each marker with its time, so that the phase can be checked at a glance.
-            StatsWindow::Markers(between) => {
-                let at = |name: &str| match self.marker(name) {
-                    Some(marker) => format!("#{name} {}", self.marker_clock(marker)),
-                    None => format!("#{name}"),
+            // Each marker with its time, so that the range can be checked at a glance.
+            StatsWindow::Between(between) => {
+                let at = |moment: &Moment| match moment {
+                    Moment::Marker(name) => match self.marker(name) {
+                        Some(marker) => format!("#{name} {}", self.marker_clock(marker)),
+                        None => format!("#{name}"),
+                    },
+                    Moment::Time(when) => when.text(),
                 };
                 match &between.to {
                     Some(to) => format!("{} to {}", at(&between.from), at(to)),

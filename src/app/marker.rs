@@ -8,7 +8,7 @@
 use std::ops::Range;
 
 use super::App;
-use crate::command::Between;
+use crate::command::{Between, Moment};
 use crate::session::SavedMarker;
 use crate::tile::span_text;
 use crate::timestamp;
@@ -237,36 +237,40 @@ impl App {
         }
     }
 
-    /// The moments of `#deploy..#verify`, in the order written, or an error said if a marker is
-    /// not there or the phase ends before it starts. Markers at a time of the log without a date
-    /// are on the log's day, so only the counting can tell; a phase over midnight is fine.
+    /// The moments of `#deploy..#verify` or `08:10..08:40`, in the order written, or an error
+    /// said if a marker is not there or the range ends before it starts. Times without a date
+    /// are on the log's day, so only the counting can tell; a range over midnight is fine.
     pub(super) fn between_times(&mut self, between: &Between) -> Option<(When, Option<When>)> {
-        let Some(from) = self.marker(&between.from).map(|m| m.at) else {
-            self.error(self.no_marker(&between.from));
-            return None;
-        };
+        let from = self.moment_time(&between.from)?;
         let to = match &between.to {
-            Some(name) => match self.marker(name) {
-                Some(marker) => Some(marker.at),
-                None => {
-                    self.error(self.no_marker(name));
-                    return None;
-                }
-            },
+            Some(to) => Some(self.moment_time(to)?),
             None => None,
         };
-        if let Some(to) = to
+        if let (Some(to), Some(to_written)) = (to, &between.to)
             && let (Some(start), Some(end)) = (from.moment(), to.moment())
             && end < start
         {
-            let name = between.to.as_deref().unwrap_or_default();
             self.error(format!(
-                "{between} ends before it starts: use #{name}..#{}",
+                "{between} ends before it starts: use {to_written}..{}",
                 between.from
             ));
             return None;
         }
         Some((from, to))
+    }
+
+    /// The time of one end of a range: the marker's, or the time as written.
+    fn moment_time(&mut self, moment: &Moment) -> Option<When> {
+        match moment {
+            Moment::Time(when) => Some(*when),
+            Moment::Marker(name) => match self.marker(name) {
+                Some(marker) => Some(marker.at),
+                None => {
+                    self.error(self.no_marker(name));
+                    None
+                }
+            },
+        }
     }
 
     /// How long ago a marker set now was, `12m 4s`; nothing for one at a time of the log.

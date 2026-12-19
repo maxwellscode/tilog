@@ -46,7 +46,8 @@ The first public version.
 - `:marker deploy` sets a named moment, such as a phase of a rollout (`:marker deploy 08:16` at
   a time of the log; a bare `:marker` is called `marker`). Written `#deploy`, it stands where a
   time could: `:goto #deploy`, `:stats #deploy`, and for a phase `:stats #deploy..#verify` and
-  `:write #deploy..#verify deploy.txt`; the log volume box shows the time of each marker. On the overview, `:goto #deploy` (and `:goto 08:16`)
+  `:write #deploy..#verify deploy.txt`; plain times work as well, `:write 08:10..08:40 incident.txt`,
+  and the log volume box shows the time of each marker. On the overview, `:goto #deploy` (and `:goto 08:16`)
   moves every source there, with their clock offsets. The tab bar shows the newest one next to the clock,
   `#deploy +4m 12s`, and a click on it switches to the time it was set. `:marker clear deploy`
   removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.

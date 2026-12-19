@@ -72,7 +72,8 @@ the lines and bytes of every tile in the last 30 minutes (`Ctrl+G`: all lines), 
 are errors and warnings, and each filter's share of the log as a bar, with the errors in red and
 the warnings in orange at its start. The time comes from the timestamps in the lines, so it
 works on last week's file as well as live. `:marker deploy` at the start of each phase of a rollout,
-and `:stats #deploy` counts from there (`:stats #deploy..#verify` just that phase):
+and `:stats #deploy` counts from there (`:stats #deploy..#verify` just that phase, and
+`:stats 08:10..08:40` works with plain times too):
 
 ```text
 ┌ Log volume · api.log · last 30m ─────────────────────────────────────────────────────────────┐

@@ -1,8 +1,10 @@
 //! Reading a command's arguments: the `-r -i -a -v` flags in front of a pattern, the name of a
-//! marker (`deploy`, and `#deploy` where a time could stand), a phase between two markers
-//! (`#deploy..#verify`), and the window of `:stats 30min`.
+//! marker (`deploy`, and `#deploy` where a time could stand), a range of time between two
+//! markers or times (`#deploy..#verify`, `08:10..08:40`), and the window of `:stats 30min`.
 
 use std::fmt;
+
+use crate::when::When;
 
 /// The lines `:stats` counts.
 #[derive(Debug, Clone, PartialEq)]
@@ -10,23 +12,51 @@ pub enum StatsWindow {
     All,
     /// The last that many milliseconds: `:stats 30min`.
     Last(i64),
-    /// From a marker on, or between two: `:stats #deploy`, `:stats #deploy..#verify`.
-    Markers(Between),
+    /// From a moment on, or between two: `:stats #deploy`, `:stats #deploy..#verify`,
+    /// `:stats 08:10..08:40`.
+    Between(Between),
 }
 
-/// The lines from a marker on, `#deploy`, or from one to another, `#deploy..#verify` (the
-/// second one's lines not included). The names are without their `#`.
+/// The lines from a moment on, `#deploy` or `08:10`, or from one to another, `#deploy..#verify`
+/// or `08:10..08:40` (the second one's lines not included).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Between {
-    pub from: String,
-    pub to: Option<String>,
+    pub from: Moment,
+    pub to: Option<Moment>,
+}
+
+/// One end of a [`Between`]: a marker, which is a name for a time, or a time written plainly.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Moment {
+    /// The marker's name, without its `#`.
+    Marker(String),
+    Time(When),
+}
+
+impl Moment {
+    /// `#deploy` or `08:10:00`, as written (`2026-10-03T08:10:00` with a date: one word).
+    fn read(word: &str) -> Option<Self> {
+        match word.strip_prefix('#') {
+            Some(_) => marker_ref(word).map(Self::Marker),
+            None => When::parse(word).map(Self::Time),
+        }
+    }
+}
+
+impl fmt::Display for Moment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Marker(name) => write!(f, "#{name}"),
+            Self::Time(when) => write!(f, "{}", when.text().replace(' ', "T")),
+        }
+    }
 }
 
 impl fmt::Display for Between {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.to {
-            Some(to) => write!(f, "#{}..#{to}", self.from),
-            None => write!(f, "#{}", self.from),
+            Some(to) => write!(f, "{}..{to}", self.from),
+            None => write!(f, "{}", self.from),
         }
     }
 }
@@ -75,14 +105,15 @@ pub(super) fn marker_ref(word: &str) -> Option<String> {
     marker_name(word.strip_prefix('#')?)
 }
 
-/// `#deploy` or `#deploy..#verify`.
+/// `#deploy`, `#deploy..#verify`, `08:10..08:40` or `#deploy..08:40`. A date and a time are
+/// one word with a `T`: `2026-10-03T08:10`.
 pub(super) fn between(word: &str) -> Option<Between> {
     let (from, to) = match word.split_once("..") {
-        Some((from, to)) => (from, Some(marker_ref(to)?)),
+        Some((from, to)) => (from, Some(Moment::read(to)?)),
         None => (word, None),
     };
     Some(Between {
-        from: marker_ref(from)?,
+        from: Moment::read(from)?,
         to,
     })
 }

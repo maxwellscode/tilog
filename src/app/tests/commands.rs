@@ -1,7 +1,7 @@
 //! The `:` prompt and its commands: `:write`, `:reload`, `:stats`, the menu and messages.
 
 use super::*;
-use crate::command::{Between, StatsWindow};
+use crate::command::{Between, Moment, StatsWindow};
 
 #[test]
 fn write_command_reports_success_and_refuses_to_overwrite() {
@@ -262,8 +262,8 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     let stats_box = app.stats_box.as_ref().expect("the box opens");
     assert_eq!(
         stats_box.window,
-        StatsWindow::Markers(Between {
-            from: "rollout".into(),
+        StatsWindow::Between(Between {
+            from: Moment::Marker("rollout".into()),
             to: None
         })
     );

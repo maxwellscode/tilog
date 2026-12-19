@@ -37,7 +37,7 @@ impl App {
         let tile_window = match window {
             StatsWindow::All => Window::All,
             StatsWindow::Last(ms) => Window::Last(ms),
-            StatsWindow::Markers(ref between) => match self.between_times(between) {
+            StatsWindow::Between(ref between) => match self.between_times(between) {
                 Some((from, to)) => Window::Between(from, to),
                 None => return,
             },

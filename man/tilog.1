@@ -254,7 +254,7 @@ landed), or of the first line on screen with a time; clock offsets are taken int
 Shift this source's timestamps (clock skew, time zones) for the merged timeline, which is built
 again at once with the new shift, and for \fB:sync\fR.
 .TP
-\fB:stats\fR [\fI30min\fR|\fI90s\fR|\fI2h\fR|\fI1d\fR|\fB#\fIfrom\fR[\fB..#\fIto\fR]]
+\fB:stats\fR [\fI30min\fR|\fI90s\fR|\fI2h\fR|\fI1d\fR|\fIfrom\fR[\fB..\fIto\fR]]
 Open the log volume box (\fBCtrl+G\fR): for the main tile and every filter tile of the tab
 (on the overview, every source), the lines, how many of them are errors and warnings (red and
 orange, also at the start of each bar), their bytes as in the log file, and the time from the
@@ -263,9 +263,11 @@ oldest to the newest timestamp, and a bar with each filter's share of the lines 
 newest one count, so the timestamps tell, not when the lines arrived, and it works on yesterday's
 file too. Next to the whole log, a filter answers what a kind of log line costs in storage:
 \fB&CacheWarmup\fR then \fB:stats 30min\fR. Lines without a time (a stack trace) count with
-the line above them. \fBr\fR counts again, \fBq\fR closes the box. With a marker, the lines
-from it on count, \fB:stats #deploy\fR, or those of a phase up to the next marker,
-\fB:stats #deploy..#verify\fR (see \fB:marker\fR).
+the line above them. \fBr\fR counts again, \fBq\fR closes the box. With a time or a marker,
+the lines from it on count, \fB:stats 08:10\fR or \fB:stats #deploy\fR, or those up to a
+second one, \fB:stats 08:10..08:40\fR or \fB:stats #deploy..#verify\fR (see \fB:marker\fR).
+A range is read as written; the title of the box shows the time of each marker, so a range the
+wrong way round is easy to see. A time with a date is one word: \fB2026\-10\-03T08:10\fR.
 .TP
 \fB:marker\fR [\fIname\fR] [\fItime\fR] | \fBclear\fR [\fIname\fR]
 Set a marker, a named moment such as a phase of a rollout: now (\fB:marker deploy\fR), or at a
@@ -286,10 +288,11 @@ set (the phases of a rollout). \fBEnter\fR (or a click on the highlighted row) j
 \fB:goto #deploy\fR does; \fBs\fR opens the log volume box counting from it; \fBd d\fR removes
 it, \fBD D\fR removes all of them; \fBq\fR closes the box.
 .TP
-\fB:write\fR [\fB\-f\fR] [\fB#\fIfrom\fR[\fB..#\fIto\fR]] \fIfile\fR
-Save the focused tile's lines to a file. A filter saves all its matches. With a marker, only
-the lines from it on, or of a phase: \fB:write #deploy..#verify deploy.txt\fR (a stack trace
-goes with the line it belongs to). \fB\-f\fR replaces an
+\fB:write\fR [\fB\-f\fR] [\fIfrom\fR[\fB..\fIto\fR]] \fIfile\fR
+Save the focused tile's lines to a file. A filter saves all its matches. With a time or a
+marker, only the lines from it on, or up to a second one, as for \fB:stats\fR:
+\fB:write #deploy..#verify deploy.txt\fR, \fB:write 08:10..08:40 incident.txt\fR (a stack
+trace goes with the line it belongs to). \fB\-f\fR replaces an
 existing file. Picked from the menu, or with Tab and no name typed, it suggests one made of the
 source, the filter and the time: \fBapi\-ERROR\-2026\-12\-17\-0816.txt\fR.
 .TP
