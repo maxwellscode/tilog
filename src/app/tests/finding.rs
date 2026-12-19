@@ -462,3 +462,48 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(marked(&app), other);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_line_where_a_marker_is_carries_its_name() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-labels-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("rollout.log");
+    // Every other minute, so a marker between two lines lands on the later one.
+    let content: String = (0..30)
+        .map(|m| format!("2026-10-03 08:{:02}:00 INFO minute {}\n", m * 2, m * 2))
+        .collect();
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 30) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    app.run_command_line("marker deploy 08:41");
+    app.run_command_line("marker verify 08:50");
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 40)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let rows: Vec<String> = (0..40)
+        .map(|y| (0..80).map(|x| buffer[(x, y)].symbol()).collect())
+        .collect();
+    let row_of = |text: &str| {
+        rows.iter()
+            .find(|row| row.contains(text))
+            .unwrap_or_else(|| panic!("{rows:#?}"))
+    };
+    assert!(
+        row_of("minute 42").trim_end().ends_with("#deploy │"),
+        "{rows:#?}"
+    );
+    assert!(row_of("minute 50").trim_end().ends_with("#verify │"));
+    assert!(!row_of("minute 40").contains('#'), "before the marker");
+    assert!(!row_of("minute 44").contains('#'), "after it");
+    std::fs::remove_dir_all(dir).unwrap();
+}

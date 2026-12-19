@@ -1,5 +1,6 @@
 //! One tile: its border, text, scrollbars.
 
+use super::marker_labels::with_label;
 use super::style;
 use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
@@ -86,6 +87,9 @@ impl App {
         // The text selected with the mouse in this tile, row by row.
         let selection = self.selection.filter(|selection| selection.tile == index);
         let current = tile.marked_rows();
+        let labels = self.marker_labels(tile, drawn);
+        // A line wrapped over several rows has its label on its first row on screen.
+        let mut labelled = std::collections::HashSet::new();
         drawn
             .rows
             .iter()
@@ -111,10 +115,16 @@ impl App {
                 let searched = current.is_none()
                     && tile.match_row() == Some(seq)
                     && highlight.is_some_and(|highlight| highlight.is_match(&drawn.full[row.line]));
-                if searched || current.as_ref().is_some_and(|rows| rows.contains(&seq)) {
+                let line = if searched || current.as_ref().is_some_and(|rows| rows.contains(&seq)) {
                     self.marked_row(line, width)
                 } else {
                     line
+                };
+                match labels.get(&row.line) {
+                    Some(label) if labelled.insert(row.line) => {
+                        with_label(line, label, width, self.no_color)
+                    }
+                    _ => line,
                 }
             })
             .collect()

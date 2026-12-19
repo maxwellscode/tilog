@@ -2,6 +2,7 @@
 
 mod help;
 mod manager;
+mod marker_labels;
 mod markers_box;
 pub(in crate::app) mod mono;
 mod popups;

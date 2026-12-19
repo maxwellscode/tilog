@@ -20,6 +20,9 @@ const SCAN_LIMIT: u64 = 1_000_000;
 /// How many of the newest rows are looked at to find out what day the log is on.
 const NEWEST_ROWS: usize = 500;
 
+/// How many rows above the screen are looked at for the time of the line before it.
+const BEFORE_ROWS: u64 = 200;
+
 /// Where `jump_to_time` landed.
 #[derive(Debug, PartialEq)]
 pub struct Landed {
@@ -30,6 +33,21 @@ pub struct Landed {
 }
 
 impl Tile {
+    /// The time of the nearest line before row `seq` that has one, looking a little way up
+    /// (`None` above the first line, or if none of those rows has a time).
+    pub fn time_before(&self, seq: u64, now: i64) -> Option<i64> {
+        let lines = Bounded::of(&self.content, self.frozen_end);
+        let from = seq.saturating_sub(BEFORE_ROWS).max(lines.first_seq());
+        if from >= seq {
+            return None;
+        }
+        lines
+            .range(from, (seq - from) as usize)
+            .iter()
+            .rev()
+            .find_map(|row| timestamp::parse(row, now))
+    }
+
     /// Shows the first line at or after `when`, marked, with context above it. The tile does not
     /// need a line at exactly that time. A file is searched on disk (so lines that are not
     /// loaded are found too); anything else is searched in the rows it holds.
