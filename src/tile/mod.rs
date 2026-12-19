@@ -9,8 +9,10 @@ mod frozen;
 mod login;
 mod rows;
 pub use rows::Drawn;
+pub use stats::{Stats, bytes_text, span_text};
 mod scroll;
 mod search;
+mod stats;
 #[cfg(test)]
 mod tests;
 mod time;

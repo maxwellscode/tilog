@@ -67,6 +67,14 @@ Keys follow `less`: `j k Space b g G` scroll, `/` searches, `&` filters (`&!` le
 In a filter tile, `n` / `N` step through its matches and the main tile shows each one in
 its place in the file.
 
+How much storage does a kind of log line cost? Filter on it, then `Ctrl+G` (or `:stats 10m` for
+the last ten minutes) says how many lines and bytes it makes, per minute and per day, over the
+times in the lines, so it works on last week's file as well as live:
+
+```text
+CacheWarmup: 61 lines · 5.1 KiB in 10m · 525 B/min · ≈ 738 KiB/day
+```
+
 Lines are drawn short, so that a narrow tile still shows what happened: the time of day instead
 of the whole timestamp, Spring Boot and Tomcat lines without process id, thread and package,
 JSON and logfmt lines as time, level and message. `t` shows them in full. Search, filters and

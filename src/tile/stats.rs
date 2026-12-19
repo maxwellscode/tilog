@@ -1,0 +1,242 @@
+//! `:stats`: how much log a tile's lines make, and how fast it grows.
+//!
+//! Answers "how much storage do these extra log lines cost?" without counting by hand: the
+//! bytes of the lines as they are in the log file, over the time their timestamps span. The
+//! time comes from the lines, not from when they arrived, so it works just as well on a file
+//! read the next week as on a live stream.
+
+use crate::lines::Lines;
+use crate::timestamp;
+
+use super::{Content, Tile};
+
+/// Rows fetched per step, so a filter over a huge file is read in pieces.
+const CHUNK: usize = 4096;
+
+/// What `:stats` found.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub lines: u64,
+    /// Bytes as in the log file: each line and its newline.
+    pub bytes: u64,
+    /// Milliseconds the counted lines span; 0 when fewer than two times were found.
+    pub span_ms: i64,
+    /// Whether the counted lines hold only part of what was asked for: older lines aren't
+    /// loaded, or the filter stopped at its limit of matches.
+    pub partial: bool,
+}
+
+impl Stats {
+    /// Bytes per millisecond, when there is a time span to divide by.
+    pub fn bytes_per_ms(&self) -> Option<f64> {
+        (self.span_ms > 0).then(|| self.bytes as f64 / self.span_ms as f64)
+    }
+}
+
+impl Tile {
+    /// Counts the tile's lines and bytes: all of them, or with `last_ms` only those of the last
+    /// that many milliseconds before the newest time in the tile.
+    pub fn stats(&self, last_ms: Option<i64>) -> Stats {
+        let now = timestamp::now_ms();
+        let Counted { mut stats, covered } = count(self.content.lines(), last_ms, |line| {
+            timestamp::parse(line, now)
+        });
+        let limited = matches!(&self.content, Content::Filter(view) if view.is_limited());
+        // Older lines on disk matter only when the window asked for reaches back to them.
+        stats.partial = limited || (!self.holds_whole_log() && !covered);
+        stats
+    }
+}
+
+/// The result of a count, and whether it went back far enough to cover the window asked for.
+struct Counted {
+    stats: Stats,
+    /// A line older than the window was seen, so the window is covered entirely.
+    covered: bool,
+}
+
+/// Counts from the newest line back. A line without a time (a stack trace's `at ...`) belongs
+/// to the nearest line above it that has one, so its bytes are kept aside until that line
+/// decides whether the entry is inside the window.
+fn count(
+    lines: &dyn Lines,
+    last_ms: Option<i64>,
+    time_of: impl Fn(&str) -> Option<i64>,
+) -> Counted {
+    let (first, mut end) = (lines.first_seq(), lines.end_seq());
+    let mut stats = Stats::default();
+    let (mut newest, mut oldest) = (None::<i64>, None::<i64>);
+    let (mut waiting_lines, mut waiting_bytes) = (0u64, 0u64);
+    while end > first {
+        let from = end.saturating_sub(CHUNK as u64).max(first);
+        let rows = lines.range(from, (end - from) as usize);
+        if rows.is_empty() {
+            break;
+        }
+        for row in rows.iter().rev() {
+            let bytes = row.len() as u64 + 1;
+            let Some(time) = time_of(row) else {
+                waiting_lines += 1;
+                waiting_bytes += bytes;
+                continue;
+            };
+            let newest = *newest.get_or_insert(time);
+            if last_ms.is_some_and(|last| time < newest - last) {
+                stats.span_ms = last_ms.unwrap_or_default();
+                return Counted {
+                    stats,
+                    covered: true,
+                };
+            }
+            stats.lines += waiting_lines + 1;
+            stats.bytes += waiting_bytes + bytes;
+            (waiting_lines, waiting_bytes) = (0, 0);
+            oldest = Some(oldest.map_or(time, |oldest: i64| oldest.min(time)));
+        }
+        end = from;
+    }
+    // Lines above the first time belong to an entry whose start isn't loaded; count them.
+    stats.lines += waiting_lines;
+    stats.bytes += waiting_bytes;
+    if let (Some(newest), Some(oldest)) = (newest, oldest) {
+        stats.span_ms = newest - oldest;
+    }
+    Counted {
+        stats,
+        covered: false,
+    }
+}
+
+/// `1.5 KiB`, `26 MiB`: bytes, short.
+pub fn bytes_text(bytes: f64) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut amount = bytes;
+    let mut unit = 0;
+    while amount >= 1024.0 && unit < UNITS.len() - 1 {
+        amount /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 || amount >= 10.0 {
+        format!("{amount:.0} {}", UNITS[unit])
+    } else {
+        format!("{amount:.1} {}", UNITS[unit])
+    }
+}
+
+/// `42s`, `10m`, `1h 5m`, `2d 3h`: a time span, short, to the two largest units.
+pub fn span_text(ms: i64) -> String {
+    let seconds = ms / 1000;
+    let parts = [
+        (seconds / 86_400, "d"),
+        (seconds / 3600 % 24, "h"),
+        (seconds / 60 % 60, "m"),
+        (seconds % 60, "s"),
+    ];
+    let shown: Vec<String> = parts
+        .iter()
+        .skip_while(|(amount, _)| *amount == 0)
+        .take(2)
+        .filter(|(amount, _)| *amount > 0)
+        .map(|(amount, unit)| format!("{amount}{unit}"))
+        .collect();
+    if shown.is_empty() {
+        format!("{ms}ms")
+    } else {
+        shown.join(" ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Rows(Vec<&'static str>);
+
+    impl Lines for Rows {
+        fn first_seq(&self) -> u64 {
+            0
+        }
+        fn end_seq(&self) -> u64 {
+            self.0.len() as u64
+        }
+        fn range(&self, from: u64, count: usize) -> Vec<String> {
+            self.0
+                .iter()
+                .skip(from as usize)
+                .take(count)
+                .map(|row| (*row).to_string())
+                .collect()
+        }
+    }
+
+    /// Lines whose time is the number before the first space, in seconds.
+    fn seconds(line: &str) -> Option<i64> {
+        line.split(' ')
+            .next()?
+            .parse::<i64>()
+            .ok()
+            .map(|s| s * 1000)
+    }
+
+    #[test]
+    fn counts_every_line_with_its_newline_over_the_span_of_its_times() {
+        let rows = Rows(vec!["0 a", "60 bb", "  at x", "120 ccc"]);
+        let counted = count(&rows, None, seconds);
+        assert_eq!(counted.stats.lines, 4);
+        assert_eq!(counted.stats.bytes, 4 + 6 + 7 + 8);
+        assert_eq!(counted.stats.span_ms, 120_000);
+        assert!(!counted.covered);
+    }
+
+    #[test]
+    fn a_window_keeps_the_newest_entries_with_their_untimed_lines() {
+        let rows = Rows(vec!["0 old", "  at old", "100 new", "  at new", "130 last"]);
+        let counted = count(&rows, Some(60_000), seconds);
+        assert_eq!(counted.stats.lines, 3, "100 new, its trace line, 130 last");
+        assert_eq!(counted.stats.bytes, 8 + 9 + 9);
+        assert_eq!(
+            counted.stats.span_ms, 60_000,
+            "the window, as the log covers it"
+        );
+        assert!(counted.covered);
+    }
+
+    #[test]
+    fn a_window_longer_than_the_log_spans_only_the_log() {
+        let rows = Rows(vec!["0 a", "30 b"]);
+        let counted = count(&rows, Some(3_600_000), seconds);
+        assert_eq!(counted.stats.span_ms, 30_000);
+        assert!(!counted.covered);
+    }
+
+    #[test]
+    fn without_times_there_is_no_rate() {
+        let stats = count(&Rows(vec!["a", "b"]), None, seconds).stats;
+        assert_eq!(
+            (stats.lines, stats.bytes, stats.bytes_per_ms()),
+            (2, 4, None)
+        );
+    }
+
+    #[test]
+    fn reads_more_than_one_chunk() {
+        let rows = Rows(vec!["5 x"; CHUNK * 2 + 3]);
+        assert_eq!(
+            count(&rows, None, seconds).stats.lines,
+            (CHUNK * 2 + 3) as u64
+        );
+    }
+
+    #[test]
+    fn sizes_and_spans_are_short() {
+        assert_eq!(bytes_text(512.0), "512 B");
+        assert_eq!(bytes_text(1536.0), "1.5 KiB");
+        assert_eq!(bytes_text(26.0 * 1024.0 * 1024.0), "26 MiB");
+        assert_eq!(span_text(42_000), "42s");
+        assert_eq!(span_text(600_000), "10m");
+        assert_eq!(span_text(3_900_000), "1h 5m");
+        assert_eq!(span_text(3_600_000), "1h");
+        assert_eq!(span_text(90_061_000), "1d 1h");
+        assert_eq!(span_text(500), "500ms");
+    }
+}

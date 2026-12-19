@@ -68,6 +68,9 @@ pub enum Command {
     Load(String),
     /// Close every source and start over (asking first if there are unsaved changes).
     New,
+    /// How much log the focused tile's lines make and how fast it grows; with a duration, over
+    /// the last that many milliseconds only.
+    Stats(Option<i64>),
     /// Save the focused tile's lines to a file. `force` replaces an existing file.
     Write {
         path: String,
@@ -275,6 +278,16 @@ pub static SPECS: &[Spec] = &[
             _ => None,
         },
     },
+    Spec {
+        names: &["stats"],
+        usage: ":stats [10m | 90s | 2h]",
+        help: "log volume of the tile's lines: bytes, per minute, per day (also Ctrl+G). e.g. 10m",
+        build: |args| match args {
+            [] => Some(Command::Stats(None)),
+            [last] => stats_window(last).map(|ms| Command::Stats(Some(ms))),
+            _ => None,
+        },
+    },
     // Saving.
     Spec {
         names: &["write", "w"],
@@ -407,6 +420,14 @@ pub fn parse(input: &str) -> Result<Command, ParseError> {
     (spec.build)(&args).ok_or(ParseError::Usage(spec.usage))
 }
 
+/// The window of `:stats 10m`: a positive amount with a unit (`s`, `m`, `h`), no sign.
+fn stats_window(text: &str) -> Option<i64> {
+    if text.starts_with(['+', '-']) {
+        return None;
+    }
+    merge::parse_offset(text).ok().filter(|ms| *ms >= 1000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -418,6 +439,12 @@ mod tests {
         assert_eq!(parse("/goto 42"), Ok(Command::Goto(42)));
         assert_eq!(parse("goto -5m"), Ok(Command::GotoBy(-300_000)));
         assert_eq!(parse("goto +90s"), Ok(Command::GotoBy(90_000)));
+        assert_eq!(parse("stats"), Ok(Command::Stats(None)));
+        assert_eq!(parse("stats 10m"), Ok(Command::Stats(Some(600_000))));
+        assert_eq!(parse("stats 2h"), Ok(Command::Stats(Some(7_200_000))));
+        assert!(parse("stats 10").is_err(), "a window needs a unit");
+        assert!(parse("stats -10m").is_err());
+        assert!(parse("stats 0").is_err());
         assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
     }
@@ -444,6 +471,7 @@ mod tests {
                 "merge",
                 "sync",
                 "offset",
+                "stats",
                 "write",
                 "save",
                 "load",
@@ -454,7 +482,7 @@ mod tests {
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);
-        assert_eq!(names("s"), ["sources", "sync", "save"]);
+        assert_eq!(names("s"), ["sources", "sync", "stats", "save"]);
         assert_eq!(names("n"), ["new"]);
         assert_eq!(names("g"), ["goto", "group"]);
         assert_eq!(names("h"), ["highlight", "help"]);

@@ -95,6 +95,8 @@ impl App {
             KeyCode::Char('u') => {
                 self.with_target(|tile| tile.scroll_up(height, half));
             }
+            // `less` says how big the file is on Ctrl+G; here, how much log the tile makes.
+            KeyCode::Char('g') if key.modifiers.contains(KeyModifiers::CONTROL) => self.stats(None),
             KeyCode::Char('g') | KeyCode::Home => {
                 self.with_target(Tile::jump_to_start);
             }

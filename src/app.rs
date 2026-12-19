@@ -18,6 +18,7 @@ mod recall;
 mod resize;
 mod selection;
 mod sources;
+mod stats;
 #[cfg(test)]
 mod tests;
 mod ui;

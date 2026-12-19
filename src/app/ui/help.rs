@@ -96,6 +96,10 @@ const KEYS: &[(&str, &str)] = &[
         "in a source tab: the selected tile bigger / smaller, = evens them out. Or drag the line between two tiles (double click evens it)",
     ),
     (
+        "Ctrl+G",
+        "log volume of the selected tile: lines, bytes, per minute and per day, over the times in the lines (:stats 10m for the last 10 minutes)",
+    ),
+    (
         "Enter",
         "on the overview: open the selected source in its own tab",
     ),
@@ -106,7 +110,7 @@ const KEYS: &[(&str, &str)] = &[
     ("m", "jump to the merged timeline (it can be the tenth tab)"),
     (
         "S",
-        "the sources box: every open source with its lines and state. Enter opens one, a adds one, e changes its path (filters stay), d d closes it, J / K move it",
+        "the sources box: every open source with its lines, lines per second right now and state. Enter opens one, a adds one, e changes its path (filters stay), d d closes it, J / K move it",
     ),
     ("Esc", "clear the search; then go back to the overview"),
     (
