@@ -19,9 +19,9 @@ const OVERVIEW_TAB: &str = " 0: Overview ";
 
 /// Columns kept free at the right end of the tab bar for the clock (`19:23:13 UTC`) and a gap.
 pub(super) const CLOCK_RESERVE: usize = 15;
-/// Columns kept free in front of the clock while a marker is set (`marker +12h 18m` and a gap).
-/// Fixed, so the tabs don't shift as the time since the marker grows.
-const MARKER_RESERVE: usize = 17;
+/// Columns kept free in front of the clock for a marker, besides its name: ` +12h 18m` and a
+/// gap. Fixed, so the tabs don't shift as the time since the marker grows.
+const MARKER_TIME_RESERVE: usize = 11;
 
 impl App {
     /// The tab bar for a screen `width` columns wide, and the horizontal span of each tab so
@@ -37,11 +37,9 @@ impl App {
         // the names had to be shortened at all.
         let fit = |brand: &str| -> (Vec<String>, bool) {
             let reserve = CLOCK_RESERVE
-                + if self.marker.is_some() {
-                    MARKER_RESERVE
-                } else {
-                    0
-                };
+                + self.markers.last().map_or(0, |marker| {
+                    marker.name.chars().count() + MARKER_TIME_RESERVE
+                });
             let room = usize::from(width)
                 .saturating_sub(brand.chars().count() + 2 + overview_width + reserve);
             let mut fitted = fit_labels(&names, active, room, digits);
@@ -162,7 +160,6 @@ impl App {
         // title of that source's window.
         //
         // A marker (`:marker`) is in front of it, in teal: the time since it, or the time it is at.
-        let used = ranges.last().map_or(0, |range| range.end);
         let now = timestamp::now_ms();
         let mut right = Vec::new();
         if let Some(marker) = self.marker_label(now) {
@@ -176,10 +173,21 @@ impl App {
         }
         right.push(Span::styled(self.clock.show(now), Style::new().gray()));
         let right = Line::from(right);
-        let right_width = u16::try_from(right.width() + 1).unwrap_or(u16::MAX);
-        if area.width > used.saturating_add(right_width).saturating_add(2) {
+        if self.right_fits_after(&ranges, area.width, right.width()) {
             frame.render_widget(right.right_aligned(), area);
         }
+    }
+
+    /// Whether `right_width` columns at the right end of a tab bar `width` wide fit after the
+    /// tabs (the marker and the clock; they are left out on a screen too narrow for them).
+    pub(in crate::app) fn right_fits(&self, width: u16, right_width: usize) -> bool {
+        self.right_fits_after(&self.tab_bar(width).1, width, right_width)
+    }
+
+    fn right_fits_after(&self, ranges: &[Range<u16>], width: u16, right_width: usize) -> bool {
+        let used = ranges.last().map_or(0, |range| range.end);
+        let right_width = u16::try_from(right_width + 1).unwrap_or(u16::MAX);
+        width > used.saturating_add(right_width).saturating_add(2)
     }
 }
 
@@ -232,6 +240,45 @@ pub(super) fn fit_labels(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_on_the_marker_switches_between_time_since_and_time() {
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+        let mut app = App::new();
+        assert_eq!(app.marker_columns(120), None);
+        app.run_command_line("marker rollout");
+        let now = timestamp::now_ms();
+        assert_eq!(app.marker_label(now).as_deref(), Some("rollout +0s"));
+        assert_eq!(
+            app.marker_label(now + 72_000).as_deref(),
+            Some("rollout +1m 12s")
+        );
+
+        // It sits right before the clock: `rollout +0s  18:40:16 UTC`.
+        let columns = app.marker_columns(120).expect("shown");
+        assert_eq!(columns, 120 - 25..120 - 14);
+        let areas = app.areas(Rect::new(0, 0, 120, 30));
+        let click = |app: &mut App, column| {
+            for kind in [
+                MouseEventKind::Down(MouseButton::Left),
+                MouseEventKind::Up(MouseButton::Left),
+            ] {
+                let event = MouseEvent {
+                    kind,
+                    column,
+                    row: 0,
+                    modifiers: KeyModifiers::NONE,
+                };
+                app.on_mouse(event, &areas);
+            }
+        };
+        click(&mut app, columns.start);
+        let time = app.clock.show(app.markers[0].now.unwrap());
+        let time = time.split(' ').next().unwrap();
+        assert_eq!(app.marker_label(now), Some(format!("rollout {time}")));
+        click(&mut app, columns.end - 1);
+        assert_eq!(app.marker_label(now).as_deref(), Some("rollout +0s"));
+    }
 
     #[test]
     fn the_version_shows_only_when_asked_for() {

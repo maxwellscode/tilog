@@ -23,15 +23,16 @@ pub struct Session {
     pub tab: usize,
     pub selected: usize,
     pub sources: Vec<SourceState>,
-    /// The marker (`:marker`), until it is cleared: a rollout watched before a restart still
-    /// counts from its start.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub marker: Option<SavedMarker>,
+    /// The markers (`:marker`), until they are cleared: a rollout watched before a restart
+    /// still counts from its start. The newest is last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<SavedMarker>,
 }
 
-/// The marker as stored: `at = "2026-12-19 18:40:16"`.
+/// A marker as stored: `name = "rollout"`, `at = "2026-12-19 18:40:16"`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedMarker {
+    pub name: String,
     /// A time as `:marker` and `:goto` read it (UTC, like the logs): with a date, or a time of
     /// day of the log.
     pub at: String,
@@ -225,10 +226,18 @@ mod tests {
                     main_width: None,
                 },
             ],
-            marker: Some(SavedMarker {
-                at: "2026-12-19 18:40:16".into(),
-                live: true,
-            }),
+            markers: vec![
+                SavedMarker {
+                    name: "rollout".into(),
+                    at: "2026-12-19 18:40:16".into(),
+                    live: true,
+                },
+                SavedMarker {
+                    name: "marker".into(),
+                    at: "08:16:00".into(),
+                    live: false,
+                },
+            ],
         }
     }
 
@@ -255,7 +264,7 @@ mod tests {
         assert_eq!(session.sources[0].group, "auto");
         assert!(session.sources[0].filters.is_empty());
         assert_eq!(session.sources[0].main_width, None);
-        assert_eq!(session.marker, None);
+        assert!(session.markers.is_empty());
     }
 
     #[test]

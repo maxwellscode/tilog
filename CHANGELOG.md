@@ -43,10 +43,11 @@ The first public version.
   costs in storage. It counts the error and warning lines too (a stack trace with its entry),
   and they are the red and orange start of each bar. The box is as wide as its longest name
   needs.
-- `:marker` sets a moment to count from, such as the start of a rollout (`:marker 08:16` at a
-  time of the log, `:marker clear` removes it). The tab bar shows the time since it next to the
-  clock, and `:stats marker` counts the lines from it on. Sessions and `--continue` keep it
-  until it is cleared.
+- `:marker rollout` sets a named moment to count from, such as the start of a rollout
+  (`:marker rollout 08:16` at a time of the log; a bare `:marker` is called `marker`). The tab
+  bar shows the newest one next to the clock, `rollout +4m 12s`, and a click on it switches to
+  the time it was set. `:stats rollout` counts the lines from it on. `:marker clear rollout`
+  removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where

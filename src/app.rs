@@ -171,8 +171,11 @@ pub struct App {
     theme: Theme,
     /// Which time the clock in the tab bar shows.
     clock: Clock,
-    /// The moment set with `:marker`, if any.
-    marker: Option<marker::Marker>,
+    /// The moments set with `:marker`, the newest last.
+    markers: Vec<marker::Marker>,
+    /// Whether the tab bar shows the newest marker's time instead of the time since it (a
+    /// click on it switches).
+    marker_absolute: bool,
     /// Whether the tab bar shows the version after the name (a click on the name toggles it).
     show_version: bool,
     /// Sources named in the configuration file.
@@ -228,7 +231,8 @@ impl App {
             theme: Theme::builtin(),
             clock: Clock::default(),
             show_version: false,
-            marker: None,
+            markers: Vec::new(),
+            marker_absolute: false,
             named_sources: Vec::new(),
             highlight: None,
             session_name: None,

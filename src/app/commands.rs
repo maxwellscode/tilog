@@ -139,8 +139,8 @@ impl App {
             Command::Offset(ms) => self.offset(ms),
             Command::Sync => self.sync(),
             Command::Stats(window) => self.stats(window),
-            Command::Marker(at) => self.set_marker(at),
-            Command::ClearMarker => self.clear_marker(),
+            Command::Marker { name, at } => self.set_marker(name, at),
+            Command::ClearMarker(name) => self.clear_marker(name),
             Command::Save(name) => {
                 if self.save(name) {
                     self.saved_for_question();

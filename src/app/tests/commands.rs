@@ -244,22 +244,39 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     assert!(app.stats_box.is_none());
 
-    // Since the marker: none yet, then one.
-    app.run_command_line("stats marker");
+    // Since a marker: none yet, then one with a name, and one without.
+    app.run_command_line("stats rollout");
     assert!(app.stats_box.is_none());
+    assert_eq!(error_text(&app), "no marker rollout: set one with :marker");
+    app.run_command_line("marker rollout 00:00");
     assert_eq!(
-        error_text(&app),
-        "no marker to count from: set one with :marker"
+        info_text(&app),
+        "rollout set at 00:00:00 (:stats rollout counts from it)"
     );
-    app.run_command_line("marker 00:00");
-    assert!(info_text(&app).starts_with("marker set at 00:00:00"));
-    app.run_command_line("stats marker");
+    app.run_command_line("marker");
+    assert!(info_text(&app).starts_with("marker set at "));
+    app.run_command_line("stats rollout");
     let stats_box = app.stats_box.as_ref().expect("the box opens");
-    assert_eq!(stats_box.window, StatsWindow::Marker);
+    assert_eq!(stats_box.window, StatsWindow::Marker("rollout".into()));
     assert_eq!(stats_box.rows[0].stats.lines, 1);
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    app.run_command_line("stats hotfix");
+    assert_eq!(
+        error_text(&app),
+        "no marker hotfix: there is rollout, marker"
+    );
+
+    // Setting a name again moves it, and makes it the newest.
+    app.run_command_line("marker rollout 00:05");
+    let names: Vec<&str> = app.markers.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["marker", "rollout"]);
+    app.run_command_line("marker clear rollout");
+    assert_eq!(info_text(&app), "rollout cleared");
+    app.run_command_line("marker clear rollout");
+    assert_eq!(error_text(&app), "no marker rollout: there is marker");
+    app.run_command_line("marker deploy");
     app.run_command_line("marker clear");
-    assert_eq!(info_text(&app), "marker cleared");
+    assert_eq!(info_text(&app), "2 markers cleared");
     app.run_command_line("marker clear");
     assert_eq!(error_text(&app), "no marker to clear: set one with :marker");
     std::fs::remove_dir_all(dir).unwrap();

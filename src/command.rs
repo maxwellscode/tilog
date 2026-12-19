@@ -71,9 +71,13 @@ pub enum Command {
     /// How much log the tiles' lines make: all of them, the last ones, or those since the
     /// marker.
     Stats(StatsWindow),
-    /// Set the marker: now, or at a time of the log.
-    Marker(Option<When>),
-    ClearMarker,
+    /// Set a marker, by default named `marker`: now, or at a time of the log.
+    Marker {
+        name: Option<String>,
+        at: Option<When>,
+    },
+    /// Remove the marker named, or all of them.
+    ClearMarker(Option<String>),
     /// Save the focused tile's lines to a file. `force` replaces an existing file.
     Write {
         path: String,
@@ -82,13 +86,13 @@ pub enum Command {
 }
 
 /// The lines `:stats` counts.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum StatsWindow {
     All,
     /// The last that many milliseconds: `:stats 30min`.
     Last(i64),
-    /// Since the marker: `:stats marker`.
-    Marker,
+    /// Since the marker of that name: `:stats rollout`.
+    Marker(String),
 }
 
 #[derive(Debug, PartialEq)]
@@ -293,23 +297,44 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["stats"],
-        usage: ":stats [30min | 90s | 2h | marker]",
-        help: "lines, errors and bytes per tile, all or the last ones (also Ctrl+G). e.g. 30min · marker",
+        usage: ":stats [30min | 2h | marker]",
+        help: "lines, errors and bytes per tile: all, the last ones or since a marker (also Ctrl+G). e.g. 30min · rollout",
         build: |args| match args {
             [] => Some(Command::Stats(StatsWindow::All)),
-            ["marker" | "mark"] => Some(Command::Stats(StatsWindow::Marker)),
-            [last] => stats_window(last).map(|ms| Command::Stats(StatsWindow::Last(ms))),
+            [word] => match stats_window(word) {
+                Some(ms) => Some(Command::Stats(StatsWindow::Last(ms))),
+                None => marker_name(word).map(|name| Command::Stats(StatsWindow::Marker(name))),
+            },
             _ => None,
         },
     },
     Spec {
         names: &["marker", "mark"],
-        usage: ":marker [time | clear]",
-        help: "set a moment to count from, now or at a time (:stats marker). e.g. 08:16 · clear",
+        usage: ":marker [name] [time | clear]",
+        help: "set a moment to count from, now or at a time (:stats name). e.g. rollout · rollout 08:16 · clear rollout · clear",
         build: |args| match args {
-            [] => Some(Command::Marker(None)),
-            ["clear"] => Some(Command::ClearMarker),
-            _ => When::parse(&args.join(" ")).map(|when| Command::Marker(Some(when))),
+            [] => Some(Command::Marker {
+                name: None,
+                at: None,
+            }),
+            ["clear"] => Some(Command::ClearMarker(None)),
+            ["clear", name] | [name, "clear"] => {
+                marker_name(name).map(|name| Command::ClearMarker(Some(name)))
+            }
+            [first, rest @ ..] => match marker_name(first) {
+                Some(name) if rest.is_empty() => Some(Command::Marker {
+                    name: Some(name),
+                    at: None,
+                }),
+                Some(name) => When::parse(&rest.join(" ")).map(|at| Command::Marker {
+                    name: Some(name),
+                    at: Some(at),
+                }),
+                None => When::parse(&args.join(" ")).map(|at| Command::Marker {
+                    name: None,
+                    at: Some(at),
+                }),
+            },
         },
     },
     // Saving.
@@ -444,6 +469,16 @@ pub fn parse(input: &str) -> Result<Command, ParseError> {
     (spec.build)(&args).ok_or(ParseError::Usage(spec.usage))
 }
 
+/// A marker's name: a letter, then letters, digits, `-` and `_`, at most 20 in all, so it is
+/// never taken for a time (`08:16`) or a window (`30min`). `clear` is a word of `:marker`.
+fn marker_name(word: &str) -> Option<String> {
+    let mut chars = word.chars();
+    let starts_well = chars.next().is_some_and(char::is_alphabetic);
+    let rest_ok = chars.all(|c| c.is_alphanumeric() || c == '-' || c == '_');
+    (starts_well && rest_ok && word.chars().count() <= 20 && word != "clear")
+        .then(|| word.to_string())
+}
+
 /// The window of `:stats 30m`: a positive amount and a unit, written short or long (`90s`,
 /// `30min`, `2h`, `1day`). No sign: it always reaches back from the newest line.
 fn stats_window(text: &str) -> Option<i64> {
@@ -502,16 +537,49 @@ mod tests {
         );
         assert!(parse("stats 5ms").is_err());
         assert_eq!(
-            parse("stats marker"),
-            Ok(Command::Stats(StatsWindow::Marker))
+            parse("stats rollout"),
+            Ok(Command::Stats(StatsWindow::Marker("rollout".into())))
         );
-        assert_eq!(parse("mark"), Ok(Command::Marker(None)));
-        assert_eq!(parse("marker clear"), Ok(Command::ClearMarker));
+        assert!(parse("stats 5x").is_err(), "neither a window nor a name");
         assert_eq!(
-            parse("marker 08:16"),
-            Ok(Command::Marker(When::parse("08:16")))
+            parse("mark"),
+            Ok(Command::Marker {
+                name: None,
+                at: None
+            })
         );
-        assert!(parse("marker soon").is_err());
+        assert_eq!(
+            parse("marker rollout"),
+            Ok(Command::Marker {
+                name: Some("rollout".into()),
+                at: None
+            })
+        );
+        assert_eq!(
+            parse("marker hot-fix_2 08:16"),
+            Ok(Command::Marker {
+                name: Some("hot-fix_2".into()),
+                at: When::parse("08:16")
+            })
+        );
+        assert_eq!(
+            parse("marker 2026-10-03 08:16"),
+            Ok(Command::Marker {
+                name: None,
+                at: When::parse("2026-10-03 08:16")
+            })
+        );
+        assert_eq!(parse("marker clear"), Ok(Command::ClearMarker(None)));
+        assert_eq!(
+            parse("marker clear rollout"),
+            Ok(Command::ClearMarker(Some("rollout".into())))
+        );
+        assert_eq!(
+            parse("marker rollout clear"),
+            Ok(Command::ClearMarker(Some("rollout".into())))
+        );
+        assert!(parse("marker rollout soon").is_err());
+        assert!(parse("marker 1st").is_err(), "a name starts with a letter");
         assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
     }

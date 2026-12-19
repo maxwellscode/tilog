@@ -40,8 +40,15 @@ impl App {
                 self.selection = None;
                 self.drag_at = None;
                 if areas.tabbar.contains(position) {
-                    if Self::brand_at(mouse.column - areas.tabbar.x) {
+                    let column = mouse.column - areas.tabbar.x;
+                    if Self::brand_at(column) {
                         self.show_version = !self.show_version;
+                    } else if self
+                        .marker_columns(areas.tabbar.width)
+                        .is_some_and(|range| range.contains(&column))
+                    {
+                        // The time since the newest marker, or the time it is at.
+                        self.marker_absolute = !self.marker_absolute;
                     } else if let Some(tab) = self.tab_at(mouse.column, areas.tabbar.width) {
                         self.go_to_tab(tab);
                     }

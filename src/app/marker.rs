@@ -1,6 +1,9 @@
-//! `:marker`: a moment to count from, such as the start of a rollout. The tab bar shows the
-//! time since it next to the clock, and `:stats marker` counts the lines from it on. It is kept
-//! in the session, so `--continue` after quitting mid-rollout still counts from its start.
+//! `:marker`: named moments to count from, such as the start of a rollout (`:marker rollout`).
+//! The tab bar shows the newest one next to the clock, the time since it or the time it is at
+//! (a click switches), and `:stats rollout` counts the lines from it on. They are kept in the
+//! session, so `--continue` after quitting mid-rollout still counts from its start.
+
+use std::ops::Range;
 
 use super::App;
 use crate::session::SavedMarker;
@@ -8,20 +11,25 @@ use crate::tile::span_text;
 use crate::timestamp;
 use crate::when::When;
 
-/// The marker, while one is set.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The name of a marker set without one: `:marker`, then `:stats marker`.
+pub(crate) const DEFAULT_NAME: &str = "marker";
+
+/// One marker.
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Marker {
+    pub name: String,
     pub at: When,
-    /// Set with `:marker` alone, at the moment it was typed: the tab bar counts the time since
-    /// then. A time typed for it (`:marker 08:16`) is a time of the log, which may be last week:
-    /// the tab bar shows that time instead.
+    /// Set without a time, at the moment it was typed: the tab bar can count the time since
+    /// then. A time typed for it (`:marker rollout 08:16`) is a time of the log, which may be
+    /// last week: the tab bar shows that time.
     pub now: Option<i64>,
 }
 
 impl Marker {
     /// As stored in a session.
-    pub fn saved(self) -> SavedMarker {
+    pub fn saved(&self) -> SavedMarker {
         SavedMarker {
+            name: self.name.clone(),
             at: self.at.text(),
             live: self.now.is_some(),
         }
@@ -32,53 +40,105 @@ impl Marker {
         let at = When::parse(&saved.at)?;
         // A live marker has a date, so it is a moment of its own (whatever `resolve` is given).
         let now = saved.live.then(|| at.resolve(0));
-        Some(Self { at, now })
+        Some(Self {
+            name: saved.name.clone(),
+            at,
+            now,
+        })
     }
 }
 
 impl App {
-    /// `:marker` and `:marker 08:16`.
-    pub(super) fn set_marker(&mut self, at: Option<When>) {
+    /// `:marker`, `:marker rollout`, `:marker rollout 08:16`. A name that is set already moves.
+    pub(super) fn set_marker(&mut self, name: Option<String>, at: Option<When>) {
+        let name = name.unwrap_or_else(|| DEFAULT_NAME.to_string());
         let marker = match at {
-            Some(at) => Marker { at, now: None },
+            Some(at) => Marker {
+                name: name.clone(),
+                at,
+                now: None,
+            },
             None => {
                 let now = timestamp::now_ms();
                 Marker {
+                    name: name.clone(),
                     at: When::at(now),
                     now: Some(now),
                 }
             }
         };
-        self.marker = Some(marker);
+        let time = self.marker_time(&marker);
+        // The newest is last: it is the one the tab bar shows.
+        self.markers.retain(|m| m.name != name);
+        self.markers.push(marker);
         self.info(format!(
-            "marker set at {} (:stats marker counts from it)",
-            self.marker_time(marker)
+            "{name} set at {time} (:stats {name} counts from it)"
         ));
     }
 
-    /// `:marker clear`.
-    pub(super) fn clear_marker(&mut self) {
-        if self.marker.take().is_some() {
-            self.info("marker cleared");
-        } else {
-            self.error("no marker to clear: set one with :marker");
+    /// `:marker clear rollout`, or every marker with `:marker clear`.
+    pub(super) fn clear_marker(&mut self, name: Option<String>) {
+        match name {
+            None if self.markers.is_empty() => {
+                self.error("no marker to clear: set one with :marker");
+            }
+            None => {
+                let count = self.markers.len();
+                self.markers.clear();
+                self.info(if count == 1 {
+                    "marker cleared".to_string()
+                } else {
+                    format!("{count} markers cleared")
+                });
+            }
+            Some(name) => {
+                let before = self.markers.len();
+                self.markers.retain(|m| m.name != name);
+                if self.markers.len() < before {
+                    self.info(format!("{name} cleared"));
+                } else {
+                    self.error(format!("no marker {name}: {}", self.marker_names()));
+                }
+            }
         }
     }
 
-    /// When the marker is: `14:05:12 UTC` (in the clock of the tab bar) for one set now, the
+    /// The marker called `name`.
+    pub(super) fn marker(&self, name: &str) -> Option<&Marker> {
+        self.markers.iter().find(|m| m.name == name)
+    }
+
+    /// What to say when a name is not a marker: which ones there are, or how to set one.
+    pub(super) fn marker_names(&self) -> String {
+        if self.markers.is_empty() {
+            "set one with :marker".to_string()
+        } else {
+            let names: Vec<&str> = self.markers.iter().map(|m| m.name.as_str()).collect();
+            format!("there is {}", names.join(", "))
+        }
+    }
+
+    /// When a marker is: `14:05:12 UTC` (in the clock of the tab bar) for one set now, the
     /// time as typed for one set at a time of the log.
-    pub(super) fn marker_time(&self, marker: Marker) -> String {
+    pub(super) fn marker_time(&self, marker: &Marker) -> String {
         match marker.now {
             Some(now) => self.clock.show(now),
             None => marker.at.clock_text(),
         }
     }
 
-    /// What the tab bar shows for the marker at `now_ms`: `marker +4m 12s` for one set now,
-    /// `marker 08:16:00` for one set at a time of the log.
+    /// What the tab bar shows for the newest marker at `now_ms`: `rollout +4m 12s`, or after a
+    /// click on it `rollout 14:05:12`; always the time for one set at a time of the log.
     pub(super) fn marker_label(&self, now_ms: i64) -> Option<String> {
-        let marker = self.marker?;
+        let marker = self.markers.last()?;
+        let name = &marker.name;
         Some(match marker.now {
+            Some(set) if self.marker_absolute => {
+                // The clock's own time, without its zone: the clock next to it says that.
+                let time = self.clock.show(set);
+                let time = time.split(' ').next().unwrap_or_default();
+                format!("{name} {time}")
+            }
             Some(set) => {
                 let seconds = (now_ms - set).max(0) / 1000;
                 let since = if seconds == 0 {
@@ -86,9 +146,23 @@ impl App {
                 } else {
                     span_text(seconds * 1000)
                 };
-                format!("marker +{since}")
+                format!("{name} +{since}")
             }
-            None => format!("marker {}", marker.at.clock_text()),
+            None => format!("{name} {}", marker.at.clock_text()),
         })
+    }
+
+    /// Where the marker is in a tab bar `width` columns wide, for clicks; `None` when none is
+    /// shown. It sits right before the clock, at the right end.
+    pub(in crate::app) fn marker_columns(&self, width: u16) -> Option<Range<u16>> {
+        let now = timestamp::now_ms();
+        let label = self.marker_label(now)?.chars().count();
+        let clock = self.clock.show(now).chars().count();
+        if !self.right_fits(width, label + 2 + clock) {
+            return None;
+        }
+        let start = usize::from(width).checked_sub(label + 2 + clock)?;
+        let start = u16::try_from(start).ok()?;
+        Some(start..start + u16::try_from(label).ok()?)
     }
 }

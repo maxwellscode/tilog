@@ -112,7 +112,7 @@ fn what_is_open_at_quit_comes_back_with_continue() {
     }
     app.tab = 2;
     app.run_command_line("filter line");
-    app.run_command_line("marker");
+    app.run_command_line("marker rollout");
     app.remember_in(&state).unwrap();
 
     let mut again = App::new();
@@ -122,7 +122,8 @@ fn what_is_open_at_quit_comes_back_with_continue() {
     assert_eq!(again.sources[1].tiles().len(), 2, "with its filter");
     assert_eq!(info_text(&again), "continued last session");
     // The marker too, still counting from when it was set (to the second, as stored).
-    let (set, back) = (app.marker.unwrap(), again.marker.unwrap());
+    let (set, back) = (&app.markers[0], &again.markers[0]);
+    assert_eq!(back.name, "rollout");
     assert_eq!(back.now, set.now.map(|ms| ms - ms % 1000));
     assert_eq!(back.at.text(), set.at.text());
 
@@ -131,16 +132,17 @@ fn what_is_open_at_quit_comes_back_with_continue() {
     again.remember_in(&state).unwrap();
     let mut third = App::new();
     third.continue_from(&state).unwrap();
-    let marker = third.marker.unwrap();
+    assert_eq!(third.markers.len(), 2, "rollout and the new one");
+    let marker = &third.markers[1];
     assert_eq!(
-        (marker.at.text(), marker.now),
-        ("08:16:00".to_string(), None)
+        (marker.name.as_str(), marker.at.text(), marker.now),
+        ("marker", "08:16:00".to_string(), None)
     );
     third.run_command_line("marker clear");
     third.remember_in(&state).unwrap();
     let mut fourth = App::new();
     fourth.continue_from(&state).unwrap();
-    assert!(fourth.marker.is_none());
+    assert!(fourth.markers.is_empty());
 
     // Nothing remembered yet: said plainly.
     let err = App::new().continue_from(&dir.join("empty")).unwrap_err();

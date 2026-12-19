@@ -47,12 +47,12 @@ impl App {
             screen.width,
             screen.height.saturating_sub(2),
         );
-        let window = match stats_box.window {
+        let window = match &stats_box.window {
             StatsWindow::All => "all lines".to_string(),
-            StatsWindow::Last(ms) => format!("last {}", span_text(ms)),
-            StatsWindow::Marker => match self.marker {
-                Some(marker) => format!("since marker {}", self.marker_time(marker)),
-                None => "since marker".to_string(),
+            StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
+            StatsWindow::Marker(name) => match self.marker(name) {
+                Some(marker) => format!("since {name} {}", self.marker_time(marker)),
+                None => format!("since {name}"),
             },
         };
         let title = match &stats_box.scope {

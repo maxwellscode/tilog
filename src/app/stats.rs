@@ -13,7 +13,7 @@ use crate::tile::{Stats, Tile, Window};
 
 /// The log volume box, while it is open.
 pub(super) struct StatsBox {
-    /// Which lines were counted: `:stats`, `:stats 10m`, `:stats marker`.
+    /// Which lines were counted: `:stats`, `:stats 10m`, `:stats rollout`.
     pub window: StatsWindow,
     /// What was counted: the source of the tab, or `None` for every source of the overview.
     pub scope: Option<String>,
@@ -37,10 +37,10 @@ impl App {
         let tile_window = match window {
             StatsWindow::All => Window::All,
             StatsWindow::Last(ms) => Window::Last(ms),
-            StatsWindow::Marker => match self.marker {
+            StatsWindow::Marker(ref name) => match self.marker(name) {
                 Some(marker) => Window::Since(marker.at),
                 None => {
-                    self.error("no marker to count from: set one with :marker");
+                    self.error(format!("no marker {name}: {}", self.marker_names()));
                     return;
                 }
             },
@@ -86,7 +86,7 @@ impl App {
                 let window = self
                     .stats_box
                     .as_ref()
-                    .map_or(StatsWindow::All, |b| b.window);
+                    .map_or(StatsWindow::All, |b| b.window.clone());
                 self.stats(window);
             }
             _ => {}

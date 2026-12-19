@@ -196,7 +196,11 @@ impl App {
             (session.tab + kept).min(self.sources.len())
         };
         self.selected = (session.selected + kept).min(self.sources.len().saturating_sub(1));
-        self.marker = session.marker.as_ref().and_then(Marker::from_saved);
+        self.markers = session
+            .markers
+            .iter()
+            .filter_map(Marker::from_saved)
+            .collect();
         problems
     }
 
@@ -210,7 +214,7 @@ impl App {
         self.saved = None;
         self.highlight = None;
         self.sources_box = None;
-        self.marker = None;
+        self.markers.clear();
         self.info("new session");
     }
 
@@ -279,7 +283,7 @@ impl App {
                 .map_or(0, |p| p + 1),
             selected: position_of(self.selected).unwrap_or(0),
             sources,
-            marker: self.marker.map(Marker::saved),
+            markers: self.markers.iter().map(Marker::saved).collect(),
         }
     }
 }
