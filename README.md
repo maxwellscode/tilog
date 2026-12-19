@@ -68,8 +68,9 @@ In a filter tile, `n` / `N` step through its matches and the main tile shows eac
 its place in the file.
 
 How much storage does a kind of log line cost? Filter on it, then `:stats 30min` opens a box with
-the lines and bytes of every tile in the last 30 minutes (`Ctrl+G`: all lines), with each filter's share of the log as a bar. The time comes from
-the timestamps in the lines, so it works on last week's file as well as live:
+the lines and bytes of every tile in the last 30 minutes (`Ctrl+G`: all lines), and each filter's
+share of the log as a bar. The time comes from the timestamps in the lines, so it works on last
+week's file as well as live:
 
 ```text
 ┌ Log volume · api.log · last 30m ─────────────────────────────────────────────┐

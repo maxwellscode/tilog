@@ -141,12 +141,27 @@ impl App {
         self.info("press Ctrl+C again to quit");
     }
 
-    fn on_help_key(&mut self, key: KeyEvent, areas: &Areas) {
+    /// How many help lines fit on the screen, and how far the help can scroll.
+    fn help_room(areas: &Areas) -> (usize, usize) {
         let total = super::ui::help_lines(super::ui::help_inner_width(areas.screen.width)).len();
         let visible = (total + 2)
             .min(usize::from(areas.screen.height))
             .saturating_sub(2);
-        let max = total.saturating_sub(visible);
+        (visible, total.saturating_sub(visible))
+    }
+
+    /// The mouse wheel over the help scrolls it.
+    pub(super) fn scroll_help(&mut self, down: bool, lines: usize, areas: &Areas) {
+        let (_, max) = Self::help_room(areas);
+        self.help_scroll = if down {
+            (self.help_scroll + lines).min(max)
+        } else {
+            self.help_scroll.saturating_sub(lines)
+        };
+    }
+
+    fn on_help_key(&mut self, key: KeyEvent, areas: &Areas) {
+        let (visible, max) = Self::help_room(areas);
 
         match key.code {
             KeyCode::Char('q' | '?') | KeyCode::Esc => self.show_help = false,

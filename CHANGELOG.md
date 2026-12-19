@@ -43,6 +43,8 @@ The first public version.
   costs in storage.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.
+- The help is in sections (moving, finding, commands, tiles and tabs), and its border says where
+  you are and that `Space` / `b` page; the mouse wheel scrolls it.
 - In WSL, a mouse selection is copied with Windows' `clip.exe` (found on the `PATH` or under `/mnt/c`), so it can be pasted in Windows.
   When only the terminal can be asked to copy, the message says so and how to select instead.
 - Tiles can be resized, in a source tab and on the overview: drag a border with the mouse, or

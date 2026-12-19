@@ -32,8 +32,20 @@ impl App {
 
         // `Clear` wipes whatever was drawn underneath, so the popup is not see-through.
         frame.render_widget(Clear, popup);
+        // Where you are and how to page, as long as there is more than fits.
+        let keys = if text.len() > visible {
+            format!(
+                " {}–{} of {} · Space/b page · g/G start/end · q close ",
+                scroll + 1,
+                scroll + visible,
+                text.len()
+            )
+        } else {
+            " q close ".to_string()
+        };
         let block = Block::bordered()
-            .title(" Help · j/k scroll · q close ")
+            .title(" Help ")
+            .title_bottom(Line::from(keys).dark_gray())
             .border_style(Style::new().cyan());
         let help = Paragraph::new(text)
             .block(block)
@@ -45,81 +57,101 @@ impl App {
 /// The widest the help window gets.
 const MAX_WIDTH: u16 = 120;
 
-/// The key rows: what to press, and what it does.
-const KEYS: &[(&str, &str)] = &[
+/// The key rows, by topic: what to press, and what it does.
+const KEYS: &[(&str, &[(&str, &str)])] = &[
     (
-        "j k ↑ ↓",
-        "scroll one line (Enter also scrolls down in a tab)",
-    ),
-    ("Space b", "page down / up (also f, PageDown, PageUp)"),
-    ("d u", "half a page down / up"),
-    (
-        "g G",
-        "first line / last line and follow (also Home, End, F)",
-    ),
-    ("h l ← →", "scroll sideways"),
-    (
-        "w",
-        "wrap long lines onto the rows below, or cut them at the edge again (then h l scroll sideways)",
-    ),
-    (
-        "t",
-        "short or full lines: short shows the time of day, level and message first and leaves out what repeats (pid, thread, package); search and filters use the full line",
-    ),
-    (
-        "/text",
-        "search: mark text everywhere, jump to the first match (smart case)",
-    ),
-    (
-        "n N",
-        "next / previous search match; in a filter tile its entries (or the search hits, if a search is on), shown in the main tile. Scroll the tile first to start near the one you want",
+        "Moving",
+        &[
+            (
+                "j k ↑ ↓",
+                "scroll one line (Enter also scrolls down in a tab)",
+            ),
+            ("Space b", "page down / up (also f, PageDown, PageUp)"),
+            ("d u", "half a page down / up"),
+            (
+                "g G",
+                "first line / last line and follow (also Home, End, F)",
+            ),
+            ("h l ← →", "scroll sideways"),
+            (
+                "w",
+                "wrap long lines onto the rows below, or cut them at the edge again (then h l scroll sideways)",
+            ),
+            (
+                "t",
+                "short or full lines: short shows the time of day, level and message first and leaves out what repeats (pid, thread, package); search and filters use the full line",
+            ),
+        ],
     ),
     (
-        "] [",
-        "next / previous error line (ERROR, level=error, [crit], HTTP 5xx, ...); on the overview on through every source",
+        "Finding",
+        &[
+            (
+                "/text",
+                "search: mark text everywhere, jump to the first match (smart case)",
+            ),
+            (
+                "n N",
+                "next / previous search match; in a filter tile its entries (or the search hits, if a search is on), shown in the main tile. Scroll the tile first to start near the one you want",
+            ),
+            (
+                "] [",
+                "next / previous error line (ERROR, level=error, [crit], HTTP 5xx, ...); on the overview on through every source",
+            ),
+            (
+                "&text",
+                "filter: open a tile with the matching entries (-r regex, -i ignore case); &!text keeps the entries without it",
+            ),
+            (
+                "Ctrl+G",
+                "log volume box: lines, bytes, the time they span and each filter's share of the log as a bar, for every tile of the tab (every source on the overview). :stats 30min counts only the last 30 minutes; r counts again",
+            ),
+        ],
     ),
     (
-        "&text",
-        "filter: open a tile with the matching entries (-r regex, -i ignore case); &!text keeps the entries without it",
+        "Commands",
+        &[
+            (
+                ":",
+                "run a command (a menu appears: Tab or Enter picks one, then Enter runs it)",
+            ),
+            (
+                "↑ ↓ Ctrl+P N",
+                "in a prompt: earlier searches, filters and commands",
+            ),
+        ],
     ),
     (
-        ":",
-        "run a command (a menu appears: Tab or Enter picks one, then Enter runs it)",
-    ),
-    (
-        "↑ ↓ Ctrl+P N",
-        "in a prompt: earlier searches, filters and commands",
-    ),
-    ("Tab Shift+Tab", "select the next / previous tile"),
-    (
-        "+ - =",
-        "the selected tile bigger / smaller, = evens them out, in a source tab and on the overview. Or drag the line between two tiles (double click evens it)",
-    ),
-    (
-        "Ctrl+G",
-        "log volume box: lines, bytes, the time they span and each filter's share of the log as a bar, for every tile of the tab (every source on the overview). :stats 30min counts only the last 30 minutes; r counts again",
-    ),
-    (
-        "Enter",
-        "on the overview: open the selected source in its own tab",
-    ),
-    (
-        "0-9  Alt+← →",
-        "switch tabs (0 is the overview; up to 9 sources, plus one timeline)",
-    ),
-    ("m", "jump to the merged timeline (it can be the tenth tab)"),
-    (
-        "S",
-        "the sources box: every open source with its lines, lines per second right now and state. Enter opens one, a adds one, e changes its path (filters stay), d d closes it, J / K move it",
-    ),
-    ("Esc", "clear the search; then go back to the overview"),
-    (
-        "q",
-        "back to the overview; on the overview quit (or Ctrl+C twice, anywhere)",
-    ),
-    (
-        "mouse",
-        "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); wheel scrolls",
+        "Tiles and tabs",
+        &[
+            ("Tab Shift+Tab", "select the next / previous tile"),
+            (
+                "+ - =",
+                "the selected tile bigger / smaller, = evens them out, in a source tab and on the overview. Or drag the line between two tiles (double click evens it)",
+            ),
+            (
+                "Enter",
+                "on the overview: open the selected source in its own tab",
+            ),
+            (
+                "0-9  Alt+← →",
+                "switch tabs (0 is the overview; up to 9 sources, plus one timeline)",
+            ),
+            ("m", "jump to the merged timeline (it can be the tenth tab)"),
+            (
+                "S",
+                "the sources box: every open source with its lines, lines per second right now and state. Enter opens one, a adds one, e changes its path (filters stay), d d closes it, J / K move it",
+            ),
+            ("Esc", "clear the search; then go back to the overview"),
+            (
+                "q",
+                "back to the overview; on the overview quit (or Ctrl+C twice, anywhere)",
+            ),
+            (
+                "mouse",
+                "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); wheel scrolls",
+            ),
+        ],
     ),
 ];
 
@@ -159,12 +191,14 @@ pub(in crate::app) fn help_lines(inner_width: usize) -> Vec<Line<'static>> {
             .map(Line::from),
     );
     lines.push(Line::raw(""));
-    lines.push(Line::from("Keys").bold());
-    for (keys, what) in KEYS {
-        lines.extend(row(keys, KEY_COLUMN, what, inner_width));
+    for (topic, keys) in KEYS {
+        lines.push(Line::from(*topic).bold());
+        for (keys, what) in *keys {
+            lines.extend(row(keys, KEY_COLUMN, what, inner_width));
+        }
+        lines.push(Line::raw(""));
     }
-    lines.push(Line::raw(""));
-    lines.push(Line::from("Commands (type : first)").bold());
+    lines.push(Line::from("Every command (type : first)").bold());
     let column = command::usage_column_width();
     for spec in command::SPECS {
         lines.extend(row(spec.usage, column, spec.help, inner_width));
