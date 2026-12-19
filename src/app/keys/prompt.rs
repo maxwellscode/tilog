@@ -172,6 +172,22 @@ impl App {
         }
         let text = self.prompt.input.text();
         let split = text.find(char::is_whitespace)?;
+        // A word that starts with `#` is a marker, in any command that takes one; after `..`,
+        // the second one of a phase.
+        let word_start = text.rfind(char::is_whitespace).map_or(0, |space| space + 1);
+        let word = &text[word_start..];
+        let takes_marker = matches!(
+            text[..split].to_lowercase().as_str(),
+            "goto" | "g" | "stats" | "write" | "w" | "marker" | "mark"
+        );
+        if takes_marker && word.starts_with('#') {
+            let start = word_start + word.rfind("..#").map_or(0, |dots| dots + 2);
+            return Some((
+                ArgKind::Marker,
+                text[..start].to_string(),
+                text[start..].to_string(),
+            ));
+        }
         let partial = text[split..].trim_start();
         let kind = match text[..split].to_lowercase().as_str() {
             "add" | "a" | "edit" | "e" => match partial.split_once(':') {
@@ -245,6 +261,19 @@ impl App {
                         .chain(["filters".to_string()])
                         .collect()
                 };
+                (
+                    completion::complete_from(&partial, &names),
+                    head.clone(),
+                    String::new(),
+                    None,
+                )
+            }
+            ArgKind::Marker => {
+                let names: Vec<String> = self
+                    .markers
+                    .iter()
+                    .map(|marker| format!("#{}", marker.name))
+                    .collect();
                 (
                     completion::complete_from(&partial, &names),
                     head.clone(),

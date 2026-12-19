@@ -122,6 +122,8 @@ enum ArgKind {
     Ssh,
     /// An open source, by its name (`:close`).
     Source,
+    /// A marker, after its `#` (`:goto #de`, `:stats #deploy..#ve`).
+    Marker,
 }
 
 /// The matches listed after Tab on an ambiguous argument, and which one is highlighted.

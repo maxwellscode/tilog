@@ -290,3 +290,46 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     assert_eq!(error_text(&app), "no marker to clear: set one with :marker");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn tab_after_a_hash_completes_the_names_of_the_markers() {
+    let mut app = App::new();
+    for name in ["deploy", "drain", "verify"] {
+        app.run_command_line(&format!("marker {name}"));
+    }
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let complete = |app: &mut App, typed: &str| -> (String, Vec<String>) {
+        app.on_key(
+            KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE),
+            &areas,
+        );
+        app.prompt.input.set(typed);
+        app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &areas);
+        let shown = (
+            app.prompt.input.text().to_string(),
+            app.prompt.candidates.items.clone(),
+        );
+        app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
+        shown
+    };
+
+    let (text, choices) = complete(&mut app, "stats #d");
+    assert_eq!(text, "stats #d");
+    assert_eq!(choices, ["#deploy", "#drain"]);
+    assert_eq!(complete(&mut app, "goto #v").0, "goto #verify");
+    assert_eq!(
+        complete(&mut app, "stats #deploy..#v").0,
+        "stats #deploy..#verify",
+        "the second of a phase"
+    );
+    assert_eq!(
+        complete(&mut app, "write -f #dr").0,
+        "write -f #drain",
+        "after -f too"
+    );
+    assert_eq!(
+        complete(&mut app, "stats #x").0,
+        "stats #x",
+        "no such marker"
+    );
+}
