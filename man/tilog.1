@@ -256,7 +256,8 @@ again at once with the new shift, and for \fB:sync\fR.
 \fB:stats\fR [\fI30min\fR|\fI90s\fR|\fI2h\fR|\fI1d\fR]
 Open the log volume box (\fBCtrl+G\fR): for the main tile and every filter tile of the tab
 (on the overview, every source), the lines, their bytes as in the log file, and the time from the
-oldest to the newest timestamp. With a duration, only the lines of that much time before the
+oldest to the newest timestamp, and a bar with each filter's share of the lines of the main tile
+(on the overview, each source's share of all). With a duration, only the lines of that much time before the
 newest one count, so the timestamps tell, not when the lines arrived, and it works on yesterday's
 file too. Next to the whole log, a filter answers what a kind of log line costs in storage:
 \fB&CacheWarmup\fR then \fB:stats 30min\fR. Lines without a time (a stack trace) count with
