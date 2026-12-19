@@ -69,12 +69,27 @@ impl App {
         if candidates.is_empty() {
             return;
         }
+        let area = Self::popup_above_status(areas, candidates.items.len());
+        // With notes, the matches are a column and each note follows, as in the command menu.
+        let width = candidates
+            .items
+            .iter()
+            .map(|item| item.chars().count() + 2)
+            .max()
+            .unwrap_or(0);
+        let room = usize::from(area.width).saturating_sub(width + 2);
         let rows: Vec<ListItem> = candidates
             .items
             .iter()
-            .map(|item| ListItem::new(item.as_str()))
+            .enumerate()
+            .map(|(index, item)| match candidates.notes.get(index) {
+                Some(note) => ListItem::new(Line::from(vec![
+                    Span::from(format!("{item:<width$}")).cyan(),
+                    Span::raw(ellipsize_end(note, room)),
+                ])),
+                None => ListItem::new(item.as_str()),
+            })
             .collect();
-        let area = Self::popup_above_status(areas, rows.len());
 
         let hint =
             Line::from(" ↑↓ select · Tab or Enter insert · keep typing to narrow ").dark_gray();

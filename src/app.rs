@@ -136,6 +136,8 @@ struct Candidates {
     suffix: String,
     /// Where the matches are, shown above them: the folder of a path or of the sessions.
     folder: Option<String>,
+    /// A note beside each match, as the command menu has: a marker's time. Empty: none.
+    notes: Vec<String>,
 }
 
 impl Candidates {

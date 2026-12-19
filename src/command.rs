@@ -317,7 +317,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["marker", "mark"],
-        usage: ":marker [name] [time | clear]",
+        usage: ":marker [name] [time] | clear [name]",
         help: "set a moment to count from, now or at a time (then #name in :goto, :stats, :write). e.g. deploy · deploy 08:16 · clear deploy · clear",
         build: |args| match args {
             [] => Some(Command::Marker {
@@ -325,10 +325,8 @@ pub static SPECS: &[Spec] = &[
                 at: None,
             }),
             ["clear"] => Some(Command::ClearMarker(None)),
-            ["clear", name] | [name, "clear"] => {
-                marker_name(name.strip_prefix('#').unwrap_or(name))
-                    .map(|name| Command::ClearMarker(Some(name)))
-            }
+            ["clear", name] => marker_name(name.strip_prefix('#').unwrap_or(name))
+                .map(|name| Command::ClearMarker(Some(name))),
             [first, rest @ ..] => match marker_name(first.strip_prefix('#').unwrap_or(first)) {
                 Some(name) if rest.is_empty() => Some(Command::Marker {
                     name: Some(name),
@@ -544,9 +542,9 @@ mod tests {
             parse("marker clear rollout"),
             Ok(Command::ClearMarker(Some("rollout".into())))
         );
-        assert_eq!(
-            parse("marker rollout clear"),
-            Ok(Command::ClearMarker(Some("rollout".into())))
+        assert!(
+            parse("marker rollout clear").is_err(),
+            "one way to say it: clear first"
         );
         assert!(parse("marker rollout soon").is_err());
         assert!(parse("marker 1st").is_err(), "a name starts with a letter");

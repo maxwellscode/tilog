@@ -220,6 +220,7 @@ impl App {
             return;
         }
 
+        let markers = matches!(kind, ArgKind::Marker);
         // What the completion is, what stands before and after a chosen match, and the folder
         // the matches are in.
         let (completion, base, suffix, folder) = match kind {
@@ -301,12 +302,22 @@ impl App {
             if done.candidates.len() > 1 {
                 let mut items = done.candidates;
                 items.truncate(MAX_CANDIDATES);
+                // A marker says when it is, so the right one can be told apart.
+                let notes = if markers {
+                    items
+                        .iter()
+                        .map(|item| self.marker_note(item.trim_start_matches('#')))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 self.prompt.candidates = Candidates {
                     items,
                     selected: 0,
                     base,
                     suffix,
                     folder,
+                    notes,
                 };
             }
         }

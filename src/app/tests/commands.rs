@@ -332,4 +332,24 @@ fn tab_after_a_hash_completes_the_names_of_the_markers() {
         "stats #x",
         "no such marker"
     );
+
+    // Each match says when its marker is, as the command menu describes each command.
+    app.run_command_line("marker dns 08:16");
+    app.on_key(
+        KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE),
+        &areas,
+    );
+    app.prompt.input.set("goto #d");
+    app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &areas);
+    let candidates = &app.prompt.candidates;
+    assert_eq!(candidates.items, ["#deploy", "#dns", "#drain"]);
+    assert!(
+        candidates.notes[0].ends_with(" UTC · 0s ago"),
+        "{:?}",
+        candidates.notes
+    );
+    assert_eq!(
+        candidates.notes[1], "08:16:00",
+        "a time of the log has no age"
+    );
 }

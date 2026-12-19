@@ -50,7 +50,7 @@ The first public version.
   moves every source there, with their clock offsets. The tab bar shows the newest one next to the clock,
   `#deploy +4m 12s`, and a click on it switches to the time it was set. `:marker clear deploy`
   removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.
-  After a `#`, Tab completes the names. In the log, the line where a marker is (the first at or
+  After a `#`, Tab completes the names, each with its time beside it. In the log, the line where a marker is (the first at or
   after its time) carries `#deploy` at its right edge, so the phases show while scrolling.
 - `:markers` lists the markers, for example the phases of a rollout, with their time and how
   long ago they were set. `Enter` (or a click) jumps to one, as `:goto #deploy` does, `s`

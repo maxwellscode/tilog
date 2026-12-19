@@ -267,13 +267,13 @@ the line above them. \fBr\fR counts again, \fBq\fR closes the box. With a marker
 from it on count, \fB:stats #deploy\fR, or those of a phase up to the next marker,
 \fB:stats #deploy..#verify\fR (see \fB:marker\fR).
 .TP
-\fB:marker\fR [\fIname\fR] [\fItime\fR|\fBclear\fR]
+\fB:marker\fR [\fIname\fR] [\fItime\fR] | \fBclear\fR [\fIname\fR]
 Set a marker, a named moment such as a phase of a rollout: now (\fB:marker deploy\fR), or at a
 time of the log (\fB:marker deploy 08:16\fR, read like \fB:goto\fR). Without a name it is called
 \fBmarker\fR. A name starts with a letter; setting it again moves it. Written with a \fB#\fR, a
 marker stands where a time could: \fB:goto #deploy\fR, \fB:stats #deploy\fR, and for a phase,
 \fB:stats #deploy..#verify\fR and \fB:write #deploy..#verify\fR \fIfile\fR. After a \fB#\fR,
-Tab completes the names. The tab bar shows the newest marker next to the clock, the time since
+Tab completes the names, each listed with its time. The tab bar shows the newest marker next to the clock, the time since
 it (\fB#deploy +4m 12s\fR); a click on it switches to the time it was set. In the log, the
 line where a marker is carries its name at the right edge. \fB:marker clear deploy\fR removes
 one, \fB:marker clear\fR all.
