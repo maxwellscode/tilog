@@ -3,6 +3,7 @@
 //! share is of the main tile's lines (how much of the log a filter's lines are); on the overview,
 //! of all sources together.
 
+use super::style;
 use super::text::{ellipsize_end, thousands};
 use crate::app::stats::StatsRow;
 use crate::app::{App, BORDER_ROWS};
@@ -87,7 +88,7 @@ impl App {
                 Span::raw(format!(" {note}")),
             ]);
             if stats_row.selected {
-                line = line.style(Style::new().bold());
+                line = line.style(style::SELECTED_ROW);
             }
             text.push(line);
         }

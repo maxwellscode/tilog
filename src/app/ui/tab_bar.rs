@@ -1,5 +1,6 @@
 //! The bar on top: brand, tabs, clock.
 
+use super::style;
 use crate::NAME;
 use crate::VERSION;
 use crate::app::App;
@@ -8,7 +9,7 @@ use crate::source::Source;
 use crate::timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::text::Span;
 use std::ops::Range;
@@ -18,12 +19,6 @@ const OVERVIEW_TAB: &str = " 0: Overview ";
 
 /// Columns kept free at the right end of the tab bar for the clock (`19:23:13 UTC`) and a gap.
 pub(super) const CLOCK_RESERVE: usize = 15;
-
-/// The active tab: black on a bright teal, from the fixed 256-color palette (`#000000` on
-/// `#00afaf`, about 7.8:1 contrast), so it looks the same whatever the terminal's theme makes of
-/// its own cyan and black. It is the one dark-on-light thing in the tab bar.
-const ACTIVE_TAB_FG: Color = Color::Indexed(16);
-const ACTIVE_TAB_BG: Color = Color::Indexed(37);
 
 impl App {
     /// The tab bar for a screen `width` columns wide, and the horizontal span of each tab so
@@ -94,7 +89,7 @@ impl App {
             let text = format!(" {index}: {label} ");
             let width = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
             let style = if index == self.tab {
-                Style::new().fg(ACTIVE_TAB_FG).bg(ACTIVE_TAB_BG).bold()
+                style::ACTIVE_TAB
             } else {
                 Style::new().gray()
             };

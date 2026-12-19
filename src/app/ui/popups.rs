@@ -1,11 +1,12 @@
 //! The boxes that open above the status line: the command menu and the matches of Tab.
 
+use super::style;
 use super::text::{ellipsize_end, ellipsize_start};
 use crate::app::{App, Areas, BORDER_ROWS};
 use crate::command;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style, Stylize};
+use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::text::Span;
 use ratatui::widgets::Block;
@@ -52,7 +53,7 @@ impl App {
         let hint = Line::from(" ↑↓ select · Tab complete · Enter choose · Esc cancel ").dark_gray();
         let list = List::new(rows)
             .block(Block::bordered().title(" Commands ").title_bottom(hint))
-            .highlight_style(Style::new().bg(Color::DarkGray).bold());
+            .highlight_style(style::SELECTED_ROW);
         // `ListState` remembers which row is selected and scrolls the list to keep it visible.
         let mut state = ListState::default()
             .with_selected(Some(self.prompt.menu_selected.min(items.len() - 1)));
@@ -86,7 +87,7 @@ impl App {
         }
         let list = List::new(rows)
             .block(block)
-            .highlight_style(Style::new().bg(Color::DarkGray).bold());
+            .highlight_style(style::SELECTED_ROW);
         // The list scrolls to keep the highlighted row visible when there are more than fit.
         let selected = candidates.selected.min(candidates.items.len() - 1);
         let mut state = ListState::default().with_selected(Some(selected));

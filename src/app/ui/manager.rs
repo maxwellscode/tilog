@@ -1,12 +1,13 @@
 //! Drawing the sources box: one row per open source with what it is, where it reads from,
 //! how much came in, and whether it is running.
 
+use super::style;
 use super::text::{ellipsize_end, ellipsize_start, rate_text, thousands};
 use crate::app::{App, BORDER_ROWS};
 use crate::source::Source;
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::{Color, Style, Stylize};
+use ratatui::style::{Style, Stylize};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, Paragraph};
 
@@ -112,8 +113,11 @@ impl App {
             ]));
             let marked = sources_box.closing == Some(index);
             text.push(if index == sources_box.highlighted {
-                let style = Style::new().bg(if marked { Color::Red } else { Color::DarkGray });
-                line.style(style.bold())
+                line.style(if marked {
+                    style::CLOSING_ROW
+                } else {
+                    style::SELECTED_ROW
+                })
             } else {
                 line
             });

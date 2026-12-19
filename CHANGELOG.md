@@ -45,6 +45,10 @@ The first public version.
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where
   you are and that `Space` / `b` page; the mouse wheel scrolls it.
+- Whatever is selected or stands out (the active tab, the selected row of a list, the frame of
+  the selected tile, FOLLOW / PAUSED / HISTORY) is bold with its own text and background colors
+  from the fixed palette, so it reads well on any terminal theme. PAUSED is now a label like
+  FOLLOW (black on amber).
 - `clock = "local"` in the config shows the clock in the tab bar in the machine's own time zone
   (`15:56:04 CET`) instead of UTC, for logs written in local time.
 - The `:` prompt no longer flickers while lines stream in: the cursor is hidden while a frame is

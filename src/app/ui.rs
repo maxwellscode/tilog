@@ -6,6 +6,7 @@ pub(in crate::app) mod mono;
 mod popups;
 mod stats_box;
 mod status;
+mod style;
 mod tab_bar;
 pub(in crate::app) mod text;
 mod tile_view;

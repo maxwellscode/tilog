@@ -1,5 +1,6 @@
 //! One tile: its border, text, scrollbars.
 
+use super::style;
 use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
 use crate::theme::{self, Theme};
@@ -149,24 +150,18 @@ impl App {
         // Whether the view follows the newest line sits in the top right corner, where the eye
         // looks for it: bright when following, plain when paused.
         let mode = if tile.is_history_view() {
-            Span::styled(" HISTORY ", Style::new().black().on_magenta().bold())
+            Span::styled(" HISTORY ", style::HISTORY)
         } else if tile.is_following() {
-            Span::styled(" FOLLOW ", Style::new().black().on_green().bold())
+            Span::styled(" FOLLOW ", style::FOLLOW)
         } else {
-            // Without color, PAUSED is reverse video like FOLLOW: both are as easy to spot.
-            let style = if self.no_color {
-                Style::new().bold().reversed()
-            } else {
-                Style::new().yellow()
-            };
-            Span::styled(" PAUSED ", style)
+            Span::styled(" PAUSED ", style::PAUSED)
         };
         // Which tile is selected is also shown without color: bold border against a dim one.
         let border = if selected {
             if self.no_color {
                 Style::new().bold()
             } else {
-                Style::new().cyan()
+                style::SELECTED_FRAME
             }
         } else if self.no_color {
             Style::new().dim()
