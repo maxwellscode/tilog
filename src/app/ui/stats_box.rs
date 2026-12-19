@@ -50,11 +50,17 @@ impl App {
         let window = match &stats_box.window {
             StatsWindow::All => "all lines".to_string(),
             StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
-            StatsWindow::Markers(between) if between.to.is_some() => between.to_string(),
-            StatsWindow::Markers(between) => match self.marker(&between.from) {
-                Some(marker) => format!("since {between} {}", self.marker_time(marker)),
-                None => format!("since {between}"),
-            },
+            // Each marker with its time, so that the phase can be checked at a glance.
+            StatsWindow::Markers(between) => {
+                let at = |name: &str| match self.marker(name) {
+                    Some(marker) => format!("#{name} {}", self.marker_clock(marker)),
+                    None => format!("#{name}"),
+                };
+                match &between.to {
+                    Some(to) => format!("{} to {}", at(&between.from), at(to)),
+                    None => format!("since {}", at(&between.from)),
+                }
+            }
         };
         let title = match &stats_box.scope {
             Some(source) => format!(" Log volume · {source} · {window} "),

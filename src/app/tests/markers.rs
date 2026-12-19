@@ -91,19 +91,33 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     );
     let written = std::fs::read_to_string(&out).unwrap();
     assert!(written.starts_with("2026-10-03 08:10:00") && written.lines().count() == 10);
-    // The other way round is the same phase, said in time order.
+    // The other way round is read as written: it counts nothing.
     app.run_command_line("stats #deploy..#drain");
     let stats_box = app.stats_box.take().expect("the box opens");
-    assert_eq!(stats_box.rows[0].stats.lines, 10);
+    assert_eq!(stats_box.rows[0].stats.lines, 0);
+    // The box says when each marker is, so that a phase the wrong way round shows.
+    app.stats_box = Some(stats_box);
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.contains("#deploy 08:20:00 to #drain 08:10:00"));
+    app.stats_box = None;
+    // With dates, a phase that ends before it starts is said at once.
+    app.run_command_line("marker late 2026-10-03 08:30");
+    app.run_command_line("marker early 2026-10-03 08:25");
+    app.run_command_line("stats #late..#early");
+    assert!(app.stats_box.is_none());
     assert_eq!(
-        stats_box.window,
-        StatsWindow::Markers(Between {
-            from: "drain".into(),
-            to: Some("deploy".into())
-        })
+        error_text(&app),
+        "#late..#early ends before it starts: use #early..#late"
     );
-    app.run_command_line(&format!("write -f #deploy..#drain {}", out.display()));
-    assert!(info_text(&app).starts_with("wrote 10 lines of #drain..#deploy to "));
+    app.run_command_line("marker clear late");
+    app.run_command_line("marker clear early");
     app.run_command_line(&format!("write #drain..#nope {}", out.display()));
     assert_eq!(
         error_text(&app),

@@ -30,10 +30,6 @@ pub(super) struct StatsRow {
 impl App {
     /// Counts the tiles of the open tab (or every source on the overview) and opens the box.
     pub(super) fn stats(&mut self, window: StatsWindow) {
-        let window = match window {
-            StatsWindow::Markers(between) => StatsWindow::Markers(self.in_time_order(&between)),
-            window => window,
-        };
         if self.sources.is_empty() {
             self.error(NO_SOURCE);
             return;

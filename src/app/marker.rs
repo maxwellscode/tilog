@@ -237,27 +237,9 @@ impl App {
         }
     }
 
-    /// `between` with its markers in time order: `#verify..#deploy` is the same phase as
-    /// `#deploy..#verify`. Names that aren't markers stay as they are (`between_times` says so).
-    pub(super) fn in_time_order(&self, between: &Between) -> Between {
-        let now = timestamp::now_ms();
-        let at = |name: &str| self.marker(name).map(|m| m.at.resolve(now));
-        match &between.to {
-            Some(to)
-                if at(to)
-                    .zip(at(&between.from))
-                    .is_some_and(|(to, from)| to < from) =>
-            {
-                Between {
-                    from: to.clone(),
-                    to: Some(between.from.clone()),
-                }
-            }
-            _ => between.clone(),
-        }
-    }
-
-    /// The moments of `#deploy..#verify`, or an error said if a marker is not there.
+    /// The moments of `#deploy..#verify`, in the order written, or an error said if a marker is
+    /// not there or the phase ends before it starts. Markers at a time of the log without a date
+    /// are on the log's day, so only the counting can tell; a phase over midnight is fine.
     pub(super) fn between_times(&mut self, between: &Between) -> Option<(When, Option<When>)> {
         let Some(from) = self.marker(&between.from).map(|m| m.at) else {
             self.error(self.no_marker(&between.from));
@@ -273,6 +255,17 @@ impl App {
             },
             None => None,
         };
+        if let Some(to) = to
+            && let (Some(start), Some(end)) = (from.moment(), to.moment())
+            && end < start
+        {
+            let name = between.to.as_deref().unwrap_or_default();
+            self.error(format!(
+                "{between} ends before it starts: use #{name}..#{}",
+                between.from
+            ));
+            return None;
+        }
         Some((from, to))
     }
 
@@ -308,18 +301,19 @@ impl App {
         }
     }
 
+    /// `marker_time` without the clock's zone, `14:05:12`, where the tab bar's clock says it.
+    pub(super) fn marker_clock(&self, marker: &Marker) -> String {
+        let time = self.marker_time(marker);
+        time.split(' ').next().unwrap_or_default().to_string()
+    }
+
     /// What the tab bar shows for the newest marker at `now_ms`: `rollout +4m 12s`, or after a
     /// click on it `rollout 14:05:12`; always the time for one set at a time of the log.
     pub(super) fn marker_label(&self, now_ms: i64) -> Option<String> {
         let marker = self.markers.last()?;
         let name = &marker.name;
         Some(match marker.now {
-            Some(set) if self.marker_absolute => {
-                // The clock's own time, without its zone: the clock next to it says that.
-                let time = self.clock.show(set);
-                let time = time.split(' ').next().unwrap_or_default();
-                format!("#{name} {time}")
-            }
+            Some(_) if self.marker_absolute => format!("#{name} {}", self.marker_clock(marker)),
             Some(_) => format!("#{name} +{}", Self::marker_age(marker, now_ms)),
             None => format!("#{name} {}", marker.at.clock_text()),
         })

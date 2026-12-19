@@ -13,8 +13,6 @@ impl App {
     /// `:write`: the focused tile's lines go to a file, or those of a marker's phase
     /// (`#deploy..#verify`). An existing file is only replaced with `-f`.
     pub(in crate::app) fn write(&mut self, path: &str, force: bool, between: Option<&Between>) {
-        let between = between.map(|between| self.in_time_order(between));
-        let between = between.as_ref();
         let times = match between {
             Some(between) => match self.between_times(between) {
                 Some(times) => Some(times),
