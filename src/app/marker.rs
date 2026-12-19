@@ -237,6 +237,26 @@ impl App {
         }
     }
 
+    /// `between` with its markers in time order: `#verify..#deploy` is the same phase as
+    /// `#deploy..#verify`. Names that aren't markers stay as they are (`between_times` says so).
+    pub(super) fn in_time_order(&self, between: &Between) -> Between {
+        let now = timestamp::now_ms();
+        let at = |name: &str| self.marker(name).map(|m| m.at.resolve(now));
+        match &between.to {
+            Some(to)
+                if at(to)
+                    .zip(at(&between.from))
+                    .is_some_and(|(to, from)| to < from) =>
+            {
+                Between {
+                    from: to.clone(),
+                    to: Some(between.from.clone()),
+                }
+            }
+            _ => between.clone(),
+        }
+    }
+
     /// The moments of `#deploy..#verify`, or an error said if a marker is not there.
     pub(super) fn between_times(&mut self, between: &Between) -> Option<(When, Option<When>)> {
         let Some(from) = self.marker(&between.from).map(|m| m.at) else {

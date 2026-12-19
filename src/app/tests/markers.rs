@@ -91,6 +91,19 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     );
     let written = std::fs::read_to_string(&out).unwrap();
     assert!(written.starts_with("2026-10-03 08:10:00") && written.lines().count() == 10);
+    // The other way round is the same phase, said in time order.
+    app.run_command_line("stats #deploy..#drain");
+    let stats_box = app.stats_box.take().expect("the box opens");
+    assert_eq!(stats_box.rows[0].stats.lines, 10);
+    assert_eq!(
+        stats_box.window,
+        StatsWindow::Markers(Between {
+            from: "drain".into(),
+            to: Some("deploy".into())
+        })
+    );
+    app.run_command_line(&format!("write -f #deploy..#drain {}", out.display()));
+    assert!(info_text(&app).starts_with("wrote 10 lines of #drain..#deploy to "));
     app.run_command_line(&format!("write #drain..#nope {}", out.display()));
     assert_eq!(
         error_text(&app),
