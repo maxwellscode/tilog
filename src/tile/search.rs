@@ -144,6 +144,18 @@ impl Tile {
 
     /// Rows to draw highlighted: the entry `n` / `N` is at (in a filter, among its rows; in the
     /// main tile, the place the filter brought it to).
+    /// The line a jump marked (`:goto`, `]`, a marker), without a filter's own current entry.
+    pub fn jump_mark(&self) -> Option<Range<u64>> {
+        self.marked.clone()
+    }
+
+    /// Forgets the marked line if it still is `rows`, the one a jump to a marker marked.
+    pub fn unmark(&mut self, rows: &Range<u64>) {
+        if self.marked.as_ref() == Some(rows) {
+            self.marked = None;
+        }
+    }
+
     pub fn marked_rows(&self) -> Option<Range<u64>> {
         match &self.content {
             Content::Filter(view) => view.current_rows().or_else(|| self.marked.clone()),

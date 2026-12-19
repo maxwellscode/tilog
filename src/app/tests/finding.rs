@@ -388,6 +388,8 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(info_text(&app), "jumped to 08:20:00");
     app.run_command_line("goto drain");
     assert_eq!(info_text(&app), "jumped to 08:10:00");
+    let marked = |app: &App| app.sources[0].main().jump_mark();
+    assert!(marked(&app).is_some(), "the jump marks the line");
 
     // `s` counts from it.
     app.run_command_line("markers");
@@ -408,6 +410,10 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(info_text(&app), "deploy cleared");
     let names: Vec<&str> = app.markers.iter().map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["drain", "verify"]);
+    assert!(
+        marked(&app).is_some(),
+        "drain's line stays while drain does"
+    );
 
     // `D D` removes all, and the box goes with them.
     press(&mut app, KeyCode::Char('D'));
@@ -415,5 +421,19 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     press(&mut app, KeyCode::Char('D'));
     assert_eq!(info_text(&app), "2 markers cleared");
     assert!(app.markers.is_empty() && app.markers_box.is_none());
+    assert_eq!(
+        marked(&app),
+        None,
+        "a marker that is gone leaves no marked line"
+    );
+
+    // A line marked by something else since then stays.
+    app.run_command_line("marker drain 08:10");
+    app.run_command_line("goto drain");
+    app.run_command_line("goto 08:30");
+    let other = marked(&app);
+    assert!(other.is_some());
+    app.run_command_line("marker clear");
+    assert_eq!(marked(&app), other);
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -173,6 +173,8 @@ pub struct App {
     clock: Clock,
     /// The moments set with `:marker`, the newest last.
     markers: Vec<marker::Marker>,
+    /// The line the last jump to a marker marked (see `marker::MarkerJump`).
+    marker_jump: Option<marker::MarkerJump>,
     /// The markers box (`:markers`), while it is open.
     markers_box: Option<marker::MarkersBox>,
     /// Whether the tab bar shows the newest marker's time instead of the time since it (a
@@ -236,6 +238,7 @@ impl App {
             markers: Vec::new(),
             marker_absolute: false,
             markers_box: None,
+            marker_jump: None,
             named_sources: Vec::new(),
             highlight: None,
             session_name: None,

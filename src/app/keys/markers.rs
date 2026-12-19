@@ -82,6 +82,12 @@ impl App {
             return;
         };
         let row = markers_box.highlighted;
+        // A pending `d` or `D` is forgotten, as with any key.
+        if matches!(mouse.kind, MouseEventKind::Down(_))
+            && let Some(markers_box) = &mut self.markers_box
+        {
+            markers_box.removing = None;
+        }
         match mouse.kind {
             MouseEventKind::ScrollDown => self.highlight_marker(row + 1),
             MouseEventKind::ScrollUp => self.highlight_marker(row.saturating_sub(1)),
