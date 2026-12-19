@@ -44,8 +44,8 @@ The first public version.
   a line wider than the tile, or more lines than fit, can be copied whole.
 - In WSL, a mouse selection is copied with Windows' `clip.exe` (found on the `PATH` or under `/mnt/c`), so it can be pasted in Windows.
   When only the terminal can be asked to copy, the message says so and how to select instead.
-- Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the
-  sizes.
+- Tiles can be resized, in a source tab and on the overview: drag a border with the mouse, or
+  `+` / `-` / `=`. Sessions keep the sizes of a source tab.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.
 - Colors and other terminal escape sequences in the logs are removed as lines are read.
 - Search with highlight, `]` / `[` between error lines, `:goto` a line, a time or a step back or ahead in time (`-5m`, `+30s`), `:write` lines to

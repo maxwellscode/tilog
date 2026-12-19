@@ -93,7 +93,7 @@ const KEYS: &[(&str, &str)] = &[
     ("Tab Shift+Tab", "select the next / previous tile"),
     (
         "+ - =",
-        "in a source tab: the selected tile bigger / smaller, = evens them out. Or drag the line between two tiles (double click evens it)",
+        "the selected tile bigger / smaller, = evens them out, in a source tab and on the overview. Or drag the line between two tiles (double click evens it)",
     ),
     (
         "Ctrl+G",

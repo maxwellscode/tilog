@@ -72,6 +72,9 @@ impl App {
             ]));
             return list;
         }
+        if self.stats_box.is_some() {
+            return parts(&[("r count again", 0), ("q close", 0)]);
+        }
         if self.sources_box.is_some() {
             return parts(&[
                 ("Enter open", 0),
@@ -120,6 +123,7 @@ impl App {
                 (": command", 0),
                 ("Enter open", 0),
                 ("S sources", 1),
+                ("+/- size", 3),
                 (lines, 2),
                 ("? help", 0),
                 ("q quit", 1),

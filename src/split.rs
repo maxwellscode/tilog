@@ -20,13 +20,25 @@ pub const MIN_ROWS: u16 = 3;
 /// How many rows `+` / `-` move to or from a filter tile.
 const ROW_STEP: u16 = 2;
 
-/// A line between two tiles of a source tab, which the mouse can drag.
+/// A line between two tiles, which the mouse can drag: in a source tab (`Main`, `Filters`) or
+/// on the overview (`Row`, `Column`, see `grid`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Border {
     /// The vertical line between the main tile and the filter column.
     Main,
     /// The line between filter tile `n` and filter tile `n + 1` (counted among the filters).
     Filters(usize),
+    /// On the overview, the line between row of tiles `n` and row `n + 1`.
+    Row(usize),
+    /// On the overview, the line between tile `index` and tile `index + 1` of row `row`.
+    Column { row: usize, index: usize },
+}
+
+impl Border {
+    /// Whether the line runs across the screen, so that it moves up and down.
+    pub fn is_horizontal(self) -> bool {
+        matches!(self, Self::Filters(_) | Self::Row(_))
+    }
 }
 
 /// The sizes of one source tab. The default, even split stores nothing.
@@ -101,6 +113,7 @@ impl Split {
         match border {
             Border::Main => self.main = None,
             Border::Filters(_) => self.weights.clear(),
+            Border::Row(_) | Border::Column { .. } => {}
         }
     }
 
@@ -172,6 +185,7 @@ impl Split {
         match border {
             Border::Main => tiles.get(1).map_or(area.x, |right| right.x),
             Border::Filters(index) => tiles.get(index + 2).map_or(area.y, |below| below.y),
+            Border::Row(_) | Border::Column { .. } => 0,
         }
     }
 
@@ -204,6 +218,7 @@ impl Split {
                 // The rows themselves become the weights: they reproduce this layout exactly.
                 self.weights = rows;
             }
+            Border::Row(_) | Border::Column { .. } => {}
         }
     }
 

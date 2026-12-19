@@ -1,6 +1,7 @@
-//! Resizing the tiles of a source tab: dragging the line between two tiles with the mouse
-//! (a double click evens it out again), `+` / `-` on the selected tile and `=`, and the
-//! highlight on the line under the mouse. The sizes themselves are kept in `split::Split`.
+//! Resizing tiles, in a source tab and on the overview: dragging the line between two tiles
+//! with the mouse (a double click evens it out again), `+` / `-` on the selected tile and `=`,
+//! and the highlight on the line under the mouse. The sizes themselves are kept in
+//! `split::Split` for a source tab and in `grid::Grid` for the overview.
 
 use crate::app::{App, Areas};
 use crate::split::Border;
@@ -38,17 +39,27 @@ impl App {
             KeyCode::Char('+') => true,
             KeyCode::Char('-') => false,
             KeyCode::Char('=') => {
-                let Some(source) = self.current_source_mut() else {
-                    return false;
-                };
-                source.split_mut().even();
+                match self.current_source_mut() {
+                    Some(source) => source.split_mut().even(),
+                    None => self.grid.even(),
+                }
                 self.info("tiles evened out");
                 return true;
             }
             _ => return false,
         };
         let Some(source) = self.current_source_mut() else {
-            return false;
+            let count = self.sources.len();
+            if count < 2 {
+                self.error("nothing to resize: the overview has one tile");
+            } else if !self.grid.resize(self.selected, grow, areas.body, count) {
+                self.error(if grow {
+                    "this tile can't get bigger: make another one smaller first"
+                } else {
+                    "this tile can't get smaller"
+                });
+            }
+            return true;
         };
         let (focus, count) = (source.focus(), source.tiles().len());
         if count < 2 {
@@ -73,9 +84,12 @@ impl App {
             .find(|(_, rect)| rect.contains(Position::new(mouse.column, mouse.row)))
             .map(|&(border, _)| border);
         // Where the mouse is, along the axis a line moves on.
-        let along = |border: Border| match border {
-            Border::Main => i32::from(mouse.column),
-            Border::Filters(_) => i32::from(mouse.row),
+        let along = |border: Border| {
+            if border.is_horizontal() {
+                i32::from(mouse.row)
+            } else {
+                i32::from(mouse.column)
+            }
         };
 
         match mouse.kind {
@@ -91,14 +105,12 @@ impl App {
                 let double = self.resize.last_press.is_some_and(|(last, when)| {
                     last == border && now.duration_since(when) < DOUBLE_CLICK
                 });
-                let source = self.current_source_mut()?;
                 if double {
-                    source.split_mut().even_border(border);
+                    self.even_border(border);
                     self.resize.last_press = None;
                     self.resize.drag = None;
                 } else {
-                    let count = source.tiles().len();
-                    let now_at = source.split().position(border, areas.body, count);
+                    let now_at = self.border_position(border, areas);
                     self.resize.drag = Some((border, i32::from(now_at) - along(border)));
                     self.resize.last_press = Some((border, now));
                 }
@@ -107,9 +119,7 @@ impl App {
             MouseEventKind::Drag(MouseButton::Left) => {
                 let (border, offset) = self.resize.drag?;
                 let to = u16::try_from((along(border) + offset).max(0)).unwrap_or(u16::MAX);
-                let source = self.current_source_mut()?;
-                let count = source.tiles().len();
-                source.split_mut().drag(border, areas.body, count, to);
+                self.drag_border(border, areas, to);
                 Some(true)
             }
             MouseEventKind::Up(MouseButton::Left) => {
@@ -118,6 +128,36 @@ impl App {
                 Some(true)
             }
             _ => None,
+        }
+    }
+
+    /// Where `border` is now, in the open tab (see `Split::position` and `Grid::position`).
+    fn border_position(&self, border: Border, areas: &Areas) -> u16 {
+        match self.current_source() {
+            Some(source) => source
+                .split()
+                .position(border, areas.body, source.tiles().len()),
+            None => self.grid.position(border, areas.body, self.sources.len()),
+        }
+    }
+
+    /// Moves `border` of the open tab to `to`.
+    fn drag_border(&mut self, border: Border, areas: &Areas, to: u16) {
+        let count = self.sources.len();
+        match self.current_source_mut() {
+            Some(source) => {
+                let tiles = source.tiles().len();
+                source.split_mut().drag(border, areas.body, tiles, to);
+            }
+            None => self.grid.drag(border, areas.body, count, to),
+        }
+    }
+
+    /// A double click on `border` of the open tab.
+    fn even_border(&mut self, border: Border) {
+        match self.current_source_mut() {
+            Some(source) => source.split_mut().even_border(border),
+            None => self.grid.even_border(border),
         }
     }
 

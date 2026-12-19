@@ -1491,3 +1491,67 @@ fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
     assert!(!app.drag_scroll(&areas));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn tiles_of_the_overview_resize_with_keys_and_mouse() {
+    let (dir, paths) = logs("grid", 4);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    let screen = Rect::new(0, 0, 120, 42); // a body of 40 rows: 2 by 2 tiles of 60 by 20
+    let sizes = |app: &App| -> Vec<(u16, u16)> {
+        app.areas(screen)
+            .tiles
+            .iter()
+            .map(|t| (t.width, t.height))
+            .collect()
+    };
+    let press = |app: &mut App, ch: char| {
+        let areas = app.areas(screen);
+        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    };
+    let mouse = |app: &mut App, kind: MouseEventKind, column: u16, row: u16| {
+        let areas = app.areas(screen);
+        app.on_mouse(
+            MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            },
+            &areas,
+        );
+    };
+    assert_eq!(sizes(&app), [(60, 20), (60, 20), (60, 20), (60, 20)]);
+
+    // `+` on the selected tile: its row taller, the tile wider.
+    app.selected = 0;
+    press(&mut app, '+');
+    assert_eq!(sizes(&app), [(64, 22), (56, 22), (60, 18), (60, 18)]);
+    press(&mut app, '=');
+    assert_eq!(sizes(&app)[0], (60, 20));
+
+    // The line between the two tiles of the lower row, dragged 20 columns to the left.
+    let row = 1 + 20 + 5;
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 60, row);
+    mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 40, row);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 40, row);
+    assert_eq!(sizes(&app), [(60, 20), (60, 20), (40, 20), (80, 20)]);
+    assert!(
+        app.selection.is_none(),
+        "a drag on a line resizes, it doesn't select"
+    );
+
+    // The line between the rows, dragged up.
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 10, 21);
+    mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 10, 11);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 10, 11);
+    assert_eq!(sizes(&app), [(60, 10), (60, 10), (40, 30), (80, 30)]);
+
+    // A source more changes the shape of the grid: even again.
+    app.run_command_line("close");
+    assert_eq!(app.areas(screen).tiles.len(), 3);
+    assert_eq!(sizes(&app)[0], (60, 20));
+    std::fs::remove_dir_all(dir).unwrap();
+}

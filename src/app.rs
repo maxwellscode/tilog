@@ -31,9 +31,9 @@ use self::recall::Recall;
 use self::resize::Resize;
 use self::stats::StatsBox;
 use crate::config::NamedSource;
+use crate::grid::Grid;
 use crate::highlight::Highlight;
 use crate::input::InputBox;
-use crate::layout;
 use crate::layout::rotate;
 use crate::select::Selection;
 use crate::session::SourceState;
@@ -209,6 +209,8 @@ pub struct App {
     drag_at: Option<(u16, u16)>,
     /// How many steps the mouse has been held past the edge: the longer, the faster it scrolls.
     drag_steps: u32,
+    /// The sizes of the overview's tiles, if the user changed them.
+    grid: Grid,
     /// The line between two tiles under the mouse or being dragged.
     resize: Resize,
     show_help: bool,
@@ -252,6 +254,7 @@ impl App {
             sources_box: None,
             stats_box: None,
             drag_at: None,
+            grid: Grid::default(),
             drag_steps: 0,
             help_scroll: 0,
             quit: false,
@@ -383,7 +386,11 @@ impl App {
         let mut areas = Areas::new(screen);
         let body = areas.body;
         match self.current_source() {
-            None => areas.tiles = layout::grid(body, self.sources.len()),
+            None => {
+                let count = self.sources.len();
+                areas.tiles = self.grid.tiles(body, count);
+                areas.borders = self.grid.borders(body, count);
+            }
             Some(source) => {
                 let (split, count) = (source.split(), source.tiles().len());
                 areas.tiles = split.tiles(body, count);

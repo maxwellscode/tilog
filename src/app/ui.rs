@@ -28,7 +28,10 @@ impl App {
 
         self.render_tabbar(frame, areas.tabbar);
         match self.current_source() {
-            None => self.render_overview(frame, &areas),
+            None => {
+                self.render_overview(frame, &areas);
+                self.paint_border(frame, &areas);
+            }
             Some(source) => {
                 self.render_source(frame, source, &areas);
                 self.paint_border(frame, &areas);
