@@ -188,25 +188,11 @@ impl App {
                 let Some(cell) = buffer.cell_mut((x, y)) else {
                     continue;
                 };
-                let Some(c) = cell.symbol().chars().next().filter(|&c| is_frame_char(c)) else {
-                    continue;
-                };
-                // Dashed, so it reads as a line to grab rather than as a selected frame.
-                if let Some(dashed) = dashed(c) {
-                    cell.set_char(dashed);
+                if cell.symbol().chars().next().is_some_and(is_frame_char) {
+                    cell.set_style(style);
                 }
-                cell.set_style(style);
             }
         }
-    }
-}
-
-/// The dashed form of a frame's straight line; corners and the scrollbars' heavy lines stay.
-fn dashed(c: char) -> Option<char> {
-    match c {
-        '─' => Some('╌'),
-        '│' => Some('╎'),
-        _ => None,
     }
 }
 

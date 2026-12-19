@@ -173,7 +173,8 @@ impl App {
             Some(notice) if notice.is_error => Span::from(ellipsize_end(&notice.text, room)).red(),
             Some(notice) => Span::from(ellipsize_end(&notice.text, room)).green(),
             None => {
-                Span::from(ellipsize_end(&fit_parts(&self.hint_parts(), room), room)).dark_gray()
+                // In the terminal's own text color (white on a dark theme), so it reads easily.
+                Span::from(ellipsize_end(&fit_parts(&self.hint_parts(), room), room))
             }
         };
         frame.render_widget(Line::from(left), area);

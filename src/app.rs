@@ -170,6 +170,8 @@ pub struct App {
     theme: Theme,
     /// Which time the clock in the tab bar shows.
     clock: Clock,
+    /// Whether the tab bar shows the version after the name (a click on the name toggles it).
+    show_version: bool,
     /// Sources named in the configuration file.
     named_sources: Vec<NamedSource>,
     /// Text marked in every window until cleared (set by `/` search, or `:highlight`).
@@ -222,6 +224,7 @@ impl App {
             notice: None,
             theme: Theme::builtin(),
             clock: Clock::default(),
+            show_version: false,
             named_sources: Vec::new(),
             highlight: None,
             session_name: None,

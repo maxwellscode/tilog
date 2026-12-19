@@ -48,9 +48,14 @@ impl App {
             (fitted, tight)
         };
 
-        // The version is the first thing to go when space is tight: `tilog` is 7 columns
-        // shorter than `tilog v0.1.0`, which the tab names can use.
-        let full = format!("{NAME} v{VERSION}");
+        // The version shows only after a click on the name, and it is the first thing to go
+        // when space is tight: `tilog` is 7 columns shorter than `tilog v0.1.0`, which the tab
+        // names can use.
+        let full = if self.show_version {
+            format!("{NAME} v{VERSION}")
+        } else {
+            NAME.to_string()
+        };
         let (mut fitted, tight) = fit(&full);
         let brand = if tight {
             fitted = fit(NAME).0;
@@ -121,6 +126,11 @@ impl App {
                 }
             })
             .collect()
+    }
+
+    /// Whether screen column `x` of the tab bar is on the name at its start.
+    pub(in crate::app) fn brand_at(x: u16) -> bool {
+        usize::from(x) < NAME.chars().count()
     }
 
     /// Which tab, if any, is at screen column `x` in a tab bar `width` columns wide.
@@ -202,8 +212,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_version_shows_only_when_asked_for() {
+        let mut app = App::new();
+        let text = |app: &App| -> String {
+            app.tab_bar(120)
+                .0
+                .spans
+                .iter()
+                .map(|span| span.content.as_ref())
+                .collect()
+        };
+        assert!(text(&app).starts_with("tilog  "), "{:?}", text(&app));
+        assert!(!text(&app).contains(VERSION));
+        app.show_version = true;
+        assert!(text(&app).starts_with(&format!("tilog v{VERSION}  ")));
+        assert!(App::brand_at(0) && App::brand_at(4) && !App::brand_at(5));
+    }
+
+    #[test]
     fn the_version_is_grayed_out_next_to_the_name() {
-        let app = App::new();
+        let mut app = App::new();
+        app.show_version = true;
         let spans = app.tab_bar(120).0.spans;
         assert_eq!(spans[0].content, "tilog");
         assert_eq!(spans[1].content, format!(" v{VERSION}"));
@@ -376,6 +405,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tilog-brand-tabs-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut app = App::new();
+        app.show_version = true;
         for name in [
             "checkout_service.log",
             "payments_service.log",

@@ -45,10 +45,10 @@ pub(in crate::app) const PAUSED: Style = Style::new()
     .fg(Color::Yellow)
     .remove_modifier(Modifier::BOLD);
 
-/// A line between two tiles under the mouse, or being dragged: amber, and drawn dashed (see
-/// `resize::paint_border`), so it reads as something to grab, not as a selection.
+/// A line between two tiles under the mouse, or being dragged: blue (`#0087ff`), like the line
+/// between two panels of an editor, and unlike the teal of a selected frame.
 pub(in crate::app) const GRABBED_LINE: Style = Style::new()
-    .fg(Color::Indexed(178))
+    .fg(Color::Indexed(33))
     .add_modifier(Modifier::BOLD);
 
 /// A window of older lines read from disk: white on dark magenta (`#870087`).

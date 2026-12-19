@@ -40,7 +40,9 @@ impl App {
                 self.selection = None;
                 self.drag_at = None;
                 if areas.tabbar.contains(position) {
-                    if let Some(tab) = self.tab_at(mouse.column, areas.tabbar.width) {
+                    if Self::brand_at(mouse.column - areas.tabbar.x) {
+                        self.show_version = !self.show_version;
+                    } else if let Some(tab) = self.tab_at(mouse.column, areas.tabbar.width) {
                         self.go_to_tab(tab);
                     }
                 } else if let Some(index) = tile_under_mouse {
