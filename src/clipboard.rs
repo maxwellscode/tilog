@@ -1,7 +1,8 @@
 //! Copying text to the system clipboard.
 //!
-//! On the local machine the platform's own tool does it (`pbcopy`, `wl-copy`, `xclip`, `xsel`;
-//! in WSL, Windows' own `clip.exe`, so the text lands where Windows programs paste from).
+//! On the local machine the platform's own tool does it: `pbcopy` on macOS, `wl-copy`, `xclip`
+//! or `xsel` on Linux, and Windows' own `clip.exe` on Windows and in WSL (so the text lands
+//! where Windows programs paste from).
 //! Over ssh those would fill the clipboard of the *remote* machine, so there, and anywhere no
 //! tool is found, the terminal is asked to do it with an OSC 52 escape sequence, which most
 //! modern terminals (iTerm2, kitty, WezTerm, Alacritty, tmux with `set-clipboard on`) honor.
@@ -36,14 +37,14 @@ pub fn copy(text: &str) -> Result<Via> {
         bail!("nothing selected");
     }
     let over_ssh = env::var_os("SSH_CONNECTION").is_some() || env::var_os("SSH_TTY").is_some();
-    // In WSL the Linux tools are usually missing, and fill a clipboard Windows doesn't see.
-    if !over_ssh && in_wsl() && pipe_bytes("clip.exe", &[], &utf16_for_clip(text)).is_ok() {
-        return Ok(Via::Program("clip.exe"));
-    }
     if !over_ssh {
-        for (program, args) in local_tools() {
-            if pipe_to(program, args, text).is_ok() {
-                return Ok(Via::Program(program));
+        for tool in local_tools() {
+            let bytes = match tool.input {
+                Input::Utf8 => text.as_bytes().to_vec(),
+                Input::Utf16 => utf16_for_clip(text),
+            };
+            if pipe_bytes(tool.program, tool.args, &bytes).is_ok() {
+                return Ok(Via::Program(tool.name));
             }
         }
     }
@@ -53,6 +54,70 @@ pub fn copy(text: &str) -> Result<Via> {
     stdout.write_all(osc52(text).as_bytes())?;
     stdout.flush()?;
     Ok(Via::Terminal)
+}
+
+/// A clipboard program: how to run it and what it reads.
+struct Tool {
+    /// What the status line calls it.
+    name: &'static str,
+    program: &'static str,
+    args: &'static [&'static str],
+    input: Input,
+}
+
+/// The text encoding a clipboard program reads on its stdin.
+#[derive(Clone, Copy)]
+enum Input {
+    Utf8,
+    /// Windows' `clip.exe`: plain UTF-8 would be read in the console's code page.
+    Utf16,
+}
+
+const fn tool(name: &'static str, args: &'static [&'static str]) -> Tool {
+    Tool {
+        name,
+        program: name,
+        args,
+        input: Input::Utf8,
+    }
+}
+
+/// `clip.exe` by name, found on the `PATH`.
+const CLIP: Tool = Tool {
+    name: "clip.exe",
+    program: "clip.exe",
+    args: &[],
+    input: Input::Utf16,
+};
+
+/// `clip.exe` where WSL mounts Windows, for when Windows' folders are left off the `PATH`
+/// (`appendWindowsPath = false` in `/etc/wsl.conf`).
+const CLIP_MOUNTED: Tool = Tool {
+    name: "clip.exe",
+    program: "/mnt/c/Windows/System32/clip.exe",
+    args: &[],
+    input: Input::Utf16,
+};
+
+/// The clipboard programs to try on this system, best first.
+fn local_tools() -> Vec<Tool> {
+    if cfg!(target_os = "macos") {
+        return vec![tool("pbcopy", &[])];
+    }
+    if cfg!(windows) {
+        return vec![CLIP];
+    }
+    let mut tools = Vec::new();
+    // In WSL the Linux tools are usually missing, or fill a clipboard Windows doesn't see.
+    if in_wsl() {
+        tools.extend([CLIP, CLIP_MOUNTED]);
+    }
+    if env::var_os("WAYLAND_DISPLAY").is_some() {
+        tools.push(tool("wl-copy", &[]));
+    }
+    tools.push(tool("xclip", &["-selection", "clipboard"]));
+    tools.push(tool("xsel", &["--clipboard", "--input"]));
+    tools
 }
 
 /// Whether tilog runs in the Windows Subsystem for Linux (WSL sets these in every process).
@@ -68,25 +133,6 @@ fn utf16_for_clip(text: &str) -> Vec<u8> {
         bytes.extend_from_slice(&unit.to_le_bytes());
     }
     bytes
-}
-
-/// The clipboard programs to try on this system, best first.
-fn local_tools() -> Vec<(&'static str, &'static [&'static str])> {
-    if cfg!(target_os = "macos") {
-        return vec![("pbcopy", &[])];
-    }
-    let mut tools: Vec<(&'static str, &'static [&'static str])> = Vec::new();
-    if env::var_os("WAYLAND_DISPLAY").is_some() {
-        tools.push(("wl-copy", &[]));
-    }
-    tools.push(("xclip", &["-selection", "clipboard"]));
-    tools.push(("xsel", &["--clipboard", "--input"]));
-    tools
-}
-
-/// Runs `program` with `text` on its stdin.
-fn pipe_to(program: &str, args: &[&str], text: &str) -> Result<()> {
-    pipe_bytes(program, args, text.as_bytes())
 }
 
 /// Runs `program` with `bytes` on its stdin.
@@ -165,12 +211,24 @@ mod tests {
     }
 
     #[test]
+    fn each_platform_has_its_own_clipboard_program() {
+        let first = local_tools().first().map(|tool| tool.name);
+        if cfg!(target_os = "macos") {
+            assert_eq!(first, Some("pbcopy"));
+        } else if cfg!(windows) || in_wsl() {
+            assert_eq!(first, Some("clip.exe"));
+        } else {
+            assert!(matches!(first, Some("wl-copy" | "xclip")));
+        }
+    }
+
+    #[test]
     fn nothing_selected_is_an_error() {
         assert!(copy("").is_err());
     }
 
     #[test]
     fn a_missing_tool_is_an_error_not_a_panic() {
-        assert!(pipe_to("tilog-no-such-clipboard-tool", &[], "x").is_err());
+        assert!(pipe_bytes("tilog-no-such-clipboard-tool", &[], b"x").is_err());
     }
 }
