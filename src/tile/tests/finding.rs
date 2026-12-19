@@ -312,19 +312,19 @@ fn write_saves_all_matches_of_a_filter_and_never_overwrites_without_force() {
 
     let out = std::env::temp_dir().join(format!("tilog-write-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&out);
-    assert_eq!(tile.write_to(&out, false).unwrap(), 100);
+    assert_eq!(tile.write_to(&out, false, None).unwrap(), 100);
     let text = std::fs::read_to_string(&out).unwrap();
     assert_eq!(text.lines().count(), 100);
     assert!(text.starts_with("line 00400\n") && text.ends_with("line 00499\n"));
 
-    let again = tile.write_to(&out, false).unwrap_err();
+    let again = tile.write_to(&out, false, None).unwrap_err();
     assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
     assert_eq!(
         std::fs::read_to_string(&out).unwrap(),
         text,
         "the file was left alone"
     );
-    assert_eq!(tile.write_to(&out, true).unwrap(), 100);
+    assert_eq!(tile.write_to(&out, true, None).unwrap(), 100);
 
     // The main tile of a big file holds only its end; a small one holds all of it.
     let mut main = Tile::source(&path, 100).unwrap();

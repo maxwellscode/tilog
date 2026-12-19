@@ -1,12 +1,14 @@
-//! `:marker`: named moments to count from, such as the phases of a rollout (`:marker rollout`).
-//! The tab bar shows the newest one next to the clock, the time since it or the time it is at
-//! (a click switches), `:stats rollout` counts the lines from it on, `:goto rollout` jumps
-//! there, and `:markers` lists them all. They are kept in the session, so `--continue` after
+//! `:marker`: named moments, such as the phases of a rollout (`:marker deploy`). Written `#deploy`,
+//! a marker stands where a time could: `:goto #deploy` jumps there, `:stats #deploy` counts from
+//! it, `:write #deploy..#verify file` saves a phase. The tab bar shows the newest one next to the
+//! clock, the time since it or the time it is at (a click switches), the log shows `#deploy` on
+//! the line where it is, and `:markers` lists them all. They are kept in the session, so `--continue` after
 //! quitting mid-rollout still counts from its start.
 
 use std::ops::Range;
 
 use super::App;
+use crate::command::Between;
 use crate::session::SavedMarker;
 use crate::tile::span_text;
 use crate::timestamp;
@@ -100,7 +102,7 @@ impl App {
         // Moved: the line it marked before is not where it is any more.
         self.unmark_jump(Some(&name));
         self.info(format!(
-            "{name} set at {time} (:stats {name} counts from it)"
+            "#{name} set at {time} (:stats #{name} counts from it)"
         ));
     }
 
@@ -113,7 +115,7 @@ impl App {
             None => self.remove_all_markers(),
             Some(name) => match self.markers.iter().position(|m| m.name == name) {
                 Some(index) => self.remove_marker(index),
-                None => self.error(format!("no marker {name}: {}", self.marker_names())),
+                None => self.error(self.no_marker(&name)),
             },
         }
     }
@@ -121,7 +123,7 @@ impl App {
     /// `:markers`. The newest marker starts out highlighted.
     pub(super) fn open_markers_box(&mut self) {
         if self.markers.is_empty() {
-            self.error("no markers yet: set one with :marker rollout");
+            self.error("no markers yet: set one with :marker deploy");
             return;
         }
         self.show_help = false;
@@ -134,7 +136,7 @@ impl App {
     /// `:goto rollout`: the focused tile jumps to where the marker is.
     pub(super) fn goto_marker(&mut self, name: &str) {
         let Some(at) = self.marker(name).map(|marker| marker.at) else {
-            self.error(format!("no marker {name}: {}", self.marker_names()));
+            self.error(self.no_marker(name));
             return;
         };
         self.goto_time(&at);
@@ -181,7 +183,7 @@ impl App {
         }
         let name = self.markers.remove(index).name;
         self.unmark_jump(Some(&name));
-        self.info(format!("{name} cleared"));
+        self.info(format!("#{name} cleared"));
         self.keep_markers_box_in_range();
     }
 
@@ -215,14 +217,37 @@ impl App {
         self.markers.iter().find(|m| m.name == name)
     }
 
-    /// What to say when a name is not a marker: which ones there are, or how to set one.
-    pub(super) fn marker_names(&self) -> String {
+    /// What to say when `name` is not a marker: which ones there are, or how to set one.
+    pub(super) fn no_marker(&self, name: &str) -> String {
         if self.markers.is_empty() {
-            "set one with :marker".to_string()
+            format!("no marker #{name}: set one with :marker {name}")
         } else {
-            let names: Vec<&str> = self.markers.iter().map(|m| m.name.as_str()).collect();
-            format!("there is {}", names.join(", "))
+            let names: Vec<String> = self
+                .markers
+                .iter()
+                .map(|m| format!("#{}", m.name))
+                .collect();
+            format!("no marker #{name}: there is {}", names.join(", "))
         }
+    }
+
+    /// The moments of `#deploy..#verify`, or an error said if a marker is not there.
+    pub(super) fn between_times(&mut self, between: &Between) -> Option<(When, Option<When>)> {
+        let Some(from) = self.marker(&between.from).map(|m| m.at) else {
+            self.error(self.no_marker(&between.from));
+            return None;
+        };
+        let to = match &between.to {
+            Some(name) => match self.marker(name) {
+                Some(marker) => Some(marker.at),
+                None => {
+                    self.error(self.no_marker(name));
+                    return None;
+                }
+            },
+            None => None,
+        };
+        Some((from, to))
     }
 
     /// How long ago a marker set now was, `12m 4s`; nothing for one at a time of the log.
@@ -259,10 +284,10 @@ impl App {
                 // The clock's own time, without its zone: the clock next to it says that.
                 let time = self.clock.show(set);
                 let time = time.split(' ').next().unwrap_or_default();
-                format!("{name} {time}")
+                format!("#{name} {time}")
             }
-            Some(_) => format!("{name} +{}", Self::marker_age(marker, now_ms)),
-            None => format!("{name} {}", marker.at.clock_text()),
+            Some(_) => format!("#{name} +{}", Self::marker_age(marker, now_ms)),
+            None => format!("#{name} {}", marker.at.clock_text()),
         })
     }
 

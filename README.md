@@ -71,8 +71,8 @@ How much storage does a kind of log line cost? Filter on it, then `:stats 30min`
 the lines and bytes of every tile in the last 30 minutes (`Ctrl+G`: all lines), how many of them
 are errors and warnings, and each filter's share of the log as a bar, with the errors in red and
 the warnings in orange at its start. The time comes from the timestamps in the lines, so it
-works on last week's file as well as live. `:marker rollout` at the start of a rollout, and
-`:stats rollout` counts from there:
+works on last week's file as well as live. `:marker deploy` at the start of each phase of a rollout,
+and `:stats #deploy` counts from there (`:stats #deploy..#verify` just that phase):
 
 ```text
 ┌ Log volume · api.log · last 30m ─────────────────────────────────────────────────────────────┐

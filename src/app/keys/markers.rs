@@ -3,7 +3,7 @@
 
 use crate::app::marker::Removing;
 use crate::app::{App, Areas};
-use crate::command::StatsWindow;
+use crate::command::{Between, StatsWindow};
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
@@ -32,7 +32,10 @@ impl App {
                 if let Some(marker) = self.markers.get(row) {
                     let name = marker.name.clone();
                     self.markers_box = None;
-                    self.stats(StatsWindow::Marker(name));
+                    self.stats(StatsWindow::Markers(Between {
+                        from: name,
+                        to: None,
+                    }));
                 }
             }
             KeyCode::Char('d') if removing == Some(Removing::One(row)) => self.remove_marker(row),
@@ -63,7 +66,7 @@ impl App {
     fn ask_to_remove(&mut self, removing: Removing) {
         let text = match removing {
             Removing::One(row) => match self.markers.get(row) {
-                Some(marker) => format!("press d again to remove {}", marker.name),
+                Some(marker) => format!("press d again to remove #{}", marker.name),
                 None => return,
             },
             Removing::All if self.markers.len() == 1 => "press D again to remove the marker".into(),

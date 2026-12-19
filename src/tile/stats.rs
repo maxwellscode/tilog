@@ -21,9 +21,10 @@ pub enum Window {
     All,
     /// Those of the last that many milliseconds before the newest time in the tile.
     Last(i64),
-    /// Those from a moment on (`:stats marker`). A time without a date is the most recent one
-    /// before the tile's newest line, as for `:goto`.
-    Since(When),
+    /// Those from a moment on (`:stats #deploy`), up to another if given, not including it
+    /// (`:stats #deploy..#verify`). A time without a date is the most recent one before the
+    /// tile's newest line, as for `:goto`.
+    Between(When, Option<When>),
 }
 
 /// What `:stats` found.
@@ -82,6 +83,8 @@ fn count(
     let (first, mut end) = (lines.first_seq(), lines.end_seq());
     let mut stats = Stats::default();
     let (mut newest, mut oldest) = (None::<i64>, None::<i64>);
+    // The newest line counted: the newest of all, unless the window ends before it.
+    let mut newest_counted = None::<i64>;
     let (mut waiting_lines, mut waiting_bytes) = (0u64, 0u64);
     // The levels of the waiting lines themselves, for lines above the first time, which have
     // no entry to take one from.
@@ -105,18 +108,29 @@ fn count(
                 continue;
             };
             let newest = *newest.get_or_insert(time);
-            let start = match window {
-                Window::All => None,
-                Window::Last(ms) => Some(newest - ms),
-                Window::Since(when) => Some(when.resolve(newest)),
+            let (start, stop) = match window {
+                Window::All => (None, None),
+                Window::Last(ms) => (Some(newest - ms), None),
+                Window::Between(from, to) => {
+                    (Some(from.resolve(newest)), to.map(|to| to.resolve(newest)))
+                }
             };
+            // The newest time that counts: the end of the window, or the newest line.
+            let top = stop.map_or(newest, |stop| stop.min(newest));
             if let Some(start) = start.filter(|&start| time < start) {
-                stats.span_ms = (newest - start).max(0);
+                stats.span_ms = (top - start).max(0);
                 return Counted {
                     stats,
                     covered: true,
                 };
             }
+            // After the end of the window: this entry doesn't count, nor its untimed lines.
+            if stop.is_some_and(|stop| time >= stop) {
+                (waiting_lines, waiting_bytes) = (0, 0);
+                (waiting_errors, waiting_warnings) = (0, 0);
+                continue;
+            }
+            newest_counted.get_or_insert(time);
             match level_of(row) {
                 Some(Level::Error) => stats.errors += waiting_lines + 1,
                 Some(Level::Warning) => stats.warnings += waiting_lines + 1,
@@ -135,7 +149,7 @@ fn count(
     stats.bytes += waiting_bytes;
     stats.errors += waiting_errors;
     stats.warnings += waiting_warnings;
-    if let (Some(newest), Some(oldest)) = (newest, oldest) {
+    if let (Some(newest), Some(oldest)) = (newest_counted, oldest) {
         stats.span_ms = newest - oldest;
     }
     Counted {
@@ -274,7 +288,7 @@ mod tests {
         let rows = Rows(vec!["0 a", "100 b", "  at x", "130 c"]);
         let counted = count(
             &rows,
-            Window::Since(When::at(100_000)),
+            Window::Between(When::at(100_000), None),
             seconds,
             severity::level,
         );
@@ -283,11 +297,33 @@ mod tests {
         assert!(counted.covered);
         let later = count(
             &rows,
-            Window::Since(When::at(200_000)),
+            Window::Between(When::at(200_000), None),
             seconds,
             severity::level,
         );
         assert_eq!((later.stats.lines, later.stats.span_ms), (0, 0));
+    }
+
+    #[test]
+    fn between_two_moments_counts_up_to_the_second() {
+        let rows = Rows(vec!["0 a", "100 b", "  at x", "130 c", "  at y", "200 d"]);
+        let window = Window::Between(When::at(100_000), Some(When::at(200_000)));
+        let counted = count(&rows, window, seconds, severity::level);
+        assert_eq!(
+            counted.stats.lines, 4,
+            "b, its trace line, c and its trace line"
+        );
+        assert_eq!(
+            counted.stats.span_ms, 100_000,
+            "the window, as the log covers it"
+        );
+        let window = Window::Between(When::at(100_000), Some(When::at(130_000)));
+        let counted = count(&rows, window, seconds, severity::level);
+        assert_eq!(counted.stats.lines, 2);
+        // Not reaching back to the start: the span is that of the lines counted.
+        let window = Window::Between(When::at(0), Some(When::at(130_000)));
+        let counted = count(&rows, window, seconds, severity::level);
+        assert_eq!((counted.stats.lines, counted.stats.span_ms), (3, 100_000));
     }
 
     #[test]

@@ -43,13 +43,14 @@ The first public version.
   costs in storage. It counts the error and warning lines too (a stack trace with its entry),
   and they are the red and orange start of each bar. The box is as wide as its longest name
   needs.
-- `:marker rollout` sets a named moment to count from, such as the start of a rollout
-  (`:marker rollout 08:16` at a time of the log; a bare `:marker` is called `marker`). The tab
-  bar shows the newest one next to the clock, `rollout +4m 12s`, and a click on it switches to
-  the time it was set. `:stats rollout` counts the lines from it on. `:marker clear rollout`
+- `:marker deploy` sets a named moment, such as a phase of a rollout (`:marker deploy 08:16` at
+  a time of the log; a bare `:marker` is called `marker`). Written `#deploy`, it stands where a
+  time could: `:goto #deploy`, `:stats #deploy`, and for a phase `:stats #deploy..#verify` and
+  `:write #deploy..#verify deploy.txt`. The tab bar shows the newest one next to the clock,
+  `#deploy +4m 12s`, and a click on it switches to the time it was set. `:marker clear deploy`
   removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.
 - `:markers` lists the markers, for example the phases of a rollout, with their time and how
-  long ago they were set. `Enter` (or a click) jumps to one, as `:goto rollout` does, `s`
+  long ago they were set. `Enter` (or a click) jumps to one, as `:goto #deploy` does, `s`
   counts from it, `d d` removes one and `D D` all of them.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.

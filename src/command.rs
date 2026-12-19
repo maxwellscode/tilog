@@ -80,12 +80,14 @@ pub enum Command {
     ClearMarker(Option<String>),
     /// The box that lists the markers.
     Markers,
-    /// Jump to where a marker is: `:goto rollout`.
+    /// Jump to where a marker is: `:goto #rollout`.
     GotoMarker(String),
-    /// Save the focused tile's lines to a file. `force` replaces an existing file.
+    /// Save the focused tile's lines to a file. `force` replaces an existing file. With
+    /// markers, only the lines from one on (to the next): `:write #deploy..#verify file`.
     Write {
         path: String,
         force: bool,
+        between: Option<Between>,
     },
 }
 
@@ -95,8 +97,25 @@ pub enum StatsWindow {
     All,
     /// The last that many milliseconds: `:stats 30min`.
     Last(i64),
-    /// Since the marker of that name: `:stats rollout`.
-    Marker(String),
+    /// From a marker on, or between two: `:stats #deploy`, `:stats #deploy..#verify`.
+    Markers(Between),
+}
+
+/// The lines from a marker on, `#deploy`, or from one to another, `#deploy..#verify` (the
+/// second one's lines not included). The names are without their `#`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Between {
+    pub from: String,
+    pub to: Option<String>,
+}
+
+impl fmt::Display for Between {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.to {
+            Some(to) => write!(f, "#{}..#{to}", self.from),
+            None => write!(f, "#{}", self.from),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -225,13 +244,13 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["goto", "g"],
-        usage: ":goto <line | time | -5m>",
-        help: "jump to a line, a time or a marker. e.g. 1200 · 08:16 · -5m · +30s · rollout",
+        usage: ":goto <line | time | -5m | #marker>",
+        help: "jump to a line, a time or a marker. e.g. 1200 · 08:16 · -5m · +30s · #deploy",
         // Slice pattern: matches a slice with exactly one element and names it `n`.
         build: |args| match args {
             [n] if n.parse::<u64>().is_ok() => n.parse().ok().map(Command::Goto),
             [by] if by.starts_with(['+', '-']) => merge::parse_offset(by).ok().map(Command::GotoBy),
-            [name] if marker_name(name).is_some() => Some(Command::GotoMarker((*name).to_string())),
+            [word] if word.starts_with('#') => marker_ref(word).map(Command::GotoMarker),
             [] => None,
             _ => When::parse(&args.join(" ")).map(Command::GotoTime),
         },
@@ -302,14 +321,14 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["stats"],
-        usage: ":stats [30min | 2h | marker]",
-        help: "lines, errors and bytes per tile: all, the last ones or since a marker (also Ctrl+G). e.g. 30min · rollout",
+        usage: ":stats [30min | #from[..#to]]",
+        help: "lines, errors and bytes per tile: all, the last ones or from a marker (also Ctrl+G). e.g. 30min · #deploy · #deploy..#verify",
         build: |args| match args {
             [] => Some(Command::Stats(StatsWindow::All)),
-            [word] => match stats_window(word) {
-                Some(ms) => Some(Command::Stats(StatsWindow::Last(ms))),
-                None => marker_name(word).map(|name| Command::Stats(StatsWindow::Marker(name))),
-            },
+            [word] if word.starts_with('#') => {
+                between(word).map(|between| Command::Stats(StatsWindow::Markers(between)))
+            }
+            [word] => stats_window(word).map(|ms| Command::Stats(StatsWindow::Last(ms))),
             _ => None,
         },
     },
@@ -322,7 +341,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["marker", "mark"],
         usage: ":marker [name] [time | clear]",
-        help: "set a moment to count from, now or at a time (:stats name). e.g. rollout · rollout 08:16 · clear rollout · clear",
+        help: "set a moment to count from, now or at a time (then #name in :goto, :stats, :write). e.g. deploy · deploy 08:16 · clear deploy · clear",
         build: |args| match args {
             [] => Some(Command::Marker {
                 name: None,
@@ -330,9 +349,10 @@ pub static SPECS: &[Spec] = &[
             }),
             ["clear"] => Some(Command::ClearMarker(None)),
             ["clear", name] | [name, "clear"] => {
-                marker_name(name).map(|name| Command::ClearMarker(Some(name)))
+                marker_name(name.strip_prefix('#').unwrap_or(name))
+                    .map(|name| Command::ClearMarker(Some(name)))
             }
-            [first, rest @ ..] => match marker_name(first) {
+            [first, rest @ ..] => match marker_name(first.strip_prefix('#').unwrap_or(first)) {
                 Some(name) if rest.is_empty() => Some(Command::Marker {
                     name: Some(name),
                     at: None,
@@ -351,17 +371,22 @@ pub static SPECS: &[Spec] = &[
     // Saving.
     Spec {
         names: &["write", "w"],
-        usage: ":write [-f] <file>",
-        help: "save the tile's lines. e.g. errors.txt · -f errors.txt",
+        usage: ":write [-f] [#from[..#to]] <file>",
+        help: "save the tile's lines, or a marker's phase. e.g. errors.txt · -f errors.txt · #deploy..#verify deploy.txt",
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| {
             let (force, rest) = match args {
                 ["-f", rest @ ..] => (true, rest),
                 rest => (false, rest),
             };
+            let (between, rest) = match rest {
+                [first, rest @ ..] if first.starts_with('#') => (Some(between(first)?), rest),
+                rest => (None, rest),
+            };
             (!rest.is_empty()).then(|| Command::Write {
                 path: rest.join(" "),
                 force,
+                between,
             })
         },
     },
@@ -490,6 +515,23 @@ fn marker_name(word: &str) -> Option<String> {
         .then(|| word.to_string())
 }
 
+/// `#rollout`: the name of a marker, written with its `#` where a time could stand.
+fn marker_ref(word: &str) -> Option<String> {
+    marker_name(word.strip_prefix('#')?)
+}
+
+/// `#deploy` or `#deploy..#verify`.
+fn between(word: &str) -> Option<Between> {
+    let (from, to) = match word.split_once("..") {
+        Some((from, to)) => (from, Some(marker_ref(to)?)),
+        None => (word, None),
+    };
+    Some(Between {
+        from: marker_ref(from)?,
+        to,
+    })
+}
+
 /// The window of `:stats 30m`: a positive amount and a unit, written short or long (`90s`,
 /// `30min`, `2h`, `1day`). No sign: it always reaches back from the newest line.
 fn stats_window(text: &str) -> Option<i64> {
@@ -548,9 +590,21 @@ mod tests {
         );
         assert!(parse("stats 5ms").is_err());
         assert_eq!(
-            parse("stats rollout"),
-            Ok(Command::Stats(StatsWindow::Marker("rollout".into())))
+            parse("stats #deploy"),
+            Ok(Command::Stats(StatsWindow::Markers(Between {
+                from: "deploy".into(),
+                to: None
+            })))
         );
+        assert_eq!(
+            parse("stats #deploy..#verify"),
+            Ok(Command::Stats(StatsWindow::Markers(Between {
+                from: "deploy".into(),
+                to: Some("verify".into())
+            })))
+        );
+        assert!(parse("stats deploy").is_err(), "a marker is written with #");
+        assert!(parse("stats #deploy..verify").is_err());
         assert!(parse("stats 5x").is_err(), "neither a window nor a name");
         assert_eq!(
             parse("mark"),
@@ -593,8 +647,12 @@ mod tests {
         assert!(parse("marker 1st").is_err(), "a name starts with a letter");
         assert_eq!(parse("markers"), Ok(Command::Markers));
         assert_eq!(
-            parse("goto rollout"),
+            parse("goto #rollout"),
             Ok(Command::GotoMarker("rollout".into()))
+        );
+        assert_eq!(
+            parse("marker clear #rollout"),
+            Ok(Command::ClearMarker(Some("rollout".into())))
         );
         assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
@@ -715,6 +773,7 @@ mod tests {
             Ok(Command::Write {
                 path: path.into(),
                 force,
+                between: None,
             })
         };
         assert_eq!(parse("/write out.log"), write("out.log", false));
@@ -724,12 +783,24 @@ mod tests {
         );
         assert_eq!(
             parse("/write"),
-            Err(ParseError::Usage(":write [-f] <file>"))
+            Err(ParseError::Usage(":write [-f] [#from[..#to]] <file>"))
         );
         assert_eq!(
             parse("/write -f"),
-            Err(ParseError::Usage(":write [-f] <file>"))
+            Err(ParseError::Usage(":write [-f] [#from[..#to]] <file>"))
         );
+        assert_eq!(
+            parse("/write -f #deploy..#verify deploy.txt"),
+            Ok(Command::Write {
+                path: "deploy.txt".into(),
+                force: true,
+                between: Some(Between {
+                    from: "deploy".into(),
+                    to: Some("verify".into())
+                }),
+            })
+        );
+        assert!(parse("/write #deploy").is_err(), "a file is still needed");
     }
 
     #[test]
@@ -862,11 +933,11 @@ mod tests {
         assert_eq!(parse("/"), Err(ParseError::Unknown(String::new())));
         assert_eq!(
             parse("/goto"),
-            Err(ParseError::Usage(":goto <line | time | -5m>"))
+            Err(ParseError::Usage(":goto <line | time | -5m | #marker>"))
         );
         assert_eq!(
             parse("/goto 1st"),
-            Err(ParseError::Usage(":goto <line | time | -5m>"))
+            Err(ParseError::Usage(":goto <line | time | -5m | #marker>"))
         );
         assert_eq!(parse("/quit now"), Err(ParseError::Usage(":quit")));
     }

@@ -1,7 +1,7 @@
 //! Filters, search, error keys and jumps in time, across tiles and sources.
 
 use super::*;
-use crate::command::StatsWindow;
+use crate::command::{Between, StatsWindow};
 
 #[test]
 fn n_in_a_filter_pane_moves_the_main_pane_to_the_match() {
@@ -353,7 +353,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert!(app.markers_box.is_none());
     assert_eq!(
         error_text(&app),
-        "no markers yet: set one with :marker rollout"
+        "no markers yet: set one with :marker deploy"
     );
 
     // The phases of a rollout, in order. The newest starts out highlighted.
@@ -372,7 +372,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         .collect();
     for shown in [
         "Markers",
-        "drain",
+        "#drain",
         "08:10:00",
         "deploy",
         "verify",
@@ -386,7 +386,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     press(&mut app, KeyCode::Enter);
     assert!(app.markers_box.is_none());
     assert_eq!(info_text(&app), "jumped to 08:20:00");
-    app.run_command_line("goto drain");
+    app.run_command_line("goto #drain");
     assert_eq!(info_text(&app), "jumped to 08:10:00");
     let marked = |app: &App| app.sources[0].main().jump_mark();
     assert!(marked(&app).is_some(), "the jump marks the line");
@@ -395,19 +395,44 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     app.run_command_line("markers");
     press(&mut app, KeyCode::Char('s'));
     let stats_box = app.stats_box.take().expect("the log volume box opens");
-    assert_eq!(stats_box.window, StatsWindow::Marker("verify".into()));
+    assert_eq!(
+        stats_box.window,
+        StatsWindow::Markers(Between {
+            from: "verify".into(),
+            to: None
+        })
+    );
     assert_eq!(stats_box.rows[0].stats.lines, 20, "08:40 to 08:59");
+
+    // A phase, from one marker to the next: counted, and written to a file.
+    app.run_command_line("stats #drain..#deploy");
+    let stats_box = app.stats_box.take().expect("the box opens");
+    assert_eq!(stats_box.rows[0].stats.lines, 10, "08:10 to 08:19");
+    let out = dir.join("drain.txt");
+    app.run_command_line(&format!("write #drain..#deploy {}", out.display()));
+    assert!(
+        info_text(&app).starts_with("wrote 10 lines of #drain..#deploy to "),
+        "{}",
+        info_text(&app)
+    );
+    let written = std::fs::read_to_string(&out).unwrap();
+    assert!(written.starts_with("2026-10-03 08:10:00") && written.lines().count() == 10);
+    app.run_command_line(&format!("write #drain..#nope {}", out.display()));
+    assert_eq!(
+        error_text(&app),
+        "no marker #nope: there is #drain, #deploy, #verify"
+    );
 
     // `d` asks, another key forgets it, `d d` removes one.
     app.run_command_line("markers");
     press(&mut app, KeyCode::Char('g'));
     press(&mut app, KeyCode::Char('d'));
-    assert_eq!(info_text(&app), "press d again to remove drain");
+    assert_eq!(info_text(&app), "press d again to remove #drain");
     press(&mut app, KeyCode::Char('j'));
     press(&mut app, KeyCode::Char('d'));
-    assert_eq!(info_text(&app), "press d again to remove deploy");
+    assert_eq!(info_text(&app), "press d again to remove #deploy");
     press(&mut app, KeyCode::Char('d'));
-    assert_eq!(info_text(&app), "deploy cleared");
+    assert_eq!(info_text(&app), "#deploy cleared");
     let names: Vec<&str> = app.markers.iter().map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["drain", "verify"]);
     assert!(
@@ -429,7 +454,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
 
     // A line marked by something else since then stays.
     app.run_command_line("marker drain 08:10");
-    app.run_command_line("goto drain");
+    app.run_command_line("goto #drain");
     app.run_command_line("goto 08:30");
     let other = marked(&app);
     assert!(other.is_some());

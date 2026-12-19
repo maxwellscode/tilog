@@ -83,7 +83,11 @@ impl App {
                 Some(()) => self.info(format!("jumped to line {line}")),
                 None => self.error(NO_SOURCE),
             },
-            Command::Write { path, force } => self.write(&path, force),
+            Command::Write {
+                path,
+                force,
+                between,
+            } => self.write(&path, force, between.as_ref()),
             Command::GotoTime(when) => self.goto_time(&when),
             Command::GotoBy(ms) => self.goto_by(ms),
             Command::Clear => self.clear(),

@@ -29,7 +29,7 @@ impl App {
             .map(|marker| {
                 let age = Self::marker_age(marker, now);
                 [
-                    ellipsize_end(&marker.name, NAME),
+                    format!("#{}", ellipsize_end(&marker.name, NAME)),
                     self.marker_time(marker),
                     if age.is_empty() {
                         String::new()

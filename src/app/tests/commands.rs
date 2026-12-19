@@ -1,7 +1,7 @@
 //! The `:` prompt and its commands: `:write`, `:reload`, `:stats`, the menu and messages.
 
 use super::*;
-use crate::command::StatsWindow;
+use crate::command::{Between, StatsWindow};
 
 #[test]
 fn write_command_reports_success_and_refuses_to_overwrite() {
@@ -245,25 +245,34 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     assert!(app.stats_box.is_none());
 
     // Since a marker: none yet, then one with a name, and one without.
-    app.run_command_line("stats rollout");
+    app.run_command_line("stats #rollout");
     assert!(app.stats_box.is_none());
-    assert_eq!(error_text(&app), "no marker rollout: set one with :marker");
+    assert_eq!(
+        error_text(&app),
+        "no marker #rollout: set one with :marker rollout"
+    );
     app.run_command_line("marker rollout 00:00");
     assert_eq!(
         info_text(&app),
-        "rollout set at 00:00:00 (:stats rollout counts from it)"
+        "#rollout set at 00:00:00 (:stats #rollout counts from it)"
     );
     app.run_command_line("marker");
-    assert!(info_text(&app).starts_with("marker set at "));
-    app.run_command_line("stats rollout");
+    assert!(info_text(&app).starts_with("#marker set at "));
+    app.run_command_line("stats #rollout");
     let stats_box = app.stats_box.as_ref().expect("the box opens");
-    assert_eq!(stats_box.window, StatsWindow::Marker("rollout".into()));
+    assert_eq!(
+        stats_box.window,
+        StatsWindow::Markers(Between {
+            from: "rollout".into(),
+            to: None
+        })
+    );
     assert_eq!(stats_box.rows[0].stats.lines, 1);
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
-    app.run_command_line("stats hotfix");
+    app.run_command_line("stats #hotfix");
     assert_eq!(
         error_text(&app),
-        "no marker hotfix: there is rollout, marker"
+        "no marker #hotfix: there is #rollout, #marker"
     );
 
     // Setting a name again moves it, and makes it the newest.
@@ -271,9 +280,9 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     let names: Vec<&str> = app.markers.iter().map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["marker", "rollout"]);
     app.run_command_line("marker clear rollout");
-    assert_eq!(info_text(&app), "rollout cleared");
+    assert_eq!(info_text(&app), "#rollout cleared");
     app.run_command_line("marker clear rollout");
-    assert_eq!(error_text(&app), "no marker rollout: there is marker");
+    assert_eq!(error_text(&app), "no marker #rollout: there is #marker");
     app.run_command_line("marker deploy");
     app.run_command_line("marker clear");
     assert_eq!(info_text(&app), "2 markers cleared");

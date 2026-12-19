@@ -2,6 +2,7 @@
 
 use crate::app::ui::text::count;
 use crate::app::{App, NO_SOURCE};
+use crate::command::Between;
 use crate::completion;
 use crate::config;
 use crate::source::Source;
@@ -9,12 +10,19 @@ use crate::tile::Tile;
 use crate::timestamp;
 
 impl App {
-    /// `:write`: the focused tile's lines go to a file. An existing file is only replaced with
-    /// `-f`.
-    pub(in crate::app) fn write(&mut self, path: &str, force: bool) {
+    /// `:write`: the focused tile's lines go to a file, or those of a marker's phase
+    /// (`#deploy..#verify`). An existing file is only replaced with `-f`.
+    pub(in crate::app) fn write(&mut self, path: &str, force: bool, between: Option<&Between>) {
+        let times = match between {
+            Some(between) => match self.between_times(between) {
+                Some(times) => Some(times),
+                None => return,
+            },
+            None => None,
+        };
         let path = completion::expand_home(path);
         let result = self.with_target(|tile| {
-            tile.write_to(&path, force)
+            tile.write_to(&path, force, times)
                 .map(|count| (count, tile.holds_whole_log()))
         });
         let shown = completion::with_tilde(&path);
@@ -26,7 +34,8 @@ impl App {
                     " (the loaded part: a filter writes all its matches)"
                 };
                 let lines = count(lines, "line", "lines");
-                self.info(format!("wrote {lines} to {shown}{note}"));
+                let of = between.map(|b| format!(" of {b}")).unwrap_or_default();
+                self.info(format!("wrote {lines}{of} to {shown}{note}"));
             }
             Some(Err(err)) if err.kind() == std::io::ErrorKind::AlreadyExists => {
                 self.error(format!("{shown} exists: :write -f replaces it"));

@@ -38,7 +38,7 @@ impl App {
         let fit = |brand: &str| -> (Vec<String>, bool) {
             let reserve = CLOCK_RESERVE
                 + self.markers.last().map_or(0, |marker| {
-                    marker.name.chars().count() + MARKER_TIME_RESERVE
+                    1 + marker.name.chars().count() + MARKER_TIME_RESERVE
                 });
             let room = usize::from(width)
                 .saturating_sub(brand.chars().count() + 2 + overview_width + reserve);
@@ -248,15 +248,15 @@ mod tests {
         assert_eq!(app.marker_columns(120), None);
         app.run_command_line("marker rollout");
         let now = timestamp::now_ms();
-        assert_eq!(app.marker_label(now).as_deref(), Some("rollout +0s"));
+        assert_eq!(app.marker_label(now).as_deref(), Some("#rollout +0s"));
         assert_eq!(
             app.marker_label(now + 72_000).as_deref(),
-            Some("rollout +1m 12s")
+            Some("#rollout +1m 12s")
         );
 
-        // It sits right before the clock: `rollout +0s  18:40:16 UTC`.
+        // It sits right before the clock: `#rollout +0s  18:40:16 UTC`.
         let columns = app.marker_columns(120).expect("shown");
-        assert_eq!(columns, 120 - 25..120 - 14);
+        assert_eq!(columns, 120 - 26..120 - 14);
         let areas = app.areas(Rect::new(0, 0, 120, 30));
         let click = |app: &mut App, column| {
             for kind in [
@@ -275,9 +275,9 @@ mod tests {
         click(&mut app, columns.start);
         let time = app.clock.show(app.markers[0].now.unwrap());
         let time = time.split(' ').next().unwrap();
-        assert_eq!(app.marker_label(now), Some(format!("rollout {time}")));
+        assert_eq!(app.marker_label(now), Some(format!("#rollout {time}")));
         click(&mut app, columns.end - 1);
-        assert_eq!(app.marker_label(now).as_deref(), Some("rollout +0s"));
+        assert_eq!(app.marker_label(now).as_deref(), Some("#rollout +0s"));
     }
 
     #[test]

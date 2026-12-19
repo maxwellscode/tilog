@@ -50,9 +50,10 @@ impl App {
         let window = match &stats_box.window {
             StatsWindow::All => "all lines".to_string(),
             StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
-            StatsWindow::Marker(name) => match self.marker(name) {
-                Some(marker) => format!("since {name} {}", self.marker_time(marker)),
-                None => format!("since {name}"),
+            StatsWindow::Markers(between) if between.to.is_some() => between.to_string(),
+            StatsWindow::Markers(between) => match self.marker(&between.from) {
+                Some(marker) => format!("since {between} {}", self.marker_time(marker)),
+                None => format!("since {between}"),
             },
         };
         let title = match &stats_box.scope {
