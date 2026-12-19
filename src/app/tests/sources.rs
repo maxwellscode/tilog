@@ -1,0 +1,445 @@
+//! Opening, changing, closing and merging sources, and the sources box.
+
+use super::*;
+
+#[test]
+fn the_same_log_is_not_opened_twice() {
+    let (dir, paths) = logs("same", 2);
+    let mut app = App::new();
+    assert_eq!(app.add_path(&paths[0]).unwrap(), Added::New);
+    assert_eq!(app.add_path(&paths[1]).unwrap(), Added::New);
+
+    // The same file, written another way: with a detour through `.`, and with `..`.
+    let detour = paths[0].replace("/log0.log", "/./log0.log");
+    let up_and_back = paths[0].replace(
+        "/log0.log",
+        &format!(
+            "/../{}/log0.log",
+            dir.file_name().unwrap().to_string_lossy()
+        ),
+    );
+    for again in [&paths[0], &detour, &up_and_back] {
+        assert_eq!(app.add_path(again).unwrap(), Added::Existing(0), "{again}");
+    }
+    assert_eq!(app.sources.len(), 2);
+    assert_eq!(app.selected, 0, "the one that is open gets selected");
+
+    // A symlink to it is the same file too.
+    let link = dir.join("link.log");
+    std::os::unix::fs::symlink(&paths[1], &link).unwrap();
+    assert_eq!(
+        app.add_path(link.to_str().unwrap()).unwrap(),
+        Added::Existing(1)
+    );
+
+    // Through the command, with a message that says what happened.
+    app.run_command_line(&format!("add {}", paths[1]));
+    let message = app
+        .notice
+        .as_ref()
+        .map(|n| n.text.clone())
+        .unwrap_or_default();
+    assert!(
+        message.contains("selected tab 2 (already open"),
+        "{message}"
+    );
+    assert_eq!(app.sources.len(), 2);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_same_command_is_not_started_twice() {
+    let mut app = App::new();
+    assert_eq!(app.add_path("cmd:sleep 30").unwrap(), Added::New);
+    assert_eq!(
+        app.add_path("cmd: sleep 30 ").unwrap(),
+        Added::Existing(0),
+        "spacing doesn't matter"
+    );
+    assert_eq!(
+        app.add_path("cmd:sleep 31").unwrap(),
+        Added::New,
+        "a different command is another source"
+    );
+    assert_eq!(app.sources.len(), 2);
+
+    // ssh by host and path; the same path on another host is another log.
+    assert_eq!(app.add_path("ssh:h1:/var/log/a.log").unwrap(), Added::New);
+    assert_eq!(
+        app.add_path("ssh:h1:/var/log/a.log").unwrap(),
+        Added::Existing(2)
+    );
+    assert_eq!(app.add_path("ssh:h2:/var/log/a.log").unwrap(), Added::New);
+}
+
+#[test]
+fn a_named_source_is_the_same_as_its_spec() {
+    let mut app = App::new();
+    app.named_sources.push(NamedSource {
+        name: "api".into(),
+        spec: "docker:api-container".into(),
+    });
+    assert_eq!(app.add_path("docker:api-container").unwrap(), Added::New);
+    assert_eq!(app.add_path("api").unwrap(), Added::Existing(0));
+    assert_eq!(app.sources.len(), 1);
+}
+
+#[test]
+fn asking_for_an_open_log_is_fine_when_full_but_a_new_one_is_not() {
+    let (dir, paths) = logs("full-same", MAX_SOURCES + 1);
+    let mut app = App::new();
+    for path in &paths[..MAX_SOURCES] {
+        app.add_path(path).unwrap();
+    }
+    assert_eq!(app.add_path(&paths[3]).unwrap(), Added::Existing(3));
+    assert!(app.add_path(&paths[MAX_SOURCES]).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn sources_stop_at_the_limit() {
+    let (dir, paths) = logs("limit", MAX_SOURCES + 1);
+    let mut app = App::new();
+    for path in &paths[..MAX_SOURCES] {
+        app.add_path(path).unwrap();
+    }
+    assert!(app.is_full());
+
+    let err = app.add_path(&paths[MAX_SOURCES]).unwrap_err().to_string();
+    assert!(err.contains("at most 9 sources"), "{err}");
+    // The same through the command, which reports it instead of failing.
+    app.run_command_line(&format!("add {}", paths[MAX_SOURCES]));
+    assert!(error_text(&app).contains("at most 9 sources"));
+    assert_eq!(app.sources.len(), MAX_SOURCES);
+
+    // Closing one makes room again.
+    app.run_command_line("close");
+    assert!(!app.is_full());
+    app.add_path(&paths[MAX_SOURCES]).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_timeline_is_extra_and_does_not_take_a_source_slot() {
+    let (dir, paths) = logs("merge", MAX_SOURCES + 1);
+    let mut app = App::new();
+    for path in &paths[..MAX_SOURCES] {
+        app.add_path(path).unwrap();
+    }
+    assert!(app.is_full());
+
+    // With all nine slots used, merging still works: the timeline is a tenth tab.
+    app.run_command_line("merge");
+    assert_eq!(error_text(&app), "");
+    assert_eq!(app.sources.len(), MAX_SOURCES + 1);
+    assert!(app.sources.last().unwrap().is_merged());
+    assert_eq!(app.tab, MAX_SOURCES + 1, "it is opened");
+
+    // It does not make room for a tenth *source*, and merging again replaces it.
+    assert!(app.is_full());
+    assert!(app.add_path(&paths[MAX_SOURCES]).is_err());
+    app.run_command_line("merge");
+    assert_eq!(app.sources.iter().filter(|s| s.is_merged()).count(), 1);
+    assert_eq!(app.sources.len(), MAX_SOURCES + 1);
+
+    // Closing a real source makes room for a new one, timeline or not.
+    app.tab = 0;
+    app.selected = 0;
+    app.run_command_line("close");
+    assert!(!app.is_full());
+    app.add_path(&paths[MAX_SOURCES]).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_m_key_jumps_to_the_timeline() {
+    let (dir, paths) = logs("mkey", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, ch: char| {
+        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    };
+
+    // No timeline yet: the key says so instead of doing nothing.
+    press(&mut app, 'm');
+    assert_eq!(app.tab, 0);
+    assert!(
+        error_text(&app).contains("no merged timeline"),
+        "{}",
+        error_text(&app)
+    );
+
+    app.run_command_line("merge"); // opens the timeline, the 4th tab
+    app.tab = 1; // somewhere else
+    press(&mut app, 'm');
+    assert_eq!(app.tab, 4);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn edit_points_a_source_elsewhere_and_keeps_its_filters() {
+    let (dir, paths) = logs("edit", 3);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.add_path(&paths[1]).unwrap();
+    app.tab = 1;
+    app.run_command_line("filter line");
+    app.run_command_line("offset +2h");
+    let before = app.sources[0].to_state();
+
+    app.run_command_line(&format!("edit {}", paths[2]));
+    assert!(info_text(&app).contains("now reads"), "{}", info_text(&app));
+    let after = app.sources[0].to_state();
+    assert!(after.path.ends_with("log2.log"), "{}", after.path);
+    assert_eq!(
+        (after.filters, after.offset_ms),
+        (before.filters, before.offset_ms)
+    );
+    assert_eq!((app.tab, app.sources.len()), (1, 2), "same place, same tab");
+
+    // A path that can't be opened leaves the source as it was.
+    app.run_command_line("edit /nonexistent/tilog/nothing.log");
+    assert!(!error_text(&app).is_empty());
+    assert!(app.sources[0].path().ends_with("log2.log"));
+
+    // Another source's log is refused: it is open already.
+    app.run_command_line(&format!("edit {}", paths[1]));
+    assert_eq!(error_text(&app), "already open as tab 2");
+
+    // Standard input has no path to change.
+    app.sources.push(Source::fake_stdin());
+    app.tab = 3;
+    app.run_command_line(&format!("edit {}", paths[2]));
+    assert!(
+        error_text(&app).contains("standard input"),
+        "{}",
+        error_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn edit_picked_from_the_menu_starts_from_the_current_path() {
+    let (dir, paths) = logs("edit-menu", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.sources.push(Source::fake_stdin());
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let pick_edit = |app: &mut App| {
+        key(app, KeyCode::Char(':'));
+        for c in "ed".chars() {
+            key(app, KeyCode::Char(c));
+        }
+        key(app, KeyCode::Tab);
+        app.prompt.input.text()
+    };
+
+    // The selected source's path, ready to be changed.
+    let text = pick_edit(&mut app);
+    assert!(
+        text.starts_with("edit /") && text.ends_with("log0.log"),
+        "{text}"
+    );
+    key(&mut app, KeyCode::Esc);
+
+    // Standard input has no path: just the command.
+    app.selected = 1;
+    assert_eq!(pick_edit(&mut app), "edit ");
+    key(&mut app, KeyCode::Esc);
+
+    // Typed by hand, nothing is put in.
+    key(&mut app, KeyCode::Char(':'));
+    for c in "edit ".chars() {
+        key(&mut app, KeyCode::Char(c));
+    }
+    assert_eq!(app.prompt.input.text(), "edit ");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn edit_keeps_the_source_in_the_merged_timeline() {
+    let (dir, paths) = logs("edit-merge", 3);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.add_path(&paths[1]).unwrap();
+    app.run_command_line("merge");
+    let timeline = app.sources.len() - 1;
+    app.tab = timeline + 1;
+    app.run_command_line("filter line");
+    assert!(app.sources[timeline].is_merged());
+
+    app.tab = 1;
+    app.run_command_line(&format!("edit {}", paths[2]));
+    let edited = app.sources[0].id();
+    let rebuilt = &app.sources[timeline];
+    assert!(rebuilt.is_merged(), "still in its place");
+    assert!(
+        rebuilt.members().contains(&edited),
+        "with the edited source"
+    );
+    assert_eq!(rebuilt.tiles().len(), 2, "and its filter");
+    assert!(
+        !info_text(&app).contains("kept the old one"),
+        "{}",
+        info_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn add_with_wildcards_opens_every_matching_file() {
+    let (dir, _) = logs("add-glob", 3);
+    std::fs::write(dir.join("notes.txt"), "x\n").unwrap();
+    let mut app = App::new();
+    let pattern = format!("{}/*.log", dir.display());
+
+    app.run_command_line(&format!("add {pattern}"));
+    assert_eq!(
+        info_text(&app),
+        "added 3 sources (Enter opens one)",
+        "{}",
+        error_text(&app)
+    );
+    assert_eq!(app.sources.len(), 3);
+    app.run_command_line(&format!("add {pattern}"));
+    assert_eq!(
+        info_text(&app),
+        "3 matching files are open already (not added again)"
+    );
+    app.run_command_line(&format!("add {}/*.gz", dir.display()));
+    assert!(
+        error_text(&app).starts_with("no files match"),
+        "{}",
+        error_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn close_takes_a_source_and_tab_offers_the_selected_one() {
+    let (dir, paths) = logs("close-arg", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.selected = 1;
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let typed = |app: &mut App, text: &str| {
+        for c in text.chars() {
+            key(app, KeyCode::Char(c));
+        }
+    };
+
+    // Tab after `close ` puts in the source that `:close` alone would close.
+    key(&mut app, KeyCode::Char(':'));
+    typed(&mut app, "close ");
+    key(&mut app, KeyCode::Tab);
+    assert_eq!(app.prompt.input.text(), "close log1.log");
+    key(&mut app, KeyCode::Esc);
+
+    // A tab number or a name closes that one, whatever is selected.
+    app.run_command_line("close 3");
+    assert_eq!(info_text(&app), "closed log2.log");
+    app.run_command_line("close log0.log");
+    assert_eq!(info_text(&app), "closed log0.log");
+    assert_eq!(app.sources.len(), 1);
+    app.run_command_line("close nope");
+    assert_eq!(
+        error_text(&app),
+        "no source \"nope\": use the number in front of a tab, or its name"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
+    let (dir, paths) = logs("box", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.tab = 2; // the second source is showing
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, ch: char| {
+        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    };
+    let names =
+        |app: &App| -> Vec<String> { app.sources.iter().map(|s| s.name().to_string()).collect() };
+
+    press(&mut app, 'S');
+    assert_eq!(
+        app.sources_box.as_ref().unwrap().highlighted,
+        1,
+        "starts on the open tab"
+    );
+
+    // J moves it down: its tab number changes, and the tab that shows it follows.
+    press(&mut app, 'J');
+    assert_eq!(names(&app), ["log0.log", "log2.log", "log1.log"]);
+    assert_eq!(app.tab, 3);
+    assert_eq!(app.sources_box.as_ref().unwrap().highlighted, 2);
+    press(&mut app, 'K');
+    assert_eq!(names(&app), ["log0.log", "log1.log", "log2.log"]);
+
+    // One d only asks; another key in between forgets it.
+    press(&mut app, 'd');
+    assert!(info_text(&app).contains("press d again"));
+    press(&mut app, 'j');
+    press(&mut app, 'k');
+    press(&mut app, 'd');
+    press(&mut app, 'd');
+    assert_eq!(names(&app), ["log0.log", "log2.log"]);
+    assert_eq!(app.tab, 0, "the closed source's own tab is gone");
+
+    // e opens the prompt with the path to change, the box stays underneath; Esc comes back.
+    press(&mut app, 'e');
+    assert!(app.prompt.input.text().starts_with("edit /"));
+    app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
+    assert!(app.prompt.open.is_none() && app.sources_box.is_some());
+
+    // Enter opens the highlighted source's tab and closes the box.
+    app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &areas);
+    assert!(app.sources_box.is_none());
+    assert_eq!(app.tab, 2);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn offset_rebuilds_the_merged_timeline_at_once_and_keeps_its_filters() {
+    let (dir, paths) = logs("offset-now", 2);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.add_path(&paths[1]).unwrap();
+    app.run_command_line("merge");
+    app.run_command_line("filter line");
+    assert_eq!(app.sources[2].tiles().len(), 2);
+
+    app.tab = 0;
+    app.selected = 1;
+    app.run_command_line("offset +1h");
+    assert_eq!(
+        info_text(&app),
+        "clock offset of log1.log: +1h (the merged timeline is in step)"
+    );
+    assert!(app.sources[2].is_merged());
+    assert_eq!(app.sources[2].tiles().len(), 2, "its filter tile stays");
+
+    // Without a timeline it is kept for :merge and :sync.
+    app.selected = 0;
+    app.run_command_line("close 3");
+    app.run_command_line("offset -90s");
+    assert_eq!(
+        info_text(&app),
+        "clock offset of log0.log: -90s (:merge and :sync use it)"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

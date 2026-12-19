@@ -1,0 +1,165 @@
+//! Sessions, `:new`, `--continue`, and quitting with Ctrl+C.
+
+use super::*;
+
+#[test]
+fn a_session_leaves_out_standard_input_and_keeps_the_positions_right() {
+    let (dir, paths) = logs("stdinsession", 2);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.sources.push(Source::fake_stdin()); // second in the list
+    app.add_path(&paths[1]).unwrap(); // third
+    app.run_command_line("merge 1 3");
+    assert_eq!(app.sources.len(), 4);
+
+    app.tab = 3; // the log that comes after the pipe
+    app.selected = 2;
+    let session = app.snapshot();
+    let saved: Vec<&str> = session.sources.iter().map(|s| s.path.as_str()).collect();
+    assert_eq!(saved.len(), 3, "{saved:?}");
+    assert!(!saved.contains(&"-"), "the pipe is not saved");
+    assert_eq!(
+        saved[2], "merge:0,1",
+        "the members are the two logs, counted without the pipe"
+    );
+    assert_eq!(
+        session.tab, 2,
+        "tab 3 was the second log, which is now the second tab"
+    );
+    assert_eq!(session.selected, 1);
+
+    // On the pipe itself there is nothing to come back to: the overview.
+    app.tab = 2;
+    assert_eq!(app.snapshot().tab, 0);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn new_asks_to_save_only_when_something_is_not_saved() {
+    let (dir, paths) = logs("new", 2);
+    let mut app = App::new();
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    app.sources.push(Source::fake_stdin());
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+
+    // Nothing saved yet: it asks. Other keys leave the question; Esc keeps everything.
+    app.run_command_line("new");
+    assert_eq!(app.save_question, Some(Replace::New));
+    press(&mut app, KeyCode::Char('j'));
+    assert_eq!(app.save_question, Some(Replace::New));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.save_question, None);
+    assert_eq!(
+        (app.sources.len(), info_text(&app).as_str()),
+        (3, "nothing closed")
+    );
+
+    // y with no session to save into asks for a name; Esc there gives up the whole thing.
+    app.run_command_line("new");
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(app.prompt.input.text(), "save ");
+    assert_eq!(app.after_save, Some(Replace::New));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!((app.after_save.clone(), app.sources.len()), (None, 3));
+
+    // n starts fresh without saving. The pipe stays.
+    app.run_command_line("new");
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.sources.len(), 1);
+    assert!(app.sources[0].is_stdin());
+    assert_eq!(info_text(&app), "new session");
+
+    // As saved (looking at another tab or tile is no change): no question.
+    app.add_path(&paths[0]).unwrap();
+    app.mark_saved();
+    app.tab = 2;
+    app.sources[1].set_focus(0);
+    assert!(!app.has_unsaved_changes());
+    app.run_command_line("new");
+    assert_eq!(app.save_question, None);
+    assert_eq!(app.sources.len(), 1);
+
+    // A session that isn't there is said at once, before any question.
+    app.add_path(&paths[1]).unwrap();
+    app.run_command_line("load tilog-test-no-such-session");
+    assert_eq!(app.save_question, None);
+    assert!(
+        error_text(&app).contains("no session named"),
+        "{}",
+        error_text(&app)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn what_is_open_at_quit_comes_back_with_continue() {
+    let (dir, paths) = logs("continue", 2);
+    let state = dir.join("state");
+    let mut app = App::new();
+    app.remember_in(&state).unwrap();
+    assert!(
+        !state.join("last.toml").exists(),
+        "nothing open, nothing written"
+    );
+
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.tab = 2;
+    app.run_command_line("filter line");
+    app.remember_in(&state).unwrap();
+
+    let mut again = App::new();
+    again.continue_from(&state).unwrap();
+    assert_eq!(again.sources.len(), 2);
+    assert_eq!(again.tab, 2);
+    assert_eq!(again.sources[1].tiles().len(), 2, "with its filter");
+    assert_eq!(info_text(&again), "continued where you left off");
+
+    // Nothing remembered yet: said plainly.
+    let err = App::new().continue_from(&dir.join("empty")).unwrap_err();
+    assert!(err.to_string().starts_with("nothing to continue"), "{err}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
+    let mut app = App::new();
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+
+    // The first one backs out of the open prompt and says how to quit.
+    press(&mut app, KeyCode::Char(':'));
+    app.on_key(ctrl_c, &areas);
+    assert!(!app.quit && app.prompt.open.is_none());
+    assert!(
+        info_text(&app).contains("Ctrl+C again"),
+        "{}",
+        info_text(&app)
+    );
+
+    // Another key in between starts over.
+    press(&mut app, KeyCode::Char('j'));
+    app.on_key(ctrl_c, &areas);
+    assert!(!app.quit);
+
+    // So does waiting too long.
+    let first = app.quit_asked.unwrap();
+    app.on_ctrl_c(first + keys::QUIT_WINDOW);
+    assert!(!app.quit);
+
+    // Twice in a row quits, from the help screen too.
+    press(&mut app, KeyCode::Char('?'));
+    app.on_key(ctrl_c, &areas);
+    assert!(!app.quit && !app.show_help);
+    app.on_key(ctrl_c, &areas);
+    assert!(app.quit);
+}

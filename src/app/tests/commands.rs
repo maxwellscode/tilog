@@ -1,0 +1,247 @@
+//! The `:` prompt and its commands: `:write`, `:reload`, `:stats`, the menu and messages.
+
+use super::*;
+
+#[test]
+fn write_command_reports_success_and_refuses_to_overwrite() {
+    let (dir, paths) = logs("writecmd", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 1) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the line never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let out = dir.join("out.txt").to_string_lossy().into_owned();
+
+    app.run_command_line(&format!("write {out}"));
+    assert_eq!(
+        std::fs::read_to_string(&out).unwrap(),
+        "2026-10-03 08:00:00 line from 0\n"
+    );
+    assert!(
+        info_text(&app).contains("wrote 1 line to"),
+        "{}",
+        info_text(&app)
+    );
+
+    app.run_command_line(&format!("write {out}"));
+    assert!(error_text(&app).contains("exists"), "{}", error_text(&app));
+    app.run_command_line(&format!("write -f {out}"));
+    assert!(info_text(&app).contains("wrote 1 line to"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn write_suggests_a_name_from_the_source_the_filter_and_the_time() {
+    let (dir, paths) = logs("write-name", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.tab = 1;
+    app.run_command_line("filter line from");
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    key(&mut app, KeyCode::Char(':'));
+    for c in "write ".chars() {
+        key(&mut app, KeyCode::Char(c));
+    }
+    key(&mut app, KeyCode::Tab);
+    let text = app.prompt.input.text();
+    let name = text.strip_prefix("write ").unwrap();
+    assert!(
+        name.starts_with("log0-line-from-20") && name.ends_with(".txt"),
+        "{name}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reload_says_which_config_file_it_read_or_how_to_make_one() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-reload-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    assert_eq!(
+        crate::app::commands::reloaded(&path),
+        format!(
+            "no config file (tilog --print-config > {} makes one)",
+            path.display()
+        )
+    );
+    std::fs::write(&path, "").unwrap();
+    assert_eq!(
+        crate::app::commands::reloaded(&path),
+        format!("config reloaded from {}", path.display())
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn picking_a_command_with_optional_arguments_from_the_menu_waits_for_them() {
+    let mut app = App::new();
+    app.add_path(&logs("menuwait", 1).1[0]).unwrap();
+    app.tab = 1;
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let type_text = |app: &mut App, text: &str| {
+        for ch in text.chars() {
+            key(app, KeyCode::Char(ch));
+        }
+    };
+
+    // `follow [all]`: Enter on the menu entry puts the command in the prompt and waits, so
+    // `all` can still be typed.
+    key(&mut app, KeyCode::Char(':'));
+    type_text(&mut app, "follow");
+    key(&mut app, KeyCode::Enter);
+    assert!(app.prompt.open.is_some(), "the prompt is still open");
+    assert_eq!(app.prompt.input.text(), "follow ");
+    assert!(app.notice.is_none(), "nothing ran yet");
+    type_text(&mut app, "all");
+    key(&mut app, KeyCode::Enter);
+    assert!(app.prompt.open.is_none());
+    assert!(
+        info_text(&app).contains("following everywhere"),
+        "{}",
+        info_text(&app)
+    );
+
+    // A command without arguments still runs at once.
+    key(&mut app, KeyCode::Char(':'));
+    type_text(&mut app, "top");
+    key(&mut app, KeyCode::Enter);
+    assert!(app.prompt.open.is_none());
+    assert!(
+        info_text(&app).contains("first line"),
+        "{}",
+        info_text(&app)
+    );
+}
+
+#[test]
+fn earlier_searches_and_commands_come_back_with_up_and_down() {
+    let mut app = App::new();
+    app.add_path(&logs("recall", 1).1[0]).unwrap();
+    app.tab = 1;
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode, modifiers: KeyModifiers| {
+        app.on_key(KeyEvent::new(code, modifiers), &areas);
+    };
+    let type_line = |app: &mut App, text: &str| {
+        for ch in text.chars() {
+            key(app, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        key(app, KeyCode::Enter, KeyModifiers::NONE);
+    };
+
+    type_line(&mut app, "/ERROR");
+    type_line(&mut app, "/timeout");
+    key(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+    key(&mut app, KeyCode::Char('x'), KeyModifiers::NONE); // typed, then left for the history
+    key(&mut app, KeyCode::Up, KeyModifiers::NONE);
+    assert_eq!(app.prompt.input.text(), "timeout");
+    key(&mut app, KeyCode::Up, KeyModifiers::NONE);
+    assert_eq!(app.prompt.input.text(), "ERROR");
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    assert_eq!(
+        app.prompt.input.text(),
+        "x",
+        "what was typed comes back after the newest"
+    );
+    key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+
+    // At `:` the arrows belong to the menu; Ctrl+P still reaches the history.
+    type_line(&mut app, ":top");
+    key(&mut app, KeyCode::Char(':'), KeyModifiers::NONE);
+    key(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
+    assert_eq!(app.prompt.input.text(), "top");
+    // Searches and commands are kept apart.
+    key(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
+    assert_eq!(app.prompt.input.text(), "top", "there is no older command");
+}
+
+#[test]
+fn messages_fade_after_a_while_and_errors_last_longer() {
+    let mut app = App::new();
+    let start = std::time::Instant::now();
+    let after = |seconds| start + std::time::Duration::from_secs(seconds);
+
+    app.info("done");
+    app.expire_notice(after(2));
+    assert!(app.notice.is_some(), "still there after 2 s");
+    app.expire_notice(after(4));
+    assert!(app.notice.is_none(), "gone after 3 s");
+
+    app.error("it failed");
+    app.expire_notice(after(4));
+    assert!(app.notice.is_some(), "an error is still there after 4 s");
+    app.expire_notice(after(6));
+    assert!(app.notice.is_none(), "but not after 5 s");
+}
+
+#[test]
+fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
+    let (dir, paths) = logs("stats", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 1) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the line never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    app.run_command_line("filter line from");
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, code: KeyCode, modifiers: KeyModifiers| {
+        app.on_key(KeyEvent::new(code, modifiers), &areas);
+    };
+
+    press(&mut app, KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let stats_box = app.stats_box.as_ref().expect("Ctrl+G opens the box");
+    let labels: Vec<&str> = stats_box
+        .rows
+        .iter()
+        .map(|row| row.label.as_str())
+        .collect();
+    assert_eq!(labels, ["log0.log", "&line from"]);
+    let main = &stats_box.rows[0].stats;
+    assert_eq!(
+        (main.lines, main.bytes),
+        (1, 32),
+        "31 characters and the newline"
+    );
+    assert!(
+        stats_box.rows[1].selected,
+        "the new filter tile is the selected one"
+    );
+
+    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    assert!(app.stats_box.is_some(), "other keys leave the box open");
+    press(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
+    assert!(app.stats_box.is_none());
+
+    app.run_command_line("stats 10m");
+    assert_eq!(app.stats_box.as_ref().unwrap().last_ms, Some(600_000));
+    press(&mut app, KeyCode::Char('r'), KeyModifiers::NONE);
+    assert_eq!(
+        app.stats_box.as_ref().unwrap().last_ms,
+        Some(600_000),
+        "r keeps the window"
+    );
+    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    assert!(app.stats_box.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
