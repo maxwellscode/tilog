@@ -140,14 +140,14 @@ impl App {
         let (tabs, ranges) = self.tab_bar(area.width);
         frame.render_widget(tabs, area);
 
-        // The current time in UTC at the right edge: the time of every timestamp tilog
-        // merges, and a way to see how old the newest line is. (A span is styled, not the
+        // The current time at the right edge, in UTC or in local time (`clock` in the config):
+        // a way to see how old the newest line is. (A span is styled, not the
         // line: a line's style would repaint the whole area, including the tabs.)
         //
         // Where a source comes from is not here: it belongs to one source, so it is in the
         // title of that source's window.
         let used = ranges.last().map_or(0, |range| range.end);
-        let clock = format!("{} UTC", timestamp::utc_clock(timestamp::now_ms()));
+        let clock = self.clock.show(timestamp::now_ms());
         let clock_width = u16::try_from(clock.chars().count() + 1).unwrap_or(0);
         if area.width > used + clock_width + 2 {
             let clock = Span::styled(clock, Style::new().gray());

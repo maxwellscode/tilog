@@ -92,8 +92,9 @@ JSON and logfmt lines as time, level and message. `t` shows them in full. Search
 
 ![A filter on ERROR next to the log it was made from: the main tile shows the match in its place](docs/screenshot-filter.png)
 
-Colors and named sources live in `~/.config/tilog/config.toml`
-(`tilog --print-config` prints the defaults). Example logs and a live writer for trying
+Colors, named sources and the clock live in `~/.config/tilog/config.toml`
+(`tilog --print-config` prints the defaults). The clock in the tab bar shows UTC; for logs
+written in local time, `clock = "local"` shows the machine's own time zone. Example logs and a live writer for trying
 it out are in [`examples/`](examples/).
 
 ## SSH logins

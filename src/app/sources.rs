@@ -232,6 +232,7 @@ impl App {
     pub fn apply_config(&mut self) -> Result<()> {
         let config = config::load()?;
         self.theme = Theme::from_config(&config)?;
+        self.clock = config.clock;
         self.named_sources = config.sources;
         Ok(())
     }

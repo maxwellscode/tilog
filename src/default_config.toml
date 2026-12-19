@@ -7,6 +7,10 @@
 # `defaults = false` below. In your own file you will usually want the opposite: leave
 # `defaults` at its default (true), and write only the rules you want to add or change.
 
+# The clock at the right of the tab bar: "utc" (the default), or "local" for the machine's own
+# time zone, which suits logs written in local time.
+# clock = "local"
+
 [colors]
 # Set to false to turn all coloring off.
 enabled = true

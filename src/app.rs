@@ -31,6 +31,7 @@ use self::manager::SourcesBox;
 use self::recall::Recall;
 use self::resize::Resize;
 use self::stats::StatsBox;
+use crate::clock::Clock;
 use crate::config::NamedSource;
 use crate::grid::Grid;
 use crate::highlight::Highlight;
@@ -167,6 +168,8 @@ pub struct App {
     notice: Option<Notice>,
     /// How log lines are colored (from the configuration file).
     theme: Theme,
+    /// Which time the clock in the tab bar shows.
+    clock: Clock,
     /// Sources named in the configuration file.
     named_sources: Vec<NamedSource>,
     /// Text marked in every window until cleared (set by `/` search, or `:highlight`).
@@ -218,6 +221,7 @@ impl App {
             prompt: PromptState::default(),
             notice: None,
             theme: Theme::builtin(),
+            clock: Clock::default(),
             named_sources: Vec::new(),
             highlight: None,
             session_name: None,

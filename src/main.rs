@@ -3,6 +3,7 @@ mod askpass;
 mod buffer;
 mod cli;
 mod clipboard;
+mod clock;
 mod command;
 mod completion;
 mod config;

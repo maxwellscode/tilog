@@ -4,6 +4,7 @@
 //! binary). It is read by the same code as the user's file, so there is one format and one
 //! parser, and `tilog --print-config` can print a complete, working example.
 
+use crate::clock::Clock;
 use std::env;
 use std::fs;
 use std::io::ErrorKind;
@@ -21,6 +22,9 @@ pub const DEFAULT_CONFIG: &str = include_str!("default_config.toml");
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// The clock in the tab bar: `"utc"` (the default) or `"local"`.
+    #[serde(default)]
+    pub clock: Clock,
     #[serde(default)]
     pub colors: Colors,
     #[serde(default, rename = "rule")]
@@ -210,5 +214,17 @@ mod tests {
             "a rule needs a pattern"
         );
         assert!(Config::parse("[[rule]]\npattern = 'x'\nscope = \"word\"\n").is_err());
+    }
+
+    #[test]
+    fn the_clock_is_utc_unless_the_file_says_local() {
+        assert_eq!(Config::parse("").unwrap().clock, Clock::Utc);
+        assert_eq!(Config::parse(DEFAULT_CONFIG).unwrap().clock, Clock::Utc);
+        assert_eq!(
+            Config::parse("clock = \"local\"").unwrap().clock,
+            Clock::Local
+        );
+        let err = format!("{:#}", Config::parse("clock = \"mars\"").unwrap_err());
+        assert!(err.contains("utc") && err.contains("local"), "{err}");
     }
 }

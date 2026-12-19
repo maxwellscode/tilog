@@ -293,7 +293,9 @@ more. Questions need OpenSSH 8.4 or later.
 .SH FILES
 .TP
 .I ~/.config/tilog/config.toml
-Colors, and named sources. \fBtilog \-\-print\-config\fR prints the defaults. The directory is
+Colors, named sources, and the clock in the tab bar: UTC by default, the machine's own time
+zone with \fBclock = "local"\fR (for logs written in local time).
+\fBtilog \-\-print\-config\fR prints the defaults. The directory is
 .I $XDG_CONFIG_HOME/tilog
 if that is set.
 .TP
