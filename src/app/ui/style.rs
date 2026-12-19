@@ -7,7 +7,7 @@
 //! A color of the terminal's own sixteen (`cyan`, `green`, `darkgray`) is whatever the theme
 //! makes of it, light on one and dark on the next; text on it can all but disappear. Each pair
 //! with a background has a contrast of about 7:1 or more. (PAUSED is the exception: the
-//! terminal's own yellow, as it always was.) Without color (`NO_COLOR`) a background becomes
+//! terminal's own yellow, not bold, so it stays quieter than FOLLOW.) Without color (`NO_COLOR`) a background becomes
 //! reverse video and bold stays, so all of it still stands out.
 
 use ratatui::style::{Color, Modifier, Style};
@@ -38,9 +38,12 @@ pub(in crate::app) const SELECTED_FRAME: Style = Style::new()
 /// The view follows the newest line: black on green (`#00af00`).
 pub(in crate::app) const FOLLOW: Style = bold(BLACK, Color::Indexed(34));
 
-/// The view stays where it is and new lines don't show: bold yellow text, no background.
-pub(in crate::app) const PAUSED: Style =
-    Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
+/// The view stays where it is and new lines don't show: yellow text, not bold and no
+/// background, so it is quieter than FOLLOW.
+/// It turns bold off, as it sits in the selected tile's bold frame and would take that on.
+pub(in crate::app) const PAUSED: Style = Style::new()
+    .fg(Color::Yellow)
+    .remove_modifier(Modifier::BOLD);
 
 /// A line between two tiles under the mouse, or being dragged: amber, and drawn dashed (see
 /// `resize::paint_border`), so it reads as something to grab, not as a selection.

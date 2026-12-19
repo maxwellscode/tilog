@@ -210,7 +210,8 @@ fn dashed(c: char) -> Option<char> {
     }
 }
 
-/// A box-drawing character: the lines and corners of a tile's frame.
+/// A character of a tile's frame: its thin lines and corners. Not the heavy `┃` `━` of a
+/// scrollbar, which sits on the frame but belongs to the tile.
 fn is_frame_char(c: char) -> bool {
-    ('\u{2500}'..='\u{257F}').contains(&c)
+    matches!(c, '─' | '│' | '┌' | '┐' | '└' | '┘')
 }
