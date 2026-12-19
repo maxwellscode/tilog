@@ -170,7 +170,9 @@ fn logfmt(text: &str) -> Option<String> {
         };
         let lower = key.to_ascii_lowercase();
         if LEVEL_FIELDS.contains(&lower.as_str()) && level.is_none() {
-            level = Some(unquote(value).to_ascii_uppercase());
+            // As written: filters and search read the full line, so `WARN` shown for `warn`
+            // would be text that can't be found.
+            level = Some(unquote(value));
         } else if MESSAGE_FIELDS.contains(&lower.as_str()) && message.is_none() {
             message = Some(unquote(value));
         } else {
@@ -261,7 +263,7 @@ fn json(text: &str) -> Option<Short> {
                 Ok(31..=40) => "WARN".to_string(),
                 Ok(41..=50) => "ERROR".to_string(),
                 Ok(_) => "FATAL".to_string(),
-                Err(_) => unquote(value).to_ascii_uppercase(),
+                Err(_) => unquote(value),
             });
             continue;
         }
@@ -418,7 +420,7 @@ mod tests {
             short(
                 r#"2026-10-03T08:14:00.101264873Z level=info msg="starting orders-worker" version=2.3.1 queue=orders"#
             ),
-            "08:14:00 INFO starting orders-worker version=2.3.1 queue=orders"
+            "08:14:00 info starting orders-worker version=2.3.1 queue=orders"
         );
         // Not logfmt after all: shown as it is, after the time.
         assert_eq!(
@@ -433,7 +435,7 @@ mod tests {
             short(
                 r#"{"time":"2026-10-03T08:14:03.412Z","level":"info","pid":1,"hostname":"web-7","reqId":"r-1a01","method":"GET","statusCode":200,"msg":"request completed"}"#
             ),
-            "08:14:03 INFO request completed reqId=r-1a01 method=GET statusCode=200"
+            "08:14:03 info request completed reqId=r-1a01 method=GET statusCode=200"
         );
         assert_eq!(
             short(
@@ -484,13 +486,29 @@ mod tests {
     #[test]
     fn a_merged_label_stays_in_front() {
         let lines = vec!["api │ 2026-10-03T08:14:00Z level=warn msg=slow".to_string()];
-        assert_eq!(rows(lines, 6), ["api │ 08:14:00 WARN slow"]);
+        assert_eq!(rows(lines, 6), ["api │ 08:14:00 warn slow"]);
     }
 
     #[test]
     fn plain_lines_are_kept() {
         for text in ["", "hello", "   at x.y", "{", "\"", "k=\"open"] {
             assert_eq!(line(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_level_is_shown_as_written_so_a_filter_for_it_finds_it() {
+        for line in [
+            r#"2026-10-03T08:15:58Z level=warn msg="slow consumer" queue=orders"#,
+            r#"{"time":"2026-10-03T08:15:58Z","level":"warn","msg":"slow consumer"}"#,
+            r#"2026-10-03T08:15:58Z level=WARN msg="slow consumer""#,
+        ] {
+            let shown = short(line);
+            let level = shown.split(' ').nth(1).unwrap();
+            assert!(
+                line.contains(level),
+                "{shown} shows {level}, which {line} doesn't hold"
+            );
         }
     }
 }

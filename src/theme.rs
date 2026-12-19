@@ -7,6 +7,7 @@
 
 use std::mem;
 use std::ops::Range;
+use std::sync::LazyLock;
 
 use anyhow::{Result, anyhow};
 use ratatui::style::{Color, Modifier, Style};
@@ -94,6 +95,7 @@ impl Theme {
 
     /// Paints every rule over `styles` (one entry per character of `text`).
     fn paint(&self, text: &str, starts: &[usize], styles: &mut [Style]) {
+        self.paint_bare_level(text, starts, styles);
         for rule in &self.rules {
             paint_matches(
                 &rule.regex,
@@ -106,6 +108,51 @@ impl Theme {
         }
     }
 }
+
+impl Theme {
+    /// The level right after a time of day, as the short view writes it (`08:14:00 warn slow
+    /// consumer`): the rules color a level written as a field (`level=warn`), and in the short
+    /// view the field name is gone. It gets the color the rules give `level=<word>`, so a
+    /// configured color applies here too. Painted first: any rule still paints over it.
+    fn paint_bare_level(&self, text: &str, starts: &[usize], styles: &mut [Style]) {
+        let Some(word) = BARE_LEVEL.captures(text).and_then(|c| c.name("v")) else {
+            return;
+        };
+        let Some(style) = self.level_style(word.as_str()) else {
+            return;
+        };
+        for (slot, &start) in styles.iter_mut().zip(starts) {
+            if word.range().contains(&start) {
+                *slot = slot.patch(style);
+            }
+        }
+    }
+
+    /// The style the rules give the value of `level=<word>`, if any.
+    fn level_style(&self, word: &str) -> Option<Style> {
+        let probe = format!("level={word}");
+        let starts = char_starts(&probe);
+        let mut styles = vec![Style::default(); starts.len()];
+        for rule in &self.rules {
+            paint_matches(
+                &rule.regex,
+                &probe,
+                &starts,
+                &mut styles,
+                rule.style,
+                rule.whole_line,
+            );
+        }
+        let style = styles["level=".len()];
+        (style != Style::default()).then_some(style)
+    }
+}
+
+/// A word right after a time of day at the start of a row (a date may come before the time).
+static BARE_LEVEL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}(?:[.,]\d+)? (?P<v>[A-Za-z]{3,8})\b")
+        .expect("a valid regex")
+});
 
 impl Rule {
     fn compile(config: &RuleConfig) -> Result<Self> {
@@ -554,5 +601,30 @@ mod tests {
         let theme = theme("[colors]\nenabled = false\n");
         let line = render_row("ERROR everywhere", &theme, None, 0, 0, 100, None);
         assert_eq!(line.spans.len(), 1);
+    }
+
+    #[test]
+    fn a_bare_level_after_the_time_gets_the_color_of_its_level_field() {
+        let theme = Theme::builtin();
+        let color_of = |text: &str, word: &str| {
+            let line = render_row(text, &theme, None, 0, 0, 100, None);
+            line.spans
+                .iter()
+                .find(|span| span.content.as_ref() == word)
+                .and_then(|span| span.style.fg)
+        };
+        assert_eq!(
+            color_of("08:14:00 warn slow consumer", "warn"),
+            Some(Color::Yellow)
+        );
+        assert_eq!(color_of("08:14:00 error failed", "error"), Some(Color::Red));
+        assert_eq!(
+            color_of("2026-10-04 00:00:01 info two", "info"),
+            Some(Color::Green)
+        );
+        assert_eq!(color_of("08:14:00.123 debug x", "debug"), Some(Color::Gray));
+        // A word that is no level, or a level in the middle, stays as it is.
+        assert_eq!(color_of("08:14:00 server warn", "server warn"), None);
+        assert_eq!(color_of("08:14:00 server warn", "warn"), None);
     }
 }
