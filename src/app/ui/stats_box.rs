@@ -106,11 +106,14 @@ impl App {
         // The cells before the bar, the errors and warnings in their colors.
         let counted = |cells: [&str; 7], colored: bool| -> Vec<Span<'static>> {
             let [tile, lines, errors, warns, size, span, share] = cells;
-            let color = |fg| {
-                if colored {
-                    Style::new().fg(fg)
-                } else {
+            // A count in its color; none is a gray `0`: counted, and nothing to look at.
+            let color = |count: &str, fg| {
+                if !colored {
                     Style::new()
+                } else if count == "0" {
+                    Style::new().dark_gray()
+                } else {
+                    Style::new().fg(fg)
                 }
             };
             vec![
@@ -118,9 +121,9 @@ impl App {
                     "{:<tile_width$} {lines:>LINES$} ",
                     ellipsize_end(tile, tile_width)
                 )),
-                Span::styled(format!("{errors:>ERRORS$}"), color(ERROR_COLOR)),
+                Span::styled(format!("{errors:>ERRORS$}"), color(errors, ERROR_COLOR)),
                 Span::raw(" "),
-                Span::styled(format!("{warns:>WARNS$}"), color(WARNING_COLOR)),
+                Span::styled(format!("{warns:>WARNS$}"), color(warns, WARNING_COLOR)),
                 Span::raw(format!(" {size:>SIZE$} {span:>SPAN$} {share:>SHARE$}")),
             ]
         };
@@ -173,8 +176,7 @@ fn whole_of(stats_box: &crate::app::stats::StatsBox) -> u64 {
     }
 }
 
-/// A row's cells: `&CacheWarmup  61  2  5  5.1 KiB  10m  9%`, and the note. No errors or
-/// warnings leave their cell empty, so the ones there are stand out.
+/// A row's cells: `&CacheWarmup  61  2  5  5.1 KiB  10m  9%`, and the note.
 fn cells(row: &StatsRow, whole: u64) -> [String; 8] {
     let stats = &row.stats;
     let span = if stats.span_ms > 0 {
@@ -191,18 +193,11 @@ fn cells(row: &StatsRow, whole: u64) -> [String; 8] {
     } else {
         ""
     };
-    let some = |count: u64| {
-        if count > 0 {
-            thousands(count)
-        } else {
-            String::new()
-        }
-    };
     [
         row.label.clone(),
         thousands(stats.lines),
-        some(stats.errors),
-        some(stats.warnings),
+        thousands(stats.errors),
+        thousands(stats.warnings),
         bytes_text(stats.bytes as f64),
         span,
         share_text(stats.lines, whole),

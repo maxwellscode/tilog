@@ -222,7 +222,8 @@ Mark text in every tile, like a search with flags. Without text it clears the ma
 .TP
 \fB:goto\fR \fIline\fR|\fItime\fR|\fB\-5m\fR|\fB#\fImarker\fR
 Jump to a line number, to a marker (\fB:goto #deploy\fR, see \fB:marker\fR), or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
-or after that time is shown. With a sign, the jump is from the line you are looking at (the
+or after that time is shown. On the overview, a time or a marker moves every source there (as
+\fB:sync\fR would, with clock offsets for a moment with a date). With a sign, the jump is from the line you are looking at (the
 marked one, else the first shown): \fB\-5m\fR goes five minutes back, \fB+30s\fR thirty seconds
 on; \fBh\fR, \fBm\fR, \fBs\fR and \fBms\fR work.
 .TP

@@ -75,6 +75,11 @@ impl When {
         }
     }
 
+    /// The moment, if it has a date; a time of day alone is a moment only on a log's day.
+    pub fn moment(&self) -> Option<i64> {
+        self.day_start.map(|day| day + self.time_of_day)
+    }
+
     /// The time of day it names, `08:16:00` (in the clock of the log).
     pub fn clock_text(&self) -> String {
         timestamp::utc_clock(self.time_of_day)

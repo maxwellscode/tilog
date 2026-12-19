@@ -63,6 +63,45 @@ impl App {
         }
     }
 
+    /// `:goto 08:16` and `:goto #deploy`: in a source tab the focused tile goes there; on the
+    /// overview every source does, since a moment is the same for all of them (with their
+    /// clock offsets, for a moment with a date).
+    pub(in crate::app) fn goto_moment(&mut self, when: &When) {
+        if self.tab > 0 {
+            self.goto_time(when);
+            return;
+        }
+        let (mut moved, mut without) = (0, 0);
+        for source in &mut self.sources {
+            if source.is_merged() {
+                continue;
+            }
+            let here = match when.moment() {
+                Some(ms) => When::at(ms - source.clock_offset_ms()),
+                None => *when,
+            };
+            match source.tile_mut(0).map(|tile| tile.jump_to_time(&here)) {
+                Some(Ok(_)) => moved += 1,
+                _ => without += 1,
+            }
+        }
+        let clock = when.clock_text();
+        let sources = |n: usize| format!("{n} {}", if n == 1 { "source" } else { "sources" });
+        match (moved, without) {
+            (0, 0) => self.error(NO_SOURCE),
+            (0, _) => self.error("the sources have no times to go to"),
+            (moved, 0) => self.info(format!(
+                "{} at {clock} (:follow all goes back to live)",
+                sources(moved)
+            )),
+            (moved, without) => self.info(format!(
+                "{} at {clock}, {} without times (:follow all goes back to live)",
+                sources(moved),
+                sources(without)
+            )),
+        }
+    }
+
     /// `:goto <time>`: the focused tile shows the line at or after that moment.
     pub(in crate::app) fn goto_time(&mut self, when: &When) {
         match self.with_target(|tile| tile.jump_to_time(when)) {

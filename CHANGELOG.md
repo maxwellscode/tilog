@@ -41,12 +41,13 @@ The first public version.
   lines or of the last 30 minutes by their timestamps, with a bar for each filter's share of the
   log (like `git show --stat`). Next to the whole log, a filter says what a kind of log line
   costs in storage. It counts the error and warning lines too (a stack trace with its entry),
-  and they are the red and orange start of each bar. The box is as wide as its longest name
+  and they are the red and orange start of each bar (none is a gray `0`). The box is as wide as its longest name
   needs.
 - `:marker deploy` sets a named moment, such as a phase of a rollout (`:marker deploy 08:16` at
   a time of the log; a bare `:marker` is called `marker`). Written `#deploy`, it stands where a
   time could: `:goto #deploy`, `:stats #deploy`, and for a phase `:stats #deploy..#verify` and
-  `:write #deploy..#verify deploy.txt`. The tab bar shows the newest one next to the clock,
+  `:write #deploy..#verify deploy.txt`. On the overview, `:goto #deploy` (and `:goto 08:16`)
+  moves every source there, with their clock offsets. The tab bar shows the newest one next to the clock,
   `#deploy +4m 12s`, and a click on it switches to the time it was set. `:marker clear deploy`
   removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.
   After a `#`, Tab completes the names. In the log, the line where a marker is (the first at or

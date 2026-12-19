@@ -88,7 +88,7 @@ impl App {
                 force,
                 between,
             } => self.write(&path, force, between.as_ref()),
-            Command::GotoTime(when) => self.goto_time(&when),
+            Command::GotoTime(when) => self.goto_moment(&when),
             Command::GotoBy(ms) => self.goto_by(ms),
             Command::Clear => self.clear(),
             Command::Filter { spec, all: true } => self.filter_everywhere(&spec),

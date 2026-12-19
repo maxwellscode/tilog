@@ -33,13 +33,13 @@ pub(super) enum Removing {
     All,
 }
 
-/// The line the last jump to a marker marked, so that removing the marker takes it away again.
+/// The lines the last jump to a marker marked (one per source, on the overview), so that
+/// removing the marker takes them away again.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct MarkerJump {
     pub name: String,
-    pub source: u64,
-    pub tile: usize,
-    pub rows: Range<u64>,
+    /// The source (by id), the tile in it, and the rows marked there.
+    pub marks: Vec<(u64, usize, Range<u64>)>,
 }
 
 /// One marker.
@@ -139,20 +139,24 @@ impl App {
             self.error(self.no_marker(name));
             return;
         };
-        self.goto_time(&at);
-        // Which line that marked, and where.
-        let (source, tile) = match self.tab.checked_sub(1) {
-            Some(source) => (source, self.target_index()),
-            None => (self.selected, 0),
+        self.goto_moment(&at);
+        // Which lines that marked, and where: the focused tile, or on the overview every
+        // source's main tile.
+        let tiles: Vec<(usize, usize)> = match self.tab.checked_sub(1) {
+            Some(source) => vec![(source, self.target_index())],
+            None => (0..self.sources.len()).map(|source| (source, 0)).collect(),
         };
-        self.marker_jump = self.sources.get(source).and_then(|s| {
-            let rows = s.tiles().get(tile)?.jump_mark()?;
-            Some(MarkerJump {
-                name: name.to_string(),
-                source: s.id(),
-                tile,
-                rows,
+        let marks = tiles
+            .into_iter()
+            .filter_map(|(source, tile)| {
+                let source = self.sources.get(source)?;
+                let rows = source.tiles().get(tile)?.jump_mark()?;
+                Some((source.id(), tile, rows))
             })
+            .collect();
+        self.marker_jump = Some(MarkerJump {
+            name: name.to_string(),
+            marks,
         });
     }
 
@@ -166,13 +170,15 @@ impl App {
             self.marker_jump = Some(jump);
             return;
         }
-        if let Some(tile) = self
-            .sources
-            .iter_mut()
-            .find(|s| s.id() == jump.source)
-            .and_then(|s| s.tile_mut(jump.tile))
-        {
-            tile.unmark(&jump.rows);
+        for (source, tile, rows) in &jump.marks {
+            if let Some(tile) = self
+                .sources
+                .iter_mut()
+                .find(|s| s.id() == *source)
+                .and_then(|s| s.tile_mut(*tile))
+            {
+                tile.unmark(rows);
+            }
         }
     }
 

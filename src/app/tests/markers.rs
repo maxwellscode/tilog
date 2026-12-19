@@ -181,3 +181,64 @@ fn the_line_where_a_marker_is_carries_its_name() {
     assert!(!row_of("minute 44").contains('#'), "after it");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn on_the_overview_a_marker_or_a_time_moves_every_source() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-overview-goto-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = App::new();
+    for name in ["api", "web"] {
+        let path = dir.join(format!("{name}.log"));
+        let content: String = (0..60)
+            .map(|m| format!("2026-10-03 08:{m:02}:00 INFO {name} minute {m}\n"))
+            .collect();
+        std::fs::write(&path, content).unwrap();
+        app.add_path(path.to_str().unwrap()).unwrap();
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while app.sources.iter().any(|s| s.main().total_lines() < 60) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    assert_eq!(app.tab, 0);
+
+    app.run_command_line("marker deploy 08:20");
+    app.run_command_line("goto #deploy");
+    assert_eq!(
+        info_text(&app),
+        "2 sources at 08:20:00 (:follow all goes back to live)"
+    );
+    let marked = |app: &App| -> Vec<bool> {
+        app.sources
+            .iter()
+            .map(|s| s.main().jump_mark().is_some())
+            .collect()
+    };
+    assert_eq!(marked(&app), [true, true]);
+    assert!(app.sources.iter().all(|s| !s.main().is_following()));
+
+    // Clearing the marker takes the marked line away in both.
+    app.run_command_line("marker clear deploy");
+    assert_eq!(marked(&app), [false, false]);
+
+    // A time does the same; in a source tab only that tile moves.
+    app.run_command_line("follow all");
+    app.run_command_line("goto 08:30");
+    assert!(info_text(&app).starts_with("2 sources at 08:30:00"));
+    app.run_command_line("follow all");
+    app.tab = 1;
+    app.run_command_line("goto 08:30");
+    assert_eq!(info_text(&app), "jumped to 08:30:00");
+    assert!(!app.sources[0].main().is_following());
+    assert!(
+        app.sources[1].main().is_following(),
+        "the other source stays"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
