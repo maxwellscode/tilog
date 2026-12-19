@@ -100,7 +100,7 @@ impl App {
             .and_then(|name| Session::load(name).ok())
             .map(comparable);
         match problems.first() {
-            None => self.info("continued where you left off"),
+            None => self.info("continued last session"),
             Some(first) => self.error(format!("continued, skipped {}: {first}", problems.len())),
         }
         Ok(())

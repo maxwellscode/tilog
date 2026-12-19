@@ -96,10 +96,12 @@ impl App {
                 .is_some_and(Tile::is_filter);
         if in_filter {
             return parts(&[
-                ("scroll, then n/N step from there", 0),
-                ("Tab, G: main tile back to live", 2),
+                (": command", 0),
+                ("/ search", 0),
+                ("& filter", 0),
+                ("n/N step from window", 0),
                 ("+/- size", 1),
-                ("? help", 0),
+                ("? help", 1),
             ]);
         }
         // `:` first: its menu shows every command, so it leads to everything else.
@@ -108,15 +110,18 @@ impl App {
                 (": command", 0),
                 ("/ search", 0),
                 ("& filter", 0),
-                ("? help", 0),
+                ("+/- size", 1),
+                ("? help", 1),
             ])
         } else {
             parts(&[
                 (": command", 0),
-                ("/ search", 1),
+                ("/ search", 0),
+                ("& filter", 0),
                 ("Enter open", 0),
-                ("? help", 0),
-                ("q quit", 1),
+                ("+/- size", 1),
+                ("? help", 1),
+                ("q quit", 0),
             ])
         }
     }

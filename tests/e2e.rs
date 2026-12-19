@@ -355,7 +355,7 @@ fn new_asks_to_save_and_continue_brings_back_what_was_open() {
     assert!(scratch.path("state/tilog/last.toml").exists());
 
     let tilog = Tilog::start(&scratch, &["--continue"]);
-    tilog.wait_for("continued where you left off");
+    tilog.wait_for("continued last session");
     tilog.wait_for("from the first log");
     tilog.wait_for("session both");
 }

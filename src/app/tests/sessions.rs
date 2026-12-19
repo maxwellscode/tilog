@@ -119,7 +119,7 @@ fn what_is_open_at_quit_comes_back_with_continue() {
     assert_eq!(again.sources.len(), 2);
     assert_eq!(again.tab, 2);
     assert_eq!(again.sources[1].tiles().len(), 2, "with its filter");
-    assert_eq!(info_text(&again), "continued where you left off");
+    assert_eq!(info_text(&again), "continued last session");
 
     // Nothing remembered yet: said plainly.
     let err = App::new().continue_from(&dir.join("empty")).unwrap_err();
