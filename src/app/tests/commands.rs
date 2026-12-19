@@ -344,12 +344,9 @@ fn tab_after_a_hash_completes_the_names_of_the_markers() {
     let candidates = &app.prompt.candidates;
     assert_eq!(candidates.items, ["#deploy", "#dns", "#drain"]);
     assert!(
-        candidates.notes[0].ends_with(" UTC · 0s ago"),
+        candidates.notes[0].ends_with(" UTC"),
         "{:?}",
         candidates.notes
     );
-    assert_eq!(
-        candidates.notes[1], "08:16:00",
-        "a time of the log has no age"
-    );
+    assert_eq!(candidates.notes[1], "08:16:00");
 }

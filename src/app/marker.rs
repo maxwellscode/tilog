@@ -271,19 +271,12 @@ impl App {
         }
     }
 
-    /// What the matches of Tab say beside a marker: `14:05:12 UTC · 12m 4s ago`, or the time
-    /// alone for one at a time of the log.
+    /// What the matches of Tab say beside a marker: its time, `14:05:12 UTC`, which tells
+    /// markers apart (how long ago is in the tab bar and the markers box).
     pub(super) fn marker_note(&self, name: &str) -> String {
-        let Some(marker) = self.marker(name) else {
-            return String::new();
-        };
-        let time = self.marker_time(marker);
-        let age = Self::marker_age(marker, timestamp::now_ms());
-        if age.is_empty() {
-            time
-        } else {
-            format!("{time} · {age} ago")
-        }
+        self.marker(name)
+            .map(|marker| self.marker_time(marker))
+            .unwrap_or_default()
     }
 
     /// When a marker is: `14:05:12 UTC` (in the clock of the tab bar) for one set now, the
