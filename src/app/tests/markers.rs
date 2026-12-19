@@ -85,7 +85,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     let out = dir.join("drain.txt");
     app.run_command_line(&format!("write #drain..#deploy {}", out.display()));
     assert!(
-        info_text(&app).starts_with("wrote 10 lines of #drain..#deploy to "),
+        info_text(&app).starts_with("wrote 10 lines (#drain 08:10:00 to #deploy 08:20:00) to "),
         "{}",
         info_text(&app)
     );
@@ -134,7 +134,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     app.stats_box = None;
     app.run_command_line(&format!("write -f 08:50..08:52 {}", out.display()));
     assert!(
-        info_text(&app).starts_with("wrote 2 lines of 08:50:00..08:52:00 to "),
+        info_text(&app).starts_with("wrote 2 lines (08:50:00 to 08:52:00) to "),
         "{}",
         info_text(&app)
     );

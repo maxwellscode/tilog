@@ -34,7 +34,9 @@ impl App {
                     " (the loaded part: a filter writes all its matches)"
                 };
                 let lines = count(lines, "line", "lines");
-                let of = between.map(|b| format!(" of {b}")).unwrap_or_default();
+                let of = between
+                    .map(|b| format!(" ({})", self.range_text(b)))
+                    .unwrap_or_default();
                 self.info(format!("wrote {lines}{of} to {shown}{note}"));
             }
             Some(Err(err)) if err.kind() == std::io::ErrorKind::AlreadyExists => {

@@ -7,7 +7,7 @@
 use super::text::{ellipsize_end, thousands};
 use crate::app::stats::StatsRow;
 use crate::app::{App, BORDER_ROWS};
-use crate::command::{Moment, StatsWindow};
+use crate::command::StatsWindow;
 use crate::tile::{bytes_text, span_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -50,20 +50,7 @@ impl App {
         let window = match &stats_box.window {
             StatsWindow::All => "all lines".to_string(),
             StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
-            // Each marker with its time, so that the range can be checked at a glance.
-            StatsWindow::Between(between) => {
-                let at = |moment: &Moment| match moment {
-                    Moment::Marker(name) => match self.marker(name) {
-                        Some(marker) => format!("#{name} {}", self.marker_clock(marker)),
-                        None => format!("#{name}"),
-                    },
-                    Moment::Time(when) => when.text(),
-                };
-                match &between.to {
-                    Some(to) => format!("{} to {}", at(&between.from), at(to)),
-                    None => format!("since {}", at(&between.from)),
-                }
-            }
+            StatsWindow::Between(between) => self.range_text(between),
         };
         let title = match &stats_box.scope {
             Some(source) => format!(" Log volume · {source} · {window} "),

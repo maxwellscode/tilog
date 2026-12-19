@@ -259,6 +259,22 @@ impl App {
         Some((from, to))
     }
 
+    /// A range said with each marker's time, so that it can be checked at a glance:
+    /// `#deploy 08:20:00 to #verify 08:40:00`, `since 08:10:00`.
+    pub(super) fn range_text(&self, between: &Between) -> String {
+        let at = |moment: &Moment| match moment {
+            Moment::Marker(name) => match self.marker(name) {
+                Some(marker) => format!("#{name} {}", self.marker_clock(marker)),
+                None => format!("#{name}"),
+            },
+            Moment::Time(when) => when.text(),
+        };
+        match &between.to {
+            Some(to) => format!("{} to {}", at(&between.from), at(to)),
+            None => format!("since {}", at(&between.from)),
+        }
+    }
+
     /// The time of one end of a range: the marker's, or the time as written.
     fn moment_time(&mut self, moment: &Moment) -> Option<When> {
         match moment {
