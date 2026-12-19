@@ -40,7 +40,8 @@ The first public version.
 - `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all
   lines or of the last 30 minutes by their timestamps, with a bar for each filter's share of the
   log (like `git show --stat`). Next to the whole log, a filter says what a kind of log line
-  costs in storage.
+  costs in storage. It counts the error and warning lines too (a stack trace with its entry),
+  and they are the red and orange start of each bar.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where
@@ -58,7 +59,8 @@ The first public version.
 - In WSL, a mouse selection is copied with Windows' `clip.exe` (found on the `PATH` or under `/mnt/c`), so it can be pasted in Windows.
   When only the terminal can be asked to copy, the message says so and how to select instead.
 - Tiles can be resized, in a source tab and on the overview: drag a border with the mouse, or
-  `+` / `-` / `=`. Sessions keep the sizes of a source tab.
+  `+` / `-` / `=`. Where two lines cross, a drag moves both. Sessions keep the sizes of a
+  source tab.
 - Exclude filters: `&!text` or `:filter -v text` keep the entries without the text.
 - Colors and other terminal escape sequences in the logs are removed as lines are read.
 - Search with highlight, `]` / `[` between error lines, `:goto` a line, a time or a step back or ahead in time (`-5m`, `+30s`), `:write` lines to

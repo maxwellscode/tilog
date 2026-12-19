@@ -1,5 +1,6 @@
-//! Drawing the log volume box (`Ctrl+G`, `:stats`): per tile its lines, their bytes, the time
-//! they span, and its share of the lines as a bar, like `git show --stat`. In a source tab the
+//! Drawing the log volume box (`Ctrl+G`, `:stats`): per tile its lines, how many of them are
+//! errors and warnings, their bytes, the time they span, and its share of the lines as a bar,
+//! like `git show --stat`, whose red and orange part are the errors and the warnings. In a source tab the
 //! share is of the main tile's lines (how much of the log a filter's lines are); on the overview,
 //! of all sources together.
 
@@ -10,7 +11,7 @@ use crate::app::{App, BORDER_ROWS};
 use crate::tile::{bytes_text, span_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Style, Stylize};
+use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 
@@ -20,13 +21,19 @@ const MAX_WIDTH: u16 = 110;
 const HEADER_ROWS: u16 = 1;
 /// Widths of the columns other than the tile, which gets what is left.
 const LINES: usize = 11;
+const ERRORS: usize = 7;
+const WARNS: usize = 7;
 const SIZE: usize = 9;
 const SPAN: usize = 8;
 const SHARE: usize = 5;
 const BAR: usize = 24;
 const NOTE: usize = 12;
 /// The spaces between the columns.
-const GAPS: usize = 6;
+const GAPS: usize = 8;
+/// The errors and warnings, in their counts and their part of a bar (fixed colors, see
+/// `style`): red `#d70000` and orange `#ff8700`.
+const ERROR_COLOR: Color = Color::Indexed(160);
+const WARNING_COLOR: Color = Color::Indexed(208);
 /// A bar's last cell, by eighths filled.
 const EIGHTHS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'];
 
@@ -54,14 +61,28 @@ impl App {
         );
 
         let inner_width = usize::from(area.width.saturating_sub(BORDER_ROWS));
-        let fixed = LINES + SIZE + SPAN + SHARE + BAR + NOTE + GAPS;
+        let fixed = LINES + ERRORS + WARNS + SIZE + SPAN + SHARE + BAR + NOTE + GAPS;
         let tile_width = inner_width.saturating_sub(fixed).max(8);
-        let row = |cells: [&str; 5]| {
-            let [tile, lines, size, span, share] = cells;
-            format!(
-                "{:<tile_width$} {lines:>LINES$} {size:>SIZE$} {span:>SPAN$} {share:>SHARE$}",
-                ellipsize_end(tile, tile_width),
-            )
+        // The cells before the bar, the errors and warnings in their colors.
+        let counted = |cells: [&str; 7], colored: bool| -> Vec<Span<'static>> {
+            let [tile, lines, errors, warns, size, span, share] = cells;
+            let color = |fg| {
+                if colored {
+                    Style::new().fg(fg)
+                } else {
+                    Style::new()
+                }
+            };
+            vec![
+                Span::raw(format!(
+                    "{:<tile_width$} {lines:>LINES$} ",
+                    ellipsize_end(tile, tile_width)
+                )),
+                Span::styled(format!("{errors:>ERRORS$}"), color(ERROR_COLOR)),
+                Span::raw(" "),
+                Span::styled(format!("{warns:>WARNS$}"), color(WARNING_COLOR)),
+                Span::raw(format!(" {size:>SIZE$} {span:>SPAN$} {share:>SHARE$}")),
+            ]
         };
 
         // What the shares are of: the main tile in a tab, all sources on the overview.
@@ -69,24 +90,33 @@ impl App {
             Some(_) => stats_box.rows.first().map_or(0, |row| row.stats.lines),
             None => stats_box.rows.iter().map(|row| row.stats.lines).sum(),
         };
-        let header = row(["tile", "lines", "size", "time", "share"]);
-        let mut text = vec![Line::from(header).dark_gray()];
+        let header = ["tile", "lines", "errors", "warns", "size", "time", "share"];
+        let mut text = vec![Line::from(counted(header, false)).dark_gray()];
         for (index, stats_row) in stats_box.rows.iter().enumerate() {
             let cells = cells(stats_row, whole);
-            let [tile, lines, size, span, share, note] = cells.each_ref().map(String::as_str);
-            let bar = bar(stats_row.stats.lines, whole);
+            let [tile, lines, errors, warns, size, span, share, note] =
+                cells.each_ref().map(String::as_str);
             // In a tab the main tile is the whole the others are measured against: a gray bar.
-            let bar_style = if stats_box.scope.is_some() && index == 0 {
-                Style::new().dark_gray()
+            let bar_color = if stats_box.scope.is_some() && index == 0 {
+                Color::DarkGray
             } else {
-                Style::new().cyan()
+                Color::Cyan
             };
-            let mut line = Line::from(vec![
-                Span::raw(row([tile, lines, size, span, share])),
-                Span::raw(" "),
-                Span::styled(format!("{bar:<BAR$}"), bar_style),
-                Span::raw(format!(" {note}")),
-            ]);
+            let stats = &stats_row.stats;
+            let parts = if self.no_color {
+                [(stats.lines, bar_color), (0, bar_color), (0, bar_color)]
+            } else {
+                [
+                    (stats.errors, ERROR_COLOR),
+                    (stats.warnings, WARNING_COLOR),
+                    (stats.lines, bar_color),
+                ]
+            };
+            let mut spans = counted([tile, lines, errors, warns, size, span, share], true);
+            spans.push(Span::raw(" "));
+            spans.extend(bar(parts, whole));
+            spans.push(Span::raw(format!(" {note}")));
+            let mut line = Line::from(spans);
             if stats_row.selected {
                 line = line.style(style::SELECTED_ROW);
             }
@@ -110,8 +140,9 @@ impl App {
     }
 }
 
-/// A row's cells: `&CacheWarmup  61  5.1 KiB  10m  9%`, and the note.
-fn cells(row: &StatsRow, whole: u64) -> [String; 6] {
+/// A row's cells: `&CacheWarmup  61  2  5  5.1 KiB  10m  9%`, and the note. No errors or
+/// warnings leave their cell empty, so the ones there are stand out.
+fn cells(row: &StatsRow, whole: u64) -> [String; 8] {
     let stats = &row.stats;
     let span = if stats.span_ms > 0 {
         span_text(stats.span_ms)
@@ -127,9 +158,18 @@ fn cells(row: &StatsRow, whole: u64) -> [String; 6] {
     } else {
         ""
     };
+    let some = |count: u64| {
+        if count > 0 {
+            thousands(count)
+        } else {
+            String::new()
+        }
+    };
     [
         row.label.clone(),
         thousands(stats.lines),
+        some(stats.errors),
+        some(stats.warnings),
         bytes_text(stats.bytes as f64),
         span,
         share_text(stats.lines, whole),
@@ -150,19 +190,63 @@ fn share_text(part: u64, whole: u64) -> String {
     }
 }
 
-/// `part` of `whole` as a bar `BAR` cells long at most, to an eighth of a cell.
-fn bar(part: u64, whole: u64) -> String {
-    if whole == 0 {
-        return String::new();
-    }
+/// Eighths of a bar `BAR` cells long that `part` of `whole` fills. Some lines, however few,
+/// show as a sliver, not as none.
+fn eighths(part: u64, whole: u64) -> usize {
     let eighths = (part.min(whole) as f64 / whole as f64 * (BAR * 8) as f64).round() as usize;
-    // Some lines, however few, show as a sliver, not as none.
-    let eighths = if part > 0 { eighths.max(1) } else { 0 };
-    let mut bar = "█".repeat(eighths / 8);
-    if !eighths.is_multiple_of(8) {
-        bar.push(EIGHTHS[eighths % 8]);
+    if part > 0 { eighths.max(1) } else { 0 }
+}
+
+/// A bar of `whole`, `BAR` cells long at most, to an eighth of a cell, made of `parts` one
+/// after the other: the errors, the warnings, and then the rest of the lines (whose count
+/// includes the other two), each in its color. Where a part ends inside a cell, the cell is
+/// split between the two colors, with the next part as its background.
+fn bar(parts: [(u64, Color); 3], whole: u64) -> Vec<Span<'static>> {
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    if whole > 0 {
+        // Where each part ends, in eighths from the start.
+        let [
+            (errors, error_color),
+            (warnings, warning_color),
+            (lines, color),
+        ] = parts;
+        let errors_end = eighths(errors, whole);
+        let warnings_end = (errors_end + eighths(warnings, whole)).min(BAR * 8);
+        let end = eighths(lines, whole).max(warnings_end);
+        let ends = [
+            (errors_end, error_color),
+            (warnings_end, warning_color),
+            (end, color),
+        ];
+        let color_at = |at: usize| {
+            ends.iter()
+                .find(|(part_end, _)| *part_end > at)
+                .map_or(color, |&(_, color)| color)
+        };
+        for cell in 0..end.div_ceil(8) {
+            let (from, to) = (cell * 8, cell * 8 + 8);
+            let fg = color_at(from);
+            let split = ends
+                .iter()
+                .map(|&(part_end, _)| part_end)
+                .find(|&part_end| part_end > from && part_end < to);
+            let (symbol, style) = match split {
+                None => ('█', Style::new().fg(fg)),
+                Some(at) if at < end => (
+                    EIGHTHS[at - from],
+                    Style::new().fg(fg).bg(color_at((to - 1).min(end - 1))),
+                ),
+                Some(at) => (EIGHTHS[at - from], Style::new().fg(fg)),
+            };
+            match spans.last_mut() {
+                Some(last) if last.style == style => last.content.to_mut().push(symbol),
+                _ => spans.push(Span::styled(symbol.to_string(), style)),
+            }
+        }
     }
-    bar
+    let used: usize = spans.iter().map(|span| span.content.chars().count()).sum();
+    spans.push(Span::raw(" ".repeat(BAR.saturating_sub(used))));
+    spans
 }
 
 #[cfg(test)]
@@ -180,10 +264,45 @@ mod tests {
             "a filter over more than is loaded"
         );
         assert_eq!(share_text(5, 0), "");
-        assert_eq!(bar(200, 200).chars().count(), BAR);
-        assert_eq!(bar(50, 200), "██████");
-        assert_eq!(bar(1, 96), "▎", "1/96 of 24 cells: two eighths of one");
-        assert_eq!(bar(1, 100_000), "▏", "a few lines still show");
-        assert_eq!(bar(0, 200), "");
+        assert_eq!(plain(200, 200), "█".repeat(BAR));
+        assert_eq!(plain(50, 200), "██████");
+        assert_eq!(plain(1, 96), "▎", "1/96 of 24 cells: two eighths of one");
+        assert_eq!(plain(1, 100_000), "▏", "a few lines still show");
+        assert_eq!(plain(0, 200), "");
+    }
+
+    /// A bar without errors or warnings, as text without its padding.
+    fn plain(part: u64, whole: u64) -> String {
+        let parts = [(0, Color::Red), (0, Color::Yellow), (part, Color::Cyan)];
+        let text: String = bar(parts, whole)
+            .iter()
+            .map(|s| s.content.as_ref())
+            .collect();
+        text.trim_end().to_string()
+    }
+
+    #[test]
+    fn errors_and_warnings_are_the_red_and_orange_start_of_a_bar() {
+        // 96 lines in 24 cells: 4 lines a cell. 8 errors, 6 warnings, 82 others.
+        let parts = [(8, Color::Red), (6, Color::Yellow), (96, Color::Cyan)];
+        let spans = bar(parts, 96);
+        let runs: Vec<(String, Style)> = spans
+            .iter()
+            .map(|span| (span.content.to_string(), span.style))
+            .collect();
+        assert_eq!(
+            runs,
+            [
+                ("██".to_string(), Style::new().fg(Color::Red)),
+                ("█".to_string(), Style::new().fg(Color::Yellow)),
+                // The warnings end half way into the fourth cell.
+                (
+                    "▌".to_string(),
+                    Style::new().fg(Color::Yellow).bg(Color::Cyan)
+                ),
+                ("█".repeat(20), Style::new().fg(Color::Cyan)),
+                (String::new(), Style::new()),
+            ]
+        );
     }
 }

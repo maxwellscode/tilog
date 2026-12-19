@@ -1,8 +1,10 @@
-//! What counts as an error line, for the `[` and `]` keys that jump between them.
+//! What counts as an error line, for the `[` and `]` keys that jump between them, and what
+//! counts as a warning, for the log volume box.
 //!
 //! It is the same idea as the built-in color rules: a severe level in any of the common
 //! spellings (`ERROR`, `level=error`, `"level":50`, nginx's `[crit]`, klog's `E1003`), or an
-//! HTTP 5xx status. Warnings are not included: they are too frequent to jump between.
+//! HTTP 5xx status. Warnings are not something `[` and `]` stop at: they are too frequent to
+//! jump between.
 
 use std::sync::LazyLock;
 
@@ -19,12 +21,45 @@ const PATTERN: &str = concat!(
     r#"|"\s5\d\d\s"#,
 );
 
+/// A warning in the same spellings: `WARN`, `level=warning`, `"level":40`, `[warn]`, klog's
+/// `W1003`, or an HTTP 4xx status.
+const WARNING_PATTERN: &str = concat!(
+    r"\b(?:WARN|WARNING)\b",
+    r#"|(?i:\b(?:level|lvl|severity)["']?\s*[=:]\s*["']?warn(?:ing)?\b)"#,
+    r"|\[warn\]",
+    r#"|"level"\s*:\s*40\b"#,
+    r"|^W\d{4} ",
+    r#"|"\s4\d\d\s"#,
+);
+
 static SEVERE: LazyLock<Highlight> =
     LazyLock::new(|| Highlight::new(PATTERN, true, false).expect("the severity pattern is valid"));
+
+static WARNING: LazyLock<Highlight> = LazyLock::new(|| {
+    Highlight::new(WARNING_PATTERN, true, false).expect("the warning pattern is valid")
+});
 
 /// Matches the lines worth jumping to.
 pub fn errors() -> &'static Highlight {
     &SEVERE
+}
+
+/// How bad a line says it is, as far as the log volume box cares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Error,
+    Warning,
+}
+
+/// The level of `line`: an error wins over a warning, and most lines are neither.
+pub fn level(line: &str) -> Option<Level> {
+    if SEVERE.is_match(line) {
+        Some(Level::Error)
+    } else if WARNING.is_match(line) {
+        Some(Level::Warning)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -59,5 +94,24 @@ mod tests {
         ] {
             assert!(!errors().is_match(line), "{line}");
         }
+    }
+
+    #[test]
+    fn warnings_in_the_common_spellings_and_errors_first() {
+        for line in [
+            "2026-10-03 08:16:51 WARN [x] slow",
+            "2026-10-03 08:16:51 WARNING slow",
+            "ts=1 level=warn msg=slow",
+            r#"{"level":"warning","msg":"slow"}"#,
+            r#"{"level":40,"msg":"slow"}"#,
+            "2026/10/03 08:14:00 [warn] 1#1: slow",
+            "W1003 08:14:00.1 controller.go:1] slow",
+            r#"10.0.0.1 - - [03/Oct/2026:08:14:00 +0000] "GET /x HTTP/1.1" 404 12"#,
+        ] {
+            assert_eq!(level(line), Some(Level::Warning), "{line}");
+        }
+        assert_eq!(level("ERROR after a WARN"), Some(Level::Error));
+        assert_eq!(level("INFO a warning in prose"), None);
+        assert_eq!(level("retrying with warn_count=3"), None);
     }
 }

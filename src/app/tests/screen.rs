@@ -111,6 +111,23 @@ fn tiles_of_a_source_tab_resize_with_keys_and_mouse_and_keep_their_size_in_a_ses
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 70, 11);
     assert_eq!(heights(&app), [20, 20]);
 
+    // Where the line down meets the line between the filters, a drag moves both.
+    let main_width = |app: &App| app.areas(screen).tiles[0].width;
+    let before = main_width(&app);
+    assert!(mouse(&mut app, MouseEventKind::Moved, 45, 21));
+    assert_eq!(app.resize_lines().len(), 2, "both lines are highlighted");
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 45, 21);
+    mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 55, 11);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 55, 11);
+    assert_eq!(heights(&app), [10, 30]);
+    assert_eq!(main_width(&app), before + 10);
+    // And a double click there evens both out.
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 55, 11);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 55, 11);
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 55, 11);
+    assert_eq!(heights(&app), [20, 20]);
+    assert_eq!(main_width(&app), before);
+
     // Sizes go into a session and come back from it.
     press(&mut app, '-');
     let session = app.snapshot();

@@ -1,5 +1,5 @@
 //! Resizing tiles, in a source tab and on the overview: dragging the line between two tiles
-//! with the mouse (a double click evens it out again), `+` / `-` on the selected tile and `=`,
+//! with the mouse (where two lines cross, both at once; a double click evens it out again), `+` / `-` on the selected tile and `=`,
 //! and the highlight on the line under the mouse. The sizes themselves are kept in
 //! `split::Split` for a source tab and in `grid::Grid` for the overview.
 
@@ -15,16 +15,17 @@ use std::time::{Duration, Instant};
 /// Two presses on the same line within this time are a double click.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
-/// What the mouse is doing with the lines between tiles.
+/// What the mouse is doing with the lines between tiles. Where a line across and a line down
+/// meet, the mouse holds both: one or two lines, never two that run the same way.
 #[derive(Default)]
 pub(super) struct Resize {
-    /// The line under the mouse, drawn highlighted.
-    hover: Option<Border>,
-    /// The line being dragged, and how far the mouse grabbed it from where it is (a drag
-    /// keeps that distance, so the line does not jump to the pointer).
-    drag: Option<(Border, i32)>,
-    /// The last press on a line, to notice a double click.
-    last_press: Option<(Border, Instant)>,
+    /// The lines under the mouse, drawn highlighted.
+    hover: Vec<Border>,
+    /// The lines being dragged, and how far the mouse grabbed each from where it is (a drag
+    /// keeps that distance, so a line does not jump to the pointer).
+    drag: Vec<(Border, i32)>,
+    /// The last press on lines, to notice a double click.
+    last_press: Option<(Vec<Border>, Instant)>,
 }
 
 impl App {
@@ -79,11 +80,14 @@ impl App {
     /// goes on to the tiles; otherwise whether the screen needs drawing again. A mouse that
     /// merely moves only needs that when the highlighted line changes.
     pub(super) fn on_border_mouse(&mut self, mouse: MouseEvent, areas: &Areas) -> Option<bool> {
-        let at = areas
-            .borders
-            .iter()
-            .find(|(_, rect)| rect.contains(Position::new(mouse.column, mouse.row)))
-            .map(|&(border, _)| border);
+        let position = Position::new(mouse.column, mouse.row);
+        let mut at: Vec<Border> = Vec::new();
+        for &(border, rect) in &areas.borders {
+            let same_way = |b: &Border| b.is_horizontal() == border.is_horizontal();
+            if rect.contains(position) && !at.iter().any(same_way) {
+                at.push(border);
+            }
+        }
         // Where the mouse is, along the axis a line moves on.
         let along = |border: Border| {
             if border.is_horizontal() {
@@ -100,31 +104,47 @@ impl App {
                 Some(changed)
             }
             MouseEventKind::Down(MouseButton::Left) => {
-                let border = at?;
+                if at.is_empty() {
+                    return None;
+                }
                 self.selection = None;
                 let now = Instant::now();
-                let double = self.resize.last_press.is_some_and(|(last, when)| {
-                    last == border && now.duration_since(when) < DOUBLE_CLICK
+                let double = self.resize.last_press.as_ref().is_some_and(|(last, when)| {
+                    *last == at && now.duration_since(*when) < DOUBLE_CLICK
                 });
                 if double {
-                    self.even_border(border);
+                    for &border in &at {
+                        self.even_border(border);
+                    }
                     self.resize.last_press = None;
-                    self.resize.drag = None;
+                    self.resize.drag.clear();
                 } else {
-                    let now_at = self.border_position(border, areas);
-                    self.resize.drag = Some((border, i32::from(now_at) - along(border)));
-                    self.resize.last_press = Some((border, now));
+                    self.resize.drag = at
+                        .iter()
+                        .map(|&border| {
+                            let now_at = self.border_position(border, areas);
+                            (border, i32::from(now_at) - along(border))
+                        })
+                        .collect();
+                    self.resize.last_press = Some((at, now));
                 }
                 Some(true)
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                let (border, offset) = self.resize.drag?;
-                let to = u16::try_from((along(border) + offset).max(0)).unwrap_or(u16::MAX);
-                self.drag_border(border, areas, to);
+                if self.resize.drag.is_empty() {
+                    return None;
+                }
+                for (border, offset) in self.resize.drag.clone() {
+                    let to = u16::try_from((along(border) + offset).max(0)).unwrap_or(u16::MAX);
+                    self.drag_border(border, areas, to);
+                }
                 Some(true)
             }
             MouseEventKind::Up(MouseButton::Left) => {
-                self.resize.drag.take()?;
+                if self.resize.drag.is_empty() {
+                    return None;
+                }
+                self.resize.drag.clear();
                 self.resize.hover = at;
                 Some(true)
             }
@@ -162,20 +182,19 @@ impl App {
         }
     }
 
-    /// Draws the line under the mouse (or the one being dragged) highlighted, so it is clear
+    /// The lines under the mouse, or being dragged.
+    pub(super) fn resize_lines(&self) -> Vec<Border> {
+        if self.resize.drag.is_empty() {
+            self.resize.hover.clone()
+        } else {
+            self.resize.drag.iter().map(|&(border, _)| border).collect()
+        }
+    }
+
+    /// Draws the lines under the mouse (or the ones being dragged) highlighted, so it is clear
     /// that it can be grabbed. Only the frame characters change, not the titles on them.
     pub(super) fn paint_border(&self, frame: &mut Frame, areas: &Areas) {
-        let Some(border) = self
-            .resize
-            .drag
-            .map(|(border, _)| border)
-            .or(self.resize.hover)
-        else {
-            return;
-        };
-        let Some(&(_, rect)) = areas.borders.iter().find(|(b, _)| *b == border) else {
-            return;
-        };
+        let lines = self.resize_lines();
         // Without color, reverse video shows it as clearly.
         let style = if self.no_color {
             Style::new().reversed()
@@ -183,13 +202,20 @@ impl App {
             style::GRABBED_LINE
         };
         let buffer = frame.buffer_mut();
-        for y in rect.top()..rect.bottom() {
-            for x in rect.left()..rect.right() {
-                let Some(cell) = buffer.cell_mut((x, y)) else {
-                    continue;
-                };
-                if cell.symbol().chars().next().is_some_and(is_frame_char) {
-                    cell.set_style(style);
+        let rects = areas
+            .borders
+            .iter()
+            .filter(|(border, _)| lines.contains(border))
+            .map(|&(_, rect)| rect);
+        for rect in rects {
+            for y in rect.top()..rect.bottom() {
+                for x in rect.left()..rect.right() {
+                    let Some(cell) = buffer.cell_mut((x, y)) else {
+                        continue;
+                    };
+                    if cell.symbol().chars().next().is_some_and(is_frame_char) {
+                        cell.set_style(style);
+                    }
                 }
             }
         }

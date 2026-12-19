@@ -6,6 +6,7 @@
 //! read the next week as on a live stream.
 
 use crate::lines::Lines;
+use crate::severity::{self, Level};
 use crate::timestamp;
 
 use super::{Content, Tile};
@@ -19,6 +20,10 @@ pub struct Stats {
     pub lines: u64,
     /// Bytes as in the log file: each line and its newline.
     pub bytes: u64,
+    /// Of those, the lines of error entries and of warning entries (a stack trace counts with
+    /// the line it belongs to).
+    pub errors: u64,
+    pub warnings: u64,
     /// Milliseconds the counted lines span; 0 when fewer than two times were found.
     pub span_ms: i64,
     /// Whether the counted lines hold only part of what was asked for: older lines aren't
@@ -33,9 +38,12 @@ impl Tile {
     /// that many milliseconds before the newest time in the tile.
     pub fn stats(&self, last_ms: Option<i64>) -> Stats {
         let now = timestamp::now_ms();
-        let Counted { mut stats, covered } = count(self.content.lines(), last_ms, |line| {
-            timestamp::parse(line, now)
-        });
+        let Counted { mut stats, covered } = count(
+            self.content.lines(),
+            last_ms,
+            |line| timestamp::parse(line, now),
+            severity::level,
+        );
         let limited = matches!(&self.content, Content::Filter(view) if view.is_limited());
         stats.scanning = matches!(&self.content, Content::Filter(view) if view.is_scanning());
         // Older lines on disk matter only when the window asked for reaches back to them.
@@ -53,16 +61,20 @@ struct Counted {
 
 /// Counts from the newest line back. A line without a time (a stack trace's `at ...`) belongs
 /// to the nearest line above it that has one, so its bytes are kept aside until that line
-/// decides whether the entry is inside the window.
+/// decides whether the entry is inside the window, and takes on its level.
 fn count(
     lines: &dyn Lines,
     last_ms: Option<i64>,
     time_of: impl Fn(&str) -> Option<i64>,
+    level_of: impl Fn(&str) -> Option<Level>,
 ) -> Counted {
     let (first, mut end) = (lines.first_seq(), lines.end_seq());
     let mut stats = Stats::default();
     let (mut newest, mut oldest) = (None::<i64>, None::<i64>);
     let (mut waiting_lines, mut waiting_bytes) = (0u64, 0u64);
+    // The levels of the waiting lines themselves, for lines above the first time, which have
+    // no entry to take one from.
+    let (mut waiting_errors, mut waiting_warnings) = (0u64, 0u64);
     while end > first {
         let from = end.saturating_sub(CHUNK as u64).max(first);
         let rows = lines.range(from, (end - from) as usize);
@@ -74,6 +86,11 @@ fn count(
             let Some(time) = time_of(row) else {
                 waiting_lines += 1;
                 waiting_bytes += bytes;
+                match level_of(row) {
+                    Some(Level::Error) => waiting_errors += 1,
+                    Some(Level::Warning) => waiting_warnings += 1,
+                    None => {}
+                }
                 continue;
             };
             let newest = *newest.get_or_insert(time);
@@ -84,9 +101,15 @@ fn count(
                     covered: true,
                 };
             }
+            match level_of(row) {
+                Some(Level::Error) => stats.errors += waiting_lines + 1,
+                Some(Level::Warning) => stats.warnings += waiting_lines + 1,
+                None => {}
+            }
             stats.lines += waiting_lines + 1;
             stats.bytes += waiting_bytes + bytes;
             (waiting_lines, waiting_bytes) = (0, 0);
+            (waiting_errors, waiting_warnings) = (0, 0);
             oldest = Some(oldest.map_or(time, |oldest: i64| oldest.min(time)));
         }
         end = from;
@@ -94,6 +117,8 @@ fn count(
     // Lines above the first time belong to an entry whose start isn't loaded; count them.
     stats.lines += waiting_lines;
     stats.bytes += waiting_bytes;
+    stats.errors += waiting_errors;
+    stats.warnings += waiting_warnings;
     if let (Some(newest), Some(oldest)) = (newest, oldest) {
         stats.span_ms = newest - oldest;
     }
@@ -177,7 +202,7 @@ mod tests {
     #[test]
     fn counts_every_line_with_its_newline_over_the_span_of_its_times() {
         let rows = Rows(vec!["0 a", "60 bb", "  at x", "120 ccc"]);
-        let counted = count(&rows, None, seconds);
+        let counted = count(&rows, None, seconds, severity::level);
         assert_eq!(counted.stats.lines, 4);
         assert_eq!(counted.stats.bytes, 4 + 6 + 7 + 8);
         assert_eq!(counted.stats.span_ms, 120_000);
@@ -187,7 +212,7 @@ mod tests {
     #[test]
     fn a_window_keeps_the_newest_entries_with_their_untimed_lines() {
         let rows = Rows(vec!["0 old", "  at old", "100 new", "  at new", "130 last"]);
-        let counted = count(&rows, Some(60_000), seconds);
+        let counted = count(&rows, Some(60_000), seconds, severity::level);
         assert_eq!(counted.stats.lines, 3, "100 new, its trace line, 130 last");
         assert_eq!(counted.stats.bytes, 8 + 9 + 9);
         assert_eq!(
@@ -200,22 +225,39 @@ mod tests {
     #[test]
     fn a_window_longer_than_the_log_spans_only_the_log() {
         let rows = Rows(vec!["0 a", "30 b"]);
-        let counted = count(&rows, Some(3_600_000), seconds);
+        let counted = count(&rows, Some(3_600_000), seconds, severity::level);
         assert_eq!(counted.stats.span_ms, 30_000);
         assert!(!counted.covered);
     }
 
     #[test]
     fn without_times_there_is_no_span() {
-        let stats = count(&Rows(vec!["a", "b"]), None, seconds).stats;
+        let stats = count(&Rows(vec!["a", "b"]), None, seconds, severity::level).stats;
         assert_eq!((stats.lines, stats.bytes, stats.span_ms), (2, 4, 0));
+    }
+
+    #[test]
+    fn errors_and_warnings_count_with_their_untimed_lines() {
+        let rows = Rows(vec![
+            "  WARN orphan",
+            "0 INFO a",
+            "10 ERROR b",
+            "  at x",
+            "  at y",
+            "20 WARN c",
+            "30 INFO d",
+        ]);
+        let stats = count(&rows, None, seconds, severity::level).stats;
+        assert_eq!((stats.lines, stats.errors, stats.warnings), (7, 3, 2));
+        let last = count(&rows, Some(15_000), seconds, severity::level).stats;
+        assert_eq!((last.lines, last.errors, last.warnings), (2, 0, 1));
     }
 
     #[test]
     fn reads_more_than_one_chunk() {
         let rows = Rows(vec!["5 x"; CHUNK * 2 + 3]);
         assert_eq!(
-            count(&rows, None, seconds).stats.lines,
+            count(&rows, None, seconds, severity::level).stats.lines,
             (CHUNK * 2 + 3) as u64
         );
     }

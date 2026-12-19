@@ -68,16 +68,17 @@ In a filter tile, `n` / `N` step through its matches and the main tile shows eac
 its place in the file.
 
 How much storage does a kind of log line cost? Filter on it, then `:stats 30min` opens a box with
-the lines and bytes of every tile in the last 30 minutes (`Ctrl+G`: all lines), and each filter's
-share of the log as a bar. The time comes from the timestamps in the lines, so it works on last
-week's file as well as live:
+the lines and bytes of every tile in the last 30 minutes (`Ctrl+G`: all lines), how many of them
+are errors and warnings, and each filter's share of the log as a bar, with the errors in red and
+the warnings in orange at its start. The time comes from the timestamps in the lines, so it
+works on last week's file as well as live:
 
 ```text
-┌ Log volume · api.log · last 30m ─────────────────────────────────────────────┐
-│tile                     lines      size     time share                        │
-│api.log                  1,981   142 KiB      30m  100% ████████████████████████│
-│&CacheWarmup               181    15 KiB      30m    9% ██▏                     │
-└ r count again · q close ─────────────────────────────────────────────────────┘
+┌ Log volume · api.log · last 30m ─────────────────────────────────────────────────────────────┐
+│tile                     lines  errors   warns      size     time share                        │
+│api.log                  1,981      42     120   142 KiB      30m  100% ████████████████████████│
+│&CacheWarmup               181              12    15 KiB      30m    9% ██▏                     │
+└ r count again · q close ─────────────────────────────────────────────────────────────────────┘
 ```
 
 Lines are drawn short, so that a narrow tile still shows what happened: the time of day instead
