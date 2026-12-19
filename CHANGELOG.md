@@ -41,7 +41,11 @@ The first public version.
   lines or of the last 30 minutes by their timestamps, with a bar for each filter's share of the
   log (like `git show --stat`). Next to the whole log, a filter says what a kind of log line
   costs in storage. It counts the error and warning lines too (a stack trace with its entry),
-  and they are the red and orange start of each bar.
+  and they are the red and orange start of each bar. The box is as wide as its longest name
+  needs.
+- `:marker` sets a moment to count from, such as the start of a rollout (`:marker 08:16` at a
+  time of the log, `:marker clear` removes it). The tab bar shows the time since it next to the
+  clock, and `:stats marker` counts the lines from it on.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where

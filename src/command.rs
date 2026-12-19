@@ -68,14 +68,27 @@ pub enum Command {
     Load(String),
     /// Close every source and start over (asking first if there are unsaved changes).
     New,
-    /// How much log the focused tile's lines make and how fast it grows; with a duration, over
-    /// the last that many milliseconds only.
-    Stats(Option<i64>),
+    /// How much log the tiles' lines make: all of them, the last ones, or those since the
+    /// marker.
+    Stats(StatsWindow),
+    /// Set the marker: now, or at a time of the log.
+    Marker(Option<When>),
+    ClearMarker,
     /// Save the focused tile's lines to a file. `force` replaces an existing file.
     Write {
         path: String,
         force: bool,
     },
+}
+
+/// The lines `:stats` counts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StatsWindow {
+    All,
+    /// The last that many milliseconds: `:stats 30min`.
+    Last(i64),
+    /// Since the marker: `:stats marker`.
+    Marker,
 }
 
 #[derive(Debug, PartialEq)]
@@ -280,12 +293,23 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["stats"],
-        usage: ":stats [30min | 90s | 2h]",
-        help: "lines and bytes of every tile, of all lines or the last ones (also Ctrl+G). e.g. 30min",
+        usage: ":stats [30min | 90s | 2h | marker]",
+        help: "lines, errors and bytes per tile, all or the last ones (also Ctrl+G). e.g. 30min · marker",
         build: |args| match args {
-            [] => Some(Command::Stats(None)),
-            [last] => stats_window(last).map(|ms| Command::Stats(Some(ms))),
+            [] => Some(Command::Stats(StatsWindow::All)),
+            ["marker" | "mark"] => Some(Command::Stats(StatsWindow::Marker)),
+            [last] => stats_window(last).map(|ms| Command::Stats(StatsWindow::Last(ms))),
             _ => None,
+        },
+    },
+    Spec {
+        names: &["marker", "mark"],
+        usage: ":marker [time | clear]",
+        help: "set a moment to count from, now or at a time (:stats marker). e.g. 08:16 · clear",
+        build: |args| match args {
+            [] => Some(Command::Marker(None)),
+            ["clear"] => Some(Command::ClearMarker),
+            _ => When::parse(&args.join(" ")).map(|when| Command::Marker(Some(when))),
         },
     },
     // Saving.
@@ -447,18 +471,47 @@ mod tests {
         assert_eq!(parse("/goto 42"), Ok(Command::Goto(42)));
         assert_eq!(parse("goto -5m"), Ok(Command::GotoBy(-300_000)));
         assert_eq!(parse("goto +90s"), Ok(Command::GotoBy(90_000)));
-        assert_eq!(parse("stats"), Ok(Command::Stats(None)));
-        assert_eq!(parse("stats 10m"), Ok(Command::Stats(Some(600_000))));
-        assert_eq!(parse("stats 2h"), Ok(Command::Stats(Some(7_200_000))));
+        assert_eq!(parse("stats"), Ok(Command::Stats(StatsWindow::All)));
+        assert_eq!(
+            parse("stats 10m"),
+            Ok(Command::Stats(StatsWindow::Last(600_000)))
+        );
+        assert_eq!(
+            parse("stats 2h"),
+            Ok(Command::Stats(StatsWindow::Last(7_200_000)))
+        );
         assert!(parse("stats 10").is_err(), "a window needs a unit");
         assert!(parse("stats -10m").is_err());
         assert!(parse("stats 0").is_err());
         assert!(parse("stats 0m").is_err());
-        assert_eq!(parse("stats 30min"), Ok(Command::Stats(Some(1_800_000))));
-        assert_eq!(parse("stats 90sec"), Ok(Command::Stats(Some(90_000))));
-        assert_eq!(parse("stats 2hours"), Ok(Command::Stats(Some(7_200_000))));
-        assert_eq!(parse("stats 1d"), Ok(Command::Stats(Some(86_400_000))));
+        assert_eq!(
+            parse("stats 30min"),
+            Ok(Command::Stats(StatsWindow::Last(1_800_000)))
+        );
+        assert_eq!(
+            parse("stats 90sec"),
+            Ok(Command::Stats(StatsWindow::Last(90_000)))
+        );
+        assert_eq!(
+            parse("stats 2hours"),
+            Ok(Command::Stats(StatsWindow::Last(7_200_000)))
+        );
+        assert_eq!(
+            parse("stats 1d"),
+            Ok(Command::Stats(StatsWindow::Last(86_400_000)))
+        );
         assert!(parse("stats 5ms").is_err());
+        assert_eq!(
+            parse("stats marker"),
+            Ok(Command::Stats(StatsWindow::Marker))
+        );
+        assert_eq!(parse("mark"), Ok(Command::Marker(None)));
+        assert_eq!(parse("marker clear"), Ok(Command::ClearMarker));
+        assert_eq!(
+            parse("marker 08:16"),
+            Ok(Command::Marker(When::parse("08:16")))
+        );
+        assert!(parse("marker soon").is_err());
         assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
     }
@@ -486,6 +539,7 @@ mod tests {
                 "sync",
                 "offset",
                 "stats",
+                "marker",
                 "write",
                 "save",
                 "load",
@@ -502,7 +556,7 @@ mod tests {
         assert_eq!(names("h"), ["highlight", "help"]);
         assert_eq!(names("hl"), ["highlight"]);
         assert_eq!(names("o"), ["overview", "offset"]);
-        assert_eq!(names("m"), ["merge"]);
+        assert_eq!(names("m"), ["merge", "marker"]);
         assert_eq!(names("Q"), ["quit"]); // case-insensitive, matches the alias "q"
         assert_eq!(names("?"), ["help"]);
         assert!(names("zz").is_empty());

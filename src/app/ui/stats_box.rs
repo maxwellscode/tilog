@@ -1,13 +1,13 @@
 //! Drawing the log volume box (`Ctrl+G`, `:stats`): per tile its lines, how many of them are
 //! errors and warnings, their bytes, the time they span, and its share of the lines as a bar,
-//! like `git show --stat`, whose red and orange part are the errors and the warnings. In a source tab the
-//! share is of the main tile's lines (how much of the log a filter's lines are); on the overview,
-//! of all sources together.
+//! like `git show --stat`, whose red and orange part are the errors and the warnings. In a
+//! source tab the share is of the main tile's lines (how much of the log a filter's lines are);
+//! on the overview, of all sources together.
 
-use super::style;
 use super::text::{ellipsize_end, thousands};
 use crate::app::stats::StatsRow;
 use crate::app::{App, BORDER_ROWS};
+use crate::command::StatsWindow;
 use crate::tile::{bytes_text, span_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -15,11 +15,9 @@ use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 
-/// The widest the box gets.
-const MAX_WIDTH: u16 = 110;
 /// Rows that are not tiles: the column names.
 const HEADER_ROWS: u16 = 1;
-/// Widths of the columns other than the tile, which gets what is left.
+/// Widths of the columns other than the tile and the note, which are as wide as their widest.
 const LINES: usize = 11;
 const ERRORS: usize = 7;
 const WARNS: usize = 7;
@@ -27,8 +25,7 @@ const SIZE: usize = 9;
 const SPAN: usize = 8;
 const SHARE: usize = 5;
 const BAR: usize = 24;
-const NOTE: usize = 12;
-/// The spaces between the columns.
+/// The spaces between the columns, up to the bar.
 const GAPS: usize = 8;
 /// The errors and warnings, in their counts and their part of a bar (fixed colors, see
 /// `style`): red `#d70000` and orange `#ff8700`.
@@ -50,8 +47,53 @@ impl App {
             screen.width,
             screen.height.saturating_sub(2),
         );
+        let window = match stats_box.window {
+            StatsWindow::All => "all lines".to_string(),
+            StatsWindow::Last(ms) => format!("last {}", span_text(ms)),
+            StatsWindow::Marker => match self.marker {
+                Some(marker) => format!("since marker {}", self.marker_time(marker)),
+                None => "since marker".to_string(),
+            },
+        };
+        let title = match &stats_box.scope {
+            Some(source) => format!(" Log volume · {source} · {window} "),
+            None => format!(" Log volume · every source · {window} "),
+        };
+
+        // As wide as the longest tile name and note need, if the screen has the room.
+        let all_cells: Vec<[String; 8]> = stats_box
+            .rows
+            .iter()
+            .map(|row| cells(row, whole_of(stats_box)))
+            .collect();
+        let widest = |column: usize| {
+            all_cells
+                .iter()
+                .map(|cells| cells[column].chars().count())
+                .max()
+                .unwrap_or(0)
+        };
+        let note_width = widest(7);
+        let fixed = LINES
+            + ERRORS
+            + WARNS
+            + SIZE
+            + SPAN
+            + SHARE
+            + BAR
+            + GAPS
+            + if note_width > 0 { note_width + 1 } else { 0 };
+        let max_inner = usize::from(room.width.saturating_sub(4 + BORDER_ROWS));
+        let tile_width = widest(0)
+            .max("tile".len())
+            .min(max_inner.saturating_sub(fixed))
+            .max(8);
+        let inner = (tile_width + fixed).max(title.chars().count() + 2);
+        let width = u16::try_from(inner)
+            .unwrap_or(u16::MAX)
+            .saturating_add(BORDER_ROWS)
+            .min(room.width);
         let rows = u16::try_from(stats_box.rows.len()).unwrap_or(u16::MAX);
-        let width = room.width.saturating_sub(4).min(MAX_WIDTH);
         let height = (rows + HEADER_ROWS + BORDER_ROWS).min(room.height);
         let area = Rect::new(
             room.x + (room.width - width) / 2,
@@ -60,9 +102,6 @@ impl App {
             height,
         );
 
-        let inner_width = usize::from(area.width.saturating_sub(BORDER_ROWS));
-        let fixed = LINES + ERRORS + WARNS + SIZE + SPAN + SHARE + BAR + NOTE + GAPS;
-        let tile_width = inner_width.saturating_sub(fixed).max(8);
         // The cells before the bar, the errors and warnings in their colors.
         let counted = |cells: [&str; 7], colored: bool| -> Vec<Span<'static>> {
             let [tile, lines, errors, warns, size, span, share] = cells;
@@ -85,15 +124,10 @@ impl App {
             ]
         };
 
-        // What the shares are of: the main tile in a tab, all sources on the overview.
-        let whole = match stats_box.scope {
-            Some(_) => stats_box.rows.first().map_or(0, |row| row.stats.lines),
-            None => stats_box.rows.iter().map(|row| row.stats.lines).sum(),
-        };
+        let whole = whole_of(stats_box);
         let header = ["tile", "lines", "errors", "warns", "size", "time", "share"];
         let mut text = vec![Line::from(counted(header, false)).dark_gray()];
-        for (index, stats_row) in stats_box.rows.iter().enumerate() {
-            let cells = cells(stats_row, whole);
+        for (index, (stats_row, cells)) in stats_box.rows.iter().zip(&all_cells).enumerate() {
             let [tile, lines, errors, warns, size, span, share, note] =
                 cells.each_ref().map(String::as_str);
             // In a tab the main tile is the whole the others are measured against: a gray bar.
@@ -115,28 +149,26 @@ impl App {
             let mut spans = counted([tile, lines, errors, warns, size, span, share], true);
             spans.push(Span::raw(" "));
             spans.extend(bar(parts, whole));
-            spans.push(Span::raw(format!(" {note}")));
-            let mut line = Line::from(spans);
-            if stats_row.selected {
-                line = line.style(style::SELECTED_ROW);
+            if !note.is_empty() {
+                spans.push(Span::raw(format!(" {note}")));
             }
-            text.push(line);
+            text.push(Line::from(spans));
         }
 
-        let window = match stats_box.last_ms {
-            Some(ms) => format!("last {}", span_text(ms)),
-            None => "all lines".to_string(),
-        };
-        let title = match &stats_box.scope {
-            Some(source) => format!(" Log volume · {source} · {window} "),
-            None => format!(" Log volume · every source · {window} "),
-        };
         let block = Block::bordered()
             .title(title)
             .title_bottom(Line::from(" r count again · q close ").dark_gray())
             .border_style(Style::new().cyan());
         frame.render_widget(Clear, area);
         frame.render_widget(Paragraph::new(text).block(block), area);
+    }
+}
+
+/// What the shares are of: the main tile in a tab, all sources on the overview.
+fn whole_of(stats_box: &crate::app::stats::StatsBox) -> u64 {
+    match stats_box.scope {
+        Some(_) => stats_box.rows.first().map_or(0, |row| row.stats.lines),
+        None => stats_box.rows.iter().map(|row| row.stats.lines).sum(),
     }
 }
 
@@ -197,50 +229,38 @@ fn eighths(part: u64, whole: u64) -> usize {
     if part > 0 { eighths.max(1) } else { 0 }
 }
 
-/// A bar of `whole`, `BAR` cells long at most, to an eighth of a cell, made of `parts` one
-/// after the other: the errors, the warnings, and then the rest of the lines (whose count
-/// includes the other two), each in its color. Where a part ends inside a cell, the cell is
-/// split between the two colors, with the next part as its background.
+/// Whole cells of a bar `BAR` cells long that `part` of `whole` fills, at least one for any.
+fn cells_of(part: u64, whole: u64) -> usize {
+    let cells = (part.min(whole) as f64 / whole as f64 * BAR as f64).round() as usize;
+    if part > 0 { cells.max(1) } else { 0 }
+}
+
+/// A bar of `whole`, `BAR` cells long at most, made of `parts` one after the other: the
+/// errors, the warnings, and then the rest of the lines (whose count includes the other two),
+/// each in its color. The errors and warnings take whole cells, so no cell holds two colors;
+/// only the end of the bar is drawn to an eighth of a cell.
 fn bar(parts: [(u64, Color); 3], whole: u64) -> Vec<Span<'static>> {
     let mut spans: Vec<Span<'static>> = Vec::new();
     if whole > 0 {
-        // Where each part ends, in eighths from the start.
         let [
             (errors, error_color),
             (warnings, warning_color),
             (lines, color),
         ] = parts;
-        let errors_end = eighths(errors, whole);
-        let warnings_end = (errors_end + eighths(warnings, whole)).min(BAR * 8);
-        let end = eighths(lines, whole).max(warnings_end);
-        let ends = [
-            (errors_end, error_color),
-            (warnings_end, warning_color),
-            (end, color),
-        ];
-        let color_at = |at: usize| {
-            ends.iter()
-                .find(|(part_end, _)| *part_end > at)
-                .map_or(color, |&(_, color)| color)
-        };
-        for cell in 0..end.div_ceil(8) {
-            let (from, to) = (cell * 8, cell * 8 + 8);
-            let fg = color_at(from);
-            let split = ends
-                .iter()
-                .map(|&(part_end, _)| part_end)
-                .find(|&part_end| part_end > from && part_end < to);
-            let (symbol, style) = match split {
-                None => ('█', Style::new().fg(fg)),
-                Some(at) if at < end => (
-                    EIGHTHS[at - from],
-                    Style::new().fg(fg).bg(color_at((to - 1).min(end - 1))),
-                ),
-                Some(at) => (EIGHTHS[at - from], Style::new().fg(fg)),
-            };
-            match spans.last_mut() {
-                Some(last) if last.style == style => last.content.to_mut().push(symbol),
-                _ => spans.push(Span::styled(symbol.to_string(), style)),
+        let error_cells = cells_of(errors, whole);
+        let warning_cells = cells_of(warnings, whole).min(BAR - error_cells);
+        let rest = eighths(lines, whole).saturating_sub((error_cells + warning_cells) * 8);
+        let mut rest_text = "█".repeat(rest / 8);
+        if !rest.is_multiple_of(8) {
+            rest_text.push(EIGHTHS[rest % 8]);
+        }
+        for (text, color) in [
+            ("█".repeat(error_cells), error_color),
+            ("█".repeat(warning_cells), warning_color),
+            (rest_text, color),
+        ] {
+            if !text.is_empty() {
+                spans.push(Span::styled(text, Style::new().fg(color)));
             }
         }
     }
@@ -294,15 +314,13 @@ mod tests {
             runs,
             [
                 ("██".to_string(), Style::new().fg(Color::Red)),
-                ("█".to_string(), Style::new().fg(Color::Yellow)),
-                // The warnings end half way into the fourth cell.
-                (
-                    "▌".to_string(),
-                    Style::new().fg(Color::Yellow).bg(Color::Cyan)
-                ),
+                // One and a half cells of warnings take two whole ones.
+                ("██".to_string(), Style::new().fg(Color::Yellow)),
                 ("█".repeat(20), Style::new().fg(Color::Cyan)),
                 (String::new(), Style::new()),
             ]
         );
+        // No background anywhere: a cell split between two colors doesn't line up.
+        assert!(spans.iter().all(|span| span.style.bg.is_none()));
     }
 }

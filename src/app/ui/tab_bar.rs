@@ -9,7 +9,7 @@ use crate::source::Source;
 use crate::timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::text::Span;
 use std::ops::Range;
@@ -19,6 +19,9 @@ const OVERVIEW_TAB: &str = " 0: Overview ";
 
 /// Columns kept free at the right end of the tab bar for the clock (`19:23:13 UTC`) and a gap.
 pub(super) const CLOCK_RESERVE: usize = 15;
+/// Columns kept free in front of the clock while a marker is set (`marker +12h 18m` and a gap).
+/// Fixed, so the tabs don't shift as the time since the marker grows.
+const MARKER_RESERVE: usize = 17;
 
 impl App {
     /// The tab bar for a screen `width` columns wide, and the horizontal span of each tab so
@@ -33,8 +36,14 @@ impl App {
         // overview tab and the clock is what they may use. Returns whether
         // the names had to be shortened at all.
         let fit = |brand: &str| -> (Vec<String>, bool) {
+            let reserve = CLOCK_RESERVE
+                + if self.marker.is_some() {
+                    MARKER_RESERVE
+                } else {
+                    0
+                };
             let room = usize::from(width)
-                .saturating_sub(brand.chars().count() + 2 + overview_width + CLOCK_RESERVE);
+                .saturating_sub(brand.chars().count() + 2 + overview_width + reserve);
             let mut fitted = fit_labels(&names, active, room, digits);
             let tight = fitted.iter().zip(&names).any(|(fit, name)| fit != name);
             if tight {
@@ -151,12 +160,25 @@ impl App {
         //
         // Where a source comes from is not here: it belongs to one source, so it is in the
         // title of that source's window.
+        //
+        // A marker (`:marker`) is in front of it, in teal: the time since it, or the time it is at.
         let used = ranges.last().map_or(0, |range| range.end);
-        let clock = self.clock.show(timestamp::now_ms());
-        let clock_width = u16::try_from(clock.chars().count() + 1).unwrap_or(0);
-        if area.width > used + clock_width + 2 {
-            let clock = Span::styled(clock, Style::new().gray());
-            frame.render_widget(Line::from(clock).right_aligned(), area);
+        let now = timestamp::now_ms();
+        let mut right = Vec::new();
+        if let Some(marker) = self.marker_label(now) {
+            let style = if self.no_color {
+                Style::new()
+            } else {
+                Style::new().fg(Color::Indexed(37))
+            };
+            right.push(Span::styled(marker, style));
+            right.push(Span::raw("  "));
+        }
+        right.push(Span::styled(self.clock.show(now), Style::new().gray()));
+        let right = Line::from(right);
+        let right_width = u16::try_from(right.width() + 1).unwrap_or(u16::MAX);
+        if area.width > used.saturating_add(right_width).saturating_add(2) {
+            frame.render_widget(right.right_aligned(), area);
         }
     }
 }

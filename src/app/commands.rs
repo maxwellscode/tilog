@@ -138,7 +138,9 @@ impl App {
             Command::Merge(words) => self.merge(&words),
             Command::Offset(ms) => self.offset(ms),
             Command::Sync => self.sync(),
-            Command::Stats(last) => self.stats(last),
+            Command::Stats(window) => self.stats(window),
+            Command::Marker(at) => self.set_marker(at),
+            Command::ClearMarker => self.clear_marker(),
             Command::Save(name) => {
                 if self.save(name) {
                     self.saved_for_question();

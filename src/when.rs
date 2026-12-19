@@ -63,6 +63,11 @@ impl When {
         }
     }
 
+    /// The time of day it names, `08:16:00` (in the clock of the log).
+    pub fn clock_text(&self) -> String {
+        timestamp::utc_clock(self.time_of_day)
+    }
+
     /// The moment in milliseconds since 1970. Without a date, the most recent such time of day
     /// that is not after `newest`, the time of the newest line of the log.
     pub fn resolve(&self, newest: i64) -> i64 {

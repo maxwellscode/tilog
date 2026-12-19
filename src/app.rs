@@ -14,6 +14,7 @@ mod ask;
 mod commands;
 mod keys;
 mod manager;
+mod marker;
 mod recall;
 mod resize;
 mod run;
@@ -170,6 +171,8 @@ pub struct App {
     theme: Theme,
     /// Which time the clock in the tab bar shows.
     clock: Clock,
+    /// The moment set with `:marker`, if any.
+    marker: Option<marker::Marker>,
     /// Whether the tab bar shows the version after the name (a click on the name toggles it).
     show_version: bool,
     /// Sources named in the configuration file.
@@ -225,6 +228,7 @@ impl App {
             theme: Theme::builtin(),
             clock: Clock::default(),
             show_version: false,
+            marker: None,
             named_sources: Vec::new(),
             highlight: None,
             session_name: None,

@@ -8,11 +8,23 @@
 use crate::lines::Lines;
 use crate::severity::{self, Level};
 use crate::timestamp;
+use crate::when::When;
 
 use super::{Content, Tile};
 
 /// Rows fetched per step, so a filter over a huge file is read in pieces.
 const CHUNK: usize = 4096;
+
+/// Which lines `:stats` counts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Window {
+    All,
+    /// Those of the last that many milliseconds before the newest time in the tile.
+    Last(i64),
+    /// Those from a moment on (`:stats marker`). A time without a date is the most recent one
+    /// before the tile's newest line, as for `:goto`.
+    Since(When),
+}
 
 /// What `:stats` found.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -34,13 +46,12 @@ pub struct Stats {
 }
 
 impl Tile {
-    /// Counts the tile's lines and bytes: all of them, or with `last_ms` only those of the last
-    /// that many milliseconds before the newest time in the tile.
-    pub fn stats(&self, last_ms: Option<i64>) -> Stats {
+    /// Counts the tile's lines and bytes in `window`.
+    pub fn stats(&self, window: Window) -> Stats {
         let now = timestamp::now_ms();
         let Counted { mut stats, covered } = count(
             self.content.lines(),
-            last_ms,
+            window,
             |line| timestamp::parse(line, now),
             severity::level,
         );
@@ -64,7 +75,7 @@ struct Counted {
 /// decides whether the entry is inside the window, and takes on its level.
 fn count(
     lines: &dyn Lines,
-    last_ms: Option<i64>,
+    window: Window,
     time_of: impl Fn(&str) -> Option<i64>,
     level_of: impl Fn(&str) -> Option<Level>,
 ) -> Counted {
@@ -94,8 +105,13 @@ fn count(
                 continue;
             };
             let newest = *newest.get_or_insert(time);
-            if last_ms.is_some_and(|last| time < newest - last) {
-                stats.span_ms = last_ms.unwrap_or_default();
+            let start = match window {
+                Window::All => None,
+                Window::Last(ms) => Some(newest - ms),
+                Window::Since(when) => Some(when.resolve(newest)),
+            };
+            if let Some(start) = start.filter(|&start| time < start) {
+                stats.span_ms = (newest - start).max(0);
                 return Counted {
                     stats,
                     covered: true,
@@ -202,7 +218,7 @@ mod tests {
     #[test]
     fn counts_every_line_with_its_newline_over_the_span_of_its_times() {
         let rows = Rows(vec!["0 a", "60 bb", "  at x", "120 ccc"]);
-        let counted = count(&rows, None, seconds, severity::level);
+        let counted = count(&rows, Window::All, seconds, severity::level);
         assert_eq!(counted.stats.lines, 4);
         assert_eq!(counted.stats.bytes, 4 + 6 + 7 + 8);
         assert_eq!(counted.stats.span_ms, 120_000);
@@ -212,7 +228,7 @@ mod tests {
     #[test]
     fn a_window_keeps_the_newest_entries_with_their_untimed_lines() {
         let rows = Rows(vec!["0 old", "  at old", "100 new", "  at new", "130 last"]);
-        let counted = count(&rows, Some(60_000), seconds, severity::level);
+        let counted = count(&rows, Window::Last(60_000), seconds, severity::level);
         assert_eq!(counted.stats.lines, 3, "100 new, its trace line, 130 last");
         assert_eq!(counted.stats.bytes, 8 + 9 + 9);
         assert_eq!(
@@ -225,14 +241,14 @@ mod tests {
     #[test]
     fn a_window_longer_than_the_log_spans_only_the_log() {
         let rows = Rows(vec!["0 a", "30 b"]);
-        let counted = count(&rows, Some(3_600_000), seconds, severity::level);
+        let counted = count(&rows, Window::Last(3_600_000), seconds, severity::level);
         assert_eq!(counted.stats.span_ms, 30_000);
         assert!(!counted.covered);
     }
 
     #[test]
     fn without_times_there_is_no_span() {
-        let stats = count(&Rows(vec!["a", "b"]), None, seconds, severity::level).stats;
+        let stats = count(&Rows(vec!["a", "b"]), Window::All, seconds, severity::level).stats;
         assert_eq!((stats.lines, stats.bytes, stats.span_ms), (2, 4, 0));
     }
 
@@ -247,17 +263,40 @@ mod tests {
             "20 WARN c",
             "30 INFO d",
         ]);
-        let stats = count(&rows, None, seconds, severity::level).stats;
+        let stats = count(&rows, Window::All, seconds, severity::level).stats;
         assert_eq!((stats.lines, stats.errors, stats.warnings), (7, 3, 2));
-        let last = count(&rows, Some(15_000), seconds, severity::level).stats;
+        let last = count(&rows, Window::Last(15_000), seconds, severity::level).stats;
         assert_eq!((last.lines, last.errors, last.warnings), (2, 0, 1));
+    }
+
+    #[test]
+    fn since_a_moment_counts_from_it_on() {
+        let rows = Rows(vec!["0 a", "100 b", "  at x", "130 c"]);
+        let counted = count(
+            &rows,
+            Window::Since(When::at(100_000)),
+            seconds,
+            severity::level,
+        );
+        assert_eq!(counted.stats.lines, 3, "100 b, its trace line, 130 c");
+        assert_eq!(counted.stats.span_ms, 30_000);
+        assert!(counted.covered);
+        let later = count(
+            &rows,
+            Window::Since(When::at(200_000)),
+            seconds,
+            severity::level,
+        );
+        assert_eq!((later.stats.lines, later.stats.span_ms), (0, 0));
     }
 
     #[test]
     fn reads_more_than_one_chunk() {
         let rows = Rows(vec!["5 x"; CHUNK * 2 + 3]);
         assert_eq!(
-            count(&rows, None, seconds, severity::level).stats.lines,
+            count(&rows, Window::All, seconds, severity::level)
+                .stats
+                .lines,
             (CHUNK * 2 + 3) as u64
         );
     }

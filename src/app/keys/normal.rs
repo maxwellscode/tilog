@@ -2,6 +2,7 @@
 
 use super::Prompt;
 use crate::app::{App, H_STEP, NO_SOURCE};
+use crate::command::StatsWindow;
 use crate::layout::rotate;
 use crate::tile::{Find, Link, Tile};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -96,7 +97,9 @@ impl App {
                 self.with_target(|tile| tile.scroll_up(height, half));
             }
             // `less` says how big the file is on Ctrl+G; here, how much log the tile makes.
-            KeyCode::Char('g') if key.modifiers.contains(KeyModifiers::CONTROL) => self.stats(None),
+            KeyCode::Char('g') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.stats(StatsWindow::All)
+            }
             KeyCode::Char('g') | KeyCode::Home => {
                 self.with_target(Tile::jump_to_start);
             }

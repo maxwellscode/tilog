@@ -7,13 +7,14 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, NO_SOURCE};
+use crate::command::StatsWindow;
 use crate::source::Source;
-use crate::tile::{Stats, Tile};
+use crate::tile::{Stats, Tile, Window};
 
 /// The log volume box, while it is open.
 pub(super) struct StatsBox {
-    /// `Some` for `:stats 10m`: only that much time before each tile's newest line counts.
-    pub last_ms: Option<i64>,
+    /// Which lines were counted: `:stats`, `:stats 10m`, `:stats marker`.
+    pub window: StatsWindow,
     /// What was counted: the source of the tab, or `None` for every source of the overview.
     pub scope: Option<String>,
     pub rows: Vec<StatsRow>,
@@ -24,27 +25,34 @@ pub(super) struct StatsRow {
     /// The source's name for a main tile, `&text` for a filter.
     pub label: String,
     pub stats: Stats,
-    /// The selected tile, drawn highlighted.
-    pub selected: bool,
 }
 
 impl App {
     /// Counts the tiles of the open tab (or every source on the overview) and opens the box.
-    pub(super) fn stats(&mut self, last_ms: Option<i64>) {
+    pub(super) fn stats(&mut self, window: StatsWindow) {
         if self.sources.is_empty() {
             self.error(NO_SOURCE);
             return;
         }
+        let tile_window = match window {
+            StatsWindow::All => Window::All,
+            StatsWindow::Last(ms) => Window::Last(ms),
+            StatsWindow::Marker => match self.marker {
+                Some(marker) => Window::Since(marker.at),
+                None => {
+                    self.error("no marker to count from: set one with :marker");
+                    return;
+                }
+            },
+        };
         let (scope, rows) = match self.current_source() {
             Some(source) => {
                 let rows = source
                     .tiles()
                     .iter()
-                    .enumerate()
-                    .map(|(index, tile)| StatsRow {
+                    .map(|tile| StatsRow {
                         label: label(source, tile),
-                        stats: tile.stats(last_ms),
-                        selected: index == source.focus(),
+                        stats: tile.stats(tile_window),
                     })
                     .collect();
                 (Some(source.name().to_string()), rows)
@@ -53,18 +61,16 @@ impl App {
                 let rows = self
                     .sources
                     .iter()
-                    .enumerate()
-                    .map(|(index, source)| StatsRow {
+                    .map(|source| StatsRow {
                         label: source.name().to_string(),
-                        stats: source.main().stats(last_ms),
-                        selected: index == self.selected,
+                        stats: source.main().stats(tile_window),
                     })
                     .collect();
                 (None, rows)
             }
         };
         self.stats_box = Some(StatsBox {
-            last_ms,
+            window,
             scope,
             rows,
         });
@@ -77,8 +83,11 @@ impl App {
             KeyCode::Char('g') if ctrl => self.stats_box = None,
             KeyCode::Char('q') | KeyCode::Esc => self.stats_box = None,
             KeyCode::Char('r') => {
-                let last_ms = self.stats_box.as_ref().and_then(|b| b.last_ms);
-                self.stats(last_ms);
+                let window = self
+                    .stats_box
+                    .as_ref()
+                    .map_or(StatsWindow::All, |b| b.window);
+                self.stats(window);
             }
             _ => {}
         }

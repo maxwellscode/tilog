@@ -1,6 +1,7 @@
 //! The `:` prompt and its commands: `:write`, `:reload`, `:stats`, the menu and messages.
 
 use super::*;
+use crate::command::StatsWindow;
 
 #[test]
 fn write_command_reports_success_and_refuses_to_overwrite() {
@@ -223,10 +224,6 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
         (1, 32),
         "31 characters and the newline"
     );
-    assert!(
-        stats_box.rows[1].selected,
-        "the new filter tile is the selected one"
-    );
 
     press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
     assert!(app.stats_box.is_some(), "other keys leave the box open");
@@ -234,14 +231,36 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     assert!(app.stats_box.is_none());
 
     app.run_command_line("stats 10m");
-    assert_eq!(app.stats_box.as_ref().unwrap().last_ms, Some(600_000));
+    assert_eq!(
+        app.stats_box.as_ref().unwrap().window,
+        StatsWindow::Last(600_000)
+    );
     press(&mut app, KeyCode::Char('r'), KeyModifiers::NONE);
     assert_eq!(
-        app.stats_box.as_ref().unwrap().last_ms,
-        Some(600_000),
+        app.stats_box.as_ref().unwrap().window,
+        StatsWindow::Last(600_000),
         "r keeps the window"
     );
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     assert!(app.stats_box.is_none());
+
+    // Since the marker: none yet, then one.
+    app.run_command_line("stats marker");
+    assert!(app.stats_box.is_none());
+    assert_eq!(
+        error_text(&app),
+        "no marker to count from: set one with :marker"
+    );
+    app.run_command_line("marker 00:00");
+    assert!(info_text(&app).starts_with("marker set at 00:00:00"));
+    app.run_command_line("stats marker");
+    let stats_box = app.stats_box.as_ref().expect("the box opens");
+    assert_eq!(stats_box.window, StatsWindow::Marker);
+    assert_eq!(stats_box.rows[0].stats.lines, 1);
+    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    app.run_command_line("marker clear");
+    assert_eq!(info_text(&app), "marker cleared");
+    app.run_command_line("marker clear");
+    assert_eq!(error_text(&app), "no marker to clear: set one with :marker");
     std::fs::remove_dir_all(dir).unwrap();
 }
