@@ -119,7 +119,7 @@ const KEYS: &[(&str, &str)] = &[
     ),
     (
         "mouse",
-        "click selects a tile or tab; drag selects text and copies it; wheel scrolls",
+        "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); wheel scrolls",
     ),
 ];
 

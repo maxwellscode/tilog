@@ -40,6 +40,8 @@ The first public version.
 - `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all
   lines or of the last 30 minutes by their timestamps. Next to the whole log, a filter says what
   a kind of log line costs in storage.
+- A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
+  a line wider than the tile, or more lines than fit, can be copied whole.
 - In WSL, a mouse selection is copied with Windows' `clip.exe` (found on the `PATH` or under `/mnt/c`), so it can be pasted in Windows.
   When only the terminal can be asked to copy, the message says so and how to select instead.
 - Filter tiles can be resized: drag a border with the mouse, or `+` / `-` / `=`. Sessions keep the

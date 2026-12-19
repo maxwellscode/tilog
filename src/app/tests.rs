@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::ask::Replace;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 /// `count` small log files in a fresh temp directory.
 fn logs(tag: &str, count: usize) -> (std::path::PathBuf, Vec<String>) {
@@ -1435,5 +1435,59 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     );
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     assert!(app.stats_box.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-drag-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("long.log");
+    let long = format!("2026-10-03 08:00:00 INFO {}END", "x".repeat(1000));
+    std::fs::write(&path, format!("{long}\n")).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 1) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the line never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    let mut draw = |app: &App| {
+        terminal.draw(|frame| app.render(frame)).unwrap();
+    };
+    draw(&app);
+    let areas = app.areas(Rect::new(0, 0, 100, 30));
+    let mouse = |kind, column| MouseEvent {
+        kind,
+        column,
+        row: 2,
+        modifiers: KeyModifiers::NONE,
+    };
+
+    // From the first character to the right edge, then held there (no letting go: that
+    // would copy to the real clipboard).
+    app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 1), &areas);
+    app.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), 99), &areas);
+    for _ in 0..60 {
+        app.drag_scroll(&areas);
+        draw(&app);
+    }
+    app.drag_scroll(&areas);
+
+    let selection = app.selection.unwrap();
+    let (first, last) = selection.ordered();
+    let text = selection.extract(&app.tile_ref(0).unwrap().text_between(first.seq, last.seq));
+    assert!(text.ends_with("xxxEND"), "{text}");
+    assert!(text.starts_with("08:00:00 INFO xxx"), "{text}");
+
+    // Away from the edge, nothing scrolls.
+    app.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), 50), &areas);
+    assert!(!app.drag_scroll(&areas));
     std::fs::remove_dir_all(dir).unwrap();
 }

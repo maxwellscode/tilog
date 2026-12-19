@@ -1,8 +1,17 @@
-//! Selecting text with the mouse and copying it.
+//! Selecting text with the mouse and copying it. Holding the mouse past an edge of the tile
+//! scrolls it, so a line wider than the tile, or more lines than fit, can be selected whole.
 
-use super::{App, Areas};
+use super::{App, Areas, H_STEP};
 use crate::clipboard;
-use crate::select::Point;
+use crate::select::{Point, Selection};
+use std::time::Duration;
+
+/// How often a tile scrolls while the mouse is held past its edge.
+pub(super) const DRAG_SCROLL_EVERY: Duration = Duration::from_millis(50);
+/// Held this many steps, the scrolling gets twice as fast, up to `FASTEST` times: a line of
+/// thousands of characters takes seconds, not minutes.
+const STEPS_TO_SPEED_UP: u32 = 6;
+const FASTEST: u32 = 32;
 
 impl App {
     /// The place in the text of tile `index` that screen position (`column`, `row`) is over.
@@ -27,6 +36,61 @@ impl App {
         // takes several rows, and each starts further into the line.
         let (seq, col) = tile.point_at(row_in_tile, column_in_tile)?;
         Some(Point { seq, col })
+    }
+
+    /// Moves the end of the selection being dragged to screen position (`column`, `row`).
+    pub(super) fn drag_selection_to(&mut self, areas: &Areas, column: u16, row: u16) {
+        let Some(selection) = self.selection else {
+            return;
+        };
+        let Some(head) = self.point_at(selection.tile, areas, column, row) else {
+            return;
+        };
+        let dragged = selection.dragged || head != selection.anchor;
+        self.selection = Some(Selection {
+            head,
+            dragged,
+            ..selection
+        });
+    }
+
+    /// While the mouse is held on or past an edge of the tile a selection is dragged in, scrolls
+    /// that tile a step that way, and the selection's end goes along. Called on every turn of the
+    /// main loop, so it goes on while the mouse stands still. Returns whether it scrolled.
+    pub(super) fn drag_scroll(&mut self, areas: &Areas) -> bool {
+        let (Some(selection), Some((column, row))) = (self.selection, self.drag_at) else {
+            return false;
+        };
+        let index = selection.tile;
+        let Some(&rect) = areas.tiles.get(index) else {
+            return false;
+        };
+        // The end follows what the last drawing showed, before the next step moves the text.
+        self.drag_selection_to(areas, column, row);
+        let (left, right) = (column <= rect.x, column + 1 >= rect.right());
+        let (up, down) = (row <= rect.y, row + 1 >= rect.bottom());
+        if !(left || right || up || down) {
+            self.drag_steps = 0;
+            return false;
+        }
+        let speed = (1u32 << (self.drag_steps / STEPS_TO_SPEED_UP).min(5)).min(FASTEST);
+        self.drag_steps += 1;
+        let (columns, lines) = (H_STEP * speed as usize, u64::from(speed));
+        let (height, width) = (areas.tile_height(index), areas.tile_width(index));
+        let Some(tile) = self.tile_mut(index) else {
+            return false;
+        };
+        if left {
+            tile.scroll_left(columns);
+        } else if right {
+            tile.scroll_right(height, width, columns);
+        }
+        if up {
+            tile.scroll_up(height, lines);
+        } else if down {
+            tile.scroll_down(height, lines);
+        }
+        true
     }
 
     /// Puts the selected text on the clipboard.

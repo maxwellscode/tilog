@@ -29,6 +29,7 @@ impl App {
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.selection = None;
+                self.drag_at = None;
                 if areas.tabbar.contains(position) {
                     if let Some(tab) = self.tab_at(mouse.column, areas.tabbar.width) {
                         self.go_to_tab(tab);
@@ -46,24 +47,22 @@ impl App {
                     }
                 }
             }
+            // Held past an edge, the main loop scrolls the tile on (see `drag_scroll`).
             MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some(selection) = self.selection
-                    && let Some(head) =
-                        self.point_at(selection.tile, areas, mouse.column, mouse.row)
-                {
-                    let dragged = selection.dragged || head != selection.anchor;
-                    self.selection = Some(Selection {
-                        head,
-                        dragged,
-                        ..selection
-                    });
+                if self.selection.is_some() {
+                    self.drag_at = Some((mouse.column, mouse.row));
+                    self.drag_selection_to(areas, mouse.column, mouse.row);
                 }
             }
             // Letting go copies what was selected. The highlight stays until the next key or click.
-            MouseEventKind::Up(MouseButton::Left) => match self.selection {
-                Some(selection) if selection.dragged => self.copy_selection(),
-                _ => self.selection = None,
-            },
+            MouseEventKind::Up(MouseButton::Left) => {
+                self.drag_at = None;
+                self.drag_selection_to(areas, mouse.column, mouse.row);
+                match self.selection {
+                    Some(selection) if selection.dragged => self.copy_selection(),
+                    _ => self.selection = None,
+                }
+            }
             // The wheel scrolls the tile under the pointer, selected or not. Sideways wheels
             // scroll sideways, and so does Shift+wheel for mice without one.
             MouseEventKind::ScrollUp

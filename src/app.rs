@@ -205,6 +205,10 @@ pub struct App {
     after_save: Option<Replace>,
     /// The text being selected with the mouse, or just selected (until the next key or click).
     selection: Option<Selection>,
+    /// Where the mouse is while it drags a selection: held past a tile's edge, it scrolls.
+    drag_at: Option<(u16, u16)>,
+    /// How many steps the mouse has been held past the edge: the longer, the faster it scrolls.
+    drag_steps: u32,
     /// The line between two tiles under the mouse or being dragged.
     resize: Resize,
     show_help: bool,
@@ -247,6 +251,8 @@ impl App {
             show_help: false,
             sources_box: None,
             stats_box: None,
+            drag_at: None,
+            drag_steps: 0,
             help_scroll: 0,
             quit: false,
             quit_asked: None,
@@ -276,6 +282,13 @@ impl App {
             let busy = self.pump_sources();
             self.sample_rates();
             input_seen |= self.expire_notice(Instant::now());
+            let mut drag_scrolled = false;
+            if self.drag_at.is_some() {
+                let size = terminal.size()?;
+                drag_scrolled =
+                    self.drag_scroll(&self.areas(Rect::new(0, 0, size.width, size.height)));
+                input_seen |= drag_scrolled;
+            }
 
             let now = Drawn::of(&self);
             if input_seen || now != drawn {
@@ -292,6 +305,8 @@ impl App {
             // Otherwise wait for input at most 100 ms, then loop again to check for new data.
             let timeout = if busy {
                 Duration::ZERO
+            } else if drag_scrolled {
+                selection::DRAG_SCROLL_EVERY
             } else {
                 Duration::from_millis(100)
             };
