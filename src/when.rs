@@ -63,6 +63,18 @@ impl When {
         }
     }
 
+    /// As `parse` reads it back: `2026-10-03 08:16:00`, or `08:16:00` without a date.
+    pub fn text(&self) -> String {
+        match self.day_start {
+            Some(day) => format!(
+                "{} {}",
+                &timestamp::file_stamp(day)[..10],
+                self.clock_text()
+            ),
+            None => self.clock_text(),
+        }
+    }
+
     /// The time of day it names, `08:16:00` (in the clock of the log).
     pub fn clock_text(&self) -> String {
         timestamp::utc_clock(self.time_of_day)

@@ -1,7 +1,9 @@
 //! `:marker`: a moment to count from, such as the start of a rollout. The tab bar shows the
-//! time since it next to the clock, and `:stats marker` counts the lines from it on.
+//! time since it next to the clock, and `:stats marker` counts the lines from it on. It is kept
+//! in the session, so `--continue` after quitting mid-rollout still counts from its start.
 
 use super::App;
+use crate::session::SavedMarker;
 use crate::tile::span_text;
 use crate::timestamp;
 use crate::when::When;
@@ -14,6 +16,24 @@ pub(super) struct Marker {
     /// then. A time typed for it (`:marker 08:16`) is a time of the log, which may be last week:
     /// the tab bar shows that time instead.
     pub now: Option<i64>,
+}
+
+impl Marker {
+    /// As stored in a session.
+    pub fn saved(self) -> SavedMarker {
+        SavedMarker {
+            at: self.at.text(),
+            live: self.now.is_some(),
+        }
+    }
+
+    /// Back from a session; `None` if the stored time can't be read.
+    pub fn from_saved(saved: &SavedMarker) -> Option<Self> {
+        let at = When::parse(&saved.at)?;
+        // A live marker has a date, so it is a moment of its own (whatever `resolve` is given).
+        let now = saved.live.then(|| at.resolve(0));
+        Some(Self { at, now })
+    }
 }
 
 impl App {

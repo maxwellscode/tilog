@@ -1,5 +1,5 @@
 //! Saving and loading the layout, like tmux sessions: which files are open, which filter tiles
-//! exist, and which tab is showing. Stored as TOML, one file per session; the state that
+//! exist, which tab is showing, and the marker. Stored as TOML, one file per session; the state that
 //! `--continue` brings back is one more such file, kept apart from the named ones.
 
 use std::fs;
@@ -23,6 +23,25 @@ pub struct Session {
     pub tab: usize,
     pub selected: usize,
     pub sources: Vec<SourceState>,
+    /// The marker (`:marker`), until it is cleared: a rollout watched before a restart still
+    /// counts from its start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marker: Option<SavedMarker>,
+}
+
+/// The marker as stored: `at = "2026-12-19 18:40:16"`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedMarker {
+    /// A time as `:marker` and `:goto` read it (UTC, like the logs): with a date, or a time of
+    /// day of the log.
+    pub at: String,
+    /// Set with `:marker` alone: the tab bar counts the time since it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub live: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -206,6 +225,10 @@ mod tests {
                     main_width: None,
                 },
             ],
+            marker: Some(SavedMarker {
+                at: "2026-12-19 18:40:16".into(),
+                live: true,
+            }),
         }
     }
 
@@ -232,6 +255,7 @@ mod tests {
         assert_eq!(session.sources[0].group, "auto");
         assert!(session.sources[0].filters.is_empty());
         assert_eq!(session.sources[0].main_width, None);
+        assert_eq!(session.marker, None);
     }
 
     #[test]

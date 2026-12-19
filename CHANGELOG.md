@@ -45,7 +45,8 @@ The first public version.
   needs.
 - `:marker` sets a moment to count from, such as the start of a rollout (`:marker 08:16` at a
   time of the log, `:marker clear` removes it). The tab bar shows the time since it next to the
-  clock, and `:stats marker` counts the lines from it on.
+  clock, and `:stats marker` counts the lines from it on. Sessions and `--continue` keep it
+  until it is cleared.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where

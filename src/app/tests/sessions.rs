@@ -112,6 +112,7 @@ fn what_is_open_at_quit_comes_back_with_continue() {
     }
     app.tab = 2;
     app.run_command_line("filter line");
+    app.run_command_line("marker");
     app.remember_in(&state).unwrap();
 
     let mut again = App::new();
@@ -120,6 +121,26 @@ fn what_is_open_at_quit_comes_back_with_continue() {
     assert_eq!(again.tab, 2);
     assert_eq!(again.sources[1].tiles().len(), 2, "with its filter");
     assert_eq!(info_text(&again), "continued last session");
+    // The marker too, still counting from when it was set (to the second, as stored).
+    let (set, back) = (app.marker.unwrap(), again.marker.unwrap());
+    assert_eq!(back.now, set.now.map(|ms| ms - ms % 1000));
+    assert_eq!(back.at.text(), set.at.text());
+
+    // A marker at a time of the log, then cleared: gone after the next quit as well.
+    again.run_command_line("marker 08:16");
+    again.remember_in(&state).unwrap();
+    let mut third = App::new();
+    third.continue_from(&state).unwrap();
+    let marker = third.marker.unwrap();
+    assert_eq!(
+        (marker.at.text(), marker.now),
+        ("08:16:00".to_string(), None)
+    );
+    third.run_command_line("marker clear");
+    third.remember_in(&state).unwrap();
+    let mut fourth = App::new();
+    fourth.continue_from(&state).unwrap();
+    assert!(fourth.marker.is_none());
 
     // Nothing remembered yet: said plainly.
     let err = App::new().continue_from(&dir.join("empty")).unwrap_err();
