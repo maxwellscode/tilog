@@ -79,7 +79,12 @@ impl Filter {
             "{}{}{pattern}{}",
             if spec.exclude { "!" } else { "" },
             if spec.regex { "re:" } else { "" },
-            if spec.ignore_case { " (i)" } else { "" },
+            // Smart case ignores it for lowercase text anyway: `(i)` only says what is unusual.
+            if spec.ignore_case && spec.pattern.chars().any(char::is_uppercase) {
+                " (i)"
+            } else {
+                ""
+            },
         );
 
         let mut parts = parent.map(|p| p.parts.clone()).unwrap_or_default();

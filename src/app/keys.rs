@@ -107,7 +107,7 @@ impl App {
         let target = self.target_index();
         let (height, width) = (areas.tile_height(target), areas.tile_width(target));
         match self.prompt.open {
-            Some(prompt) => self.on_prompt_key(prompt, key, height),
+            Some(prompt) => self.on_prompt_key(prompt, key),
             None => self.on_normal_key(key, height, width, areas.tile_height(0)),
         }
         // The box of matches stays while you move through it (arrows) or press Tab again;

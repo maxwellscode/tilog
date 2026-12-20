@@ -81,6 +81,12 @@ pub(super) fn split_flags<'a, 'b>(args: &'a [&'b str]) -> (Flags, &'a [&'b str])
     (flags, rest)
 }
 
+/// Smart case, for searches and filters alike: text without a capital letter ignores case, so
+/// `error` finds `ERROR`; with one (`Error`) case counts. `-i` always ignores it.
+pub(super) fn ignores_case(flag: bool, text: &str) -> bool {
+    flag || !text.chars().any(char::is_uppercase)
+}
+
 /// The `-r -i -a -v` flags in front of a pattern.
 #[derive(Default)]
 pub(super) struct Flags {

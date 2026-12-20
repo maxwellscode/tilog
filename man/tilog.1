@@ -127,8 +127,9 @@ package names, and JSON and logfmt lines show their time, level and message firs
 full line. Sessions and \fB\-\-continue\fR keep the choice.
 .TP
 \fB/\fItext\fR
-Search: mark the text in every tile and jump to the first match. A pattern without capital
-letters ignores case.
+Search: mark the text in every tile and jump to the first match. Smart case, as for filters:
+text without a capital letter ignores case (\fBerror\fR finds \fBERROR\fR), with one it counts.
+\fB/\-r\fR and \fB/\-i\fR work as for \fB:search\fR.
 .TP
 \fBn N\fR
 Next and previous search match. In a filter tile: the next and previous entry of the filter (or
@@ -147,8 +148,8 @@ same for that line. Also \fB:copy\fR.
 .TP
 \fB&\fItext\fR
 Filter: open a tile with the matching entries. An entry is a line with the lines that belong
-to it, such as a stack trace. \fB&!\fItext\fR keeps the entries without the text instead, like
-\fBgrep \-v\fR.
+to it, such as a stack trace. Smart case, as for \fB/\fR. \fB&!\fItext\fR keeps the entries
+without the text instead, like \fBgrep \-v\fR. The flags of \fB:filter\fR work too.
 .TP
 .B :
 Run a command. A menu lists them; Tab or Enter picks one, and Enter runs it.
@@ -221,12 +222,14 @@ Back to the overview of all sources (\fB0\fR).
 .TP
 \fB:filter\fR [\fB\-a\fR] [\fB\-r\fR] [\fB\-i\fR] [\fB\-v\fR] \fItext\fR
 New tile with the entries that match. \fB\-a\fR opens it on every source, \fB\-r\fR reads the text
-as a regular expression, \fB\-i\fR ignores case, and \fB\-v\fR (or a text starting with \fB!\fR)
-keeps the entries that do not match. A filter opened in a filter tile narrows it down further.
+as a regular expression, \fB\-i\fR ignores case even with capital letters (lowercase text
+ignores it anyway), and \fB\-v\fR (or a text starting with \fB!\fR) keeps the entries that do
+not match. A filter opened in a filter tile narrows it down further.
 .TP
 \fB:search\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
-Find the text in every tile and jump to it, as \fB/\fR does, with flags: \fB\-r\fR reads it as a
-regular expression, \fB\-i\fR ignores case. Without text it clears the search. \fB:highlight\fR
+Find the text in every tile and jump to it, as \fB/\fR does: \fB\-r\fR reads it as a regular
+expression, \fB\-i\fR ignores case even with capital letters. Without text it clears the search.
+There is no \fB\-a\fR or \fB\-v\fR: a search is in every tile already, and marks what is there. \fB:highlight\fR
 and \fB:hl\fR are its old names.
 .TP
 \fB:goto\fR \fIline\fR|\fItime\fR|\fB\-5m\fR|\fB#\fImarker\fR

@@ -10,7 +10,7 @@ mod args;
 use std::fmt;
 
 pub use self::args::{Between, Moment, StatsWindow};
-use self::args::{between, marker_name, marker_ref, split_flags, stats_window};
+use self::args::{between, ignores_case, marker_name, marker_ref, split_flags, stats_window};
 use crate::filter::FilterSpec;
 use crate::merge;
 use crate::when::When;
@@ -185,7 +185,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["filter"],
         usage: ":filter [-a] [-r] [-i] [-v] <text>",
-        help: "open a tile of matches (&). e.g. ERROR · -i timeout · -a ERROR",
+        help: "open a tile of matches (&): -a on every source, -v without them. e.g. error · -v healthz · -a ERROR",
         build: |args| {
             let (flags, rest) = split_flags(args);
             // Words were split on whitespace, so runs of spaces in the pattern collapse to one.
@@ -197,9 +197,9 @@ pub static SPECS: &[Spec] = &[
             };
             (!pattern.is_empty()).then_some(Command::Filter {
                 spec: FilterSpec {
+                    ignore_case: ignores_case(flags.ignore_case, &pattern),
                     pattern,
                     regex: flags.regex,
-                    ignore_case: flags.ignore_case,
                     exclude: exclude || flags.exclude,
                 },
                 all: flags.all,
@@ -213,11 +213,12 @@ pub static SPECS: &[Spec] = &[
         build: |args| {
             let (flags, rest) = split_flags(args);
             let pattern = (!rest.is_empty()).then(|| rest.join(" "));
-            // Every tile is highlighted anyway, so `-a` has nothing to add.
-            (!flags.all && !flags.exclude).then_some(Command::Search {
+            // A search is in every tile already (`-a`), and marks what is there, not what is
+            // not (`-v`): those two are a filter's.
+            (!flags.all && !flags.exclude).then(|| Command::Search {
+                ignore_case: ignores_case(flags.ignore_case, pattern.as_deref().unwrap_or("")),
                 pattern,
                 regex: flags.regex,
-                ignore_case: flags.ignore_case,
             })
         },
     },
@@ -773,16 +774,25 @@ mod tests {
                 ignore_case,
             })
         };
-        assert_eq!(parse("/search"), highlight(None, false, false));
+        assert_eq!(parse("/search"), highlight(None, false, true));
+        // Smart case: lowercase ignores case, a capital letter makes it count, -i ignores it.
         assert_eq!(
             parse("/search order-4711"),
-            highlight(Some("order-4711"), false, false)
+            highlight(Some("order-4711"), false, true)
+        );
+        assert_eq!(
+            parse("/search Order"),
+            highlight(Some("Order"), false, false)
+        );
+        assert_eq!(
+            parse("/search -i Order"),
+            highlight(Some("Order"), false, true)
         );
         // The old name still works.
-        assert_eq!(parse("/highlight"), highlight(None, false, false));
+        assert_eq!(parse("/highlight"), highlight(None, false, true));
         assert_eq!(
             parse("/hl timeout"),
-            highlight(Some("timeout"), false, false)
+            highlight(Some("timeout"), false, true)
         );
         assert_eq!(
             parse("/highlight -r -i a|b"),
@@ -855,6 +865,8 @@ mod tests {
             parse("/filter Payment failed"),
             filter("Payment failed", false, false)
         );
+        // Smart case, as for a search: lowercase finds WARN and Warn too.
+        assert_eq!(parse("/filter warn"), filter("warn", false, true));
         assert_eq!(
             parse("/filter"),
             Err(ParseError::Usage(":filter [-a] [-r] [-i] [-v] <text>"))

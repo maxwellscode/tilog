@@ -7,7 +7,6 @@ use crate::command::Spec;
 use crate::completion;
 use crate::highlight::Highlight;
 use crate::session;
-use crate::tile::Find;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// The most matches the box lists, so a huge directory can't make every key press slow.
@@ -28,7 +27,7 @@ impl App {
         self.after_save = None;
     }
 
-    pub(super) fn on_prompt_key(&mut self, prompt: Prompt, key: KeyEvent, height: usize) {
+    pub(super) fn on_prompt_key(&mut self, prompt: Prompt, key: KeyEvent) {
         // The items are `&'static`, so this Vec does not borrow `self`.
         let menu = self.menu_items();
         let menu_open = !menu.is_empty();
@@ -56,8 +55,8 @@ impl App {
             KeyCode::Tab if menu_open => self.complete(menu[selected]),
             // Tab after `add ` or `load `: complete the path or session name.
             KeyCode::Tab if self.completion_context().is_some() => self.complete_argument(),
-            KeyCode::Enter if menu_open => self.complete_and_run(menu[selected], height),
-            KeyCode::Enter => self.submit_prompt(prompt, height),
+            KeyCode::Enter if menu_open => self.complete_and_run(menu[selected]),
+            KeyCode::Enter => self.submit_prompt(prompt),
             // Up and Down too, when no menu or box of matches uses them.
             KeyCode::Up => self.recall_older(prompt),
             KeyCode::Down => self.recall_newer(prompt),
@@ -88,7 +87,7 @@ impl App {
     }
 
     /// Enter: close the prompt and do what it was for.
-    pub(super) fn submit_prompt(&mut self, prompt: Prompt, height: usize) {
+    pub(super) fn submit_prompt(&mut self, prompt: Prompt) {
         let text = self.prompt.input.take();
         self.prompt.open = None;
         let text = text.trim();
@@ -99,10 +98,8 @@ impl App {
                 self.highlight = None;
                 self.info("search cleared");
             }
-            Prompt::Search => {
-                self.highlight = Some(Highlight::literal(text));
-                self.next_match(Find::First, height);
-            }
+            // `/` takes the same arguments as `:search`, so `/-r 5\d\d` works too.
+            Prompt::Search => self.run_command_line(&format!("search {text}")),
             // `&` takes the same arguments as `:filter`, so `&-r err(or)?` works too.
             Prompt::Filter if !text.is_empty() => self.run_command_line(&format!("filter {text}")),
             Prompt::Command if !text.is_empty() => {
@@ -155,12 +152,12 @@ impl App {
     }
 
     /// Enter on a menu entry: run it, unless it can't run without arguments, then wait for them.
-    pub(super) fn complete_and_run(&mut self, spec: &Spec, height: usize) {
+    pub(super) fn complete_and_run(&mut self, spec: &Spec) {
         self.complete(spec);
         // A command that takes arguments, even optional ones (`follow [all]`), waits for them:
         // Enter again runs it as it is.
         if !spec.takes_args() {
-            self.submit_prompt(Prompt::Command, height);
+            self.submit_prompt(Prompt::Command);
         }
     }
 

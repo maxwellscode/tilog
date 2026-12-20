@@ -522,7 +522,8 @@ mod tests {
         assert_eq!(restored.focus(), 2);
         assert_eq!(
             restored.tiles()[2].filter().unwrap().label(),
-            "SEVERE + b (i)"
+            "SEVERE + b",
+            "lowercase ignores case anyway: no (i)"
         );
 
         assert_eq!(source.close_filters(), 2);

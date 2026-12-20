@@ -88,7 +88,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
         &[
             (
                 "/text",
-                "search: mark text everywhere, jump to the first match (smart case)",
+                "search: mark text everywhere, jump to the first match (smart case: error finds ERROR; -r regex, -i ignore case)",
             ),
             (
                 "n N",
@@ -104,7 +104,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "&text",
-                "filter: open a tile with the matching entries (-r regex, -i ignore case); &!text keeps the entries without it",
+                "filter: open a tile with the matching entries (smart case, as for /; -r regex, -i ignore case); &!text keeps the entries without it",
             ),
             (
                 "Ctrl+G",

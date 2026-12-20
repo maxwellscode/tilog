@@ -20,7 +20,10 @@ The first public version.
   a jump marked.
 - The `:` menu lists the commands by topic: sources, looking at a log, time, keeping what you
   found, and tilog itself. Each says what it does with a verb, and its key in brackets (`(S)`,
-  `(Ctrl+G)`). `:search` is `/` with flags (`-r`, `-i`); `:highlight` and `:hl` still work.
+  `(Ctrl+G)`). `:search` is `/` in the menu; `:highlight` and `:hl` still work.
+- One rule for searches and filters: smart case (`error` finds `ERROR`, `Error` only `Error`),
+  `-r` for a regex and `-i` to ignore case, in `/`, `:search`, `&` and `:filter` alike. Only
+  filters take `-a` (every source) and `-v` (without the text).
 - Prompt history: Up and Down (or Ctrl+P and Ctrl+N) bring back earlier searches, filters and
   commands.
 - The matches box of Tab shows the folder it lists (the sessions folder for `:load` and `:save`).
