@@ -350,3 +350,49 @@ fn tab_after_a_hash_completes_the_names_of_the_markers() {
     );
     assert_eq!(candidates.notes[1], "08:16:00");
 }
+
+#[test]
+fn f_makes_the_log_volume_box_follow_the_log() {
+    use crate::app::stats::FOLLOW_EVERY;
+    let (dir, paths) = logs("statsfollow", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let later = || std::time::Instant::now() + FOLLOW_EVERY;
+
+    app.run_command_line("stats");
+    assert!(!app.stats_box.as_ref().unwrap().following, "off at first");
+    assert!(
+        !app.follow_stats(later()),
+        "not following: never counted again"
+    );
+
+    press(&mut app, KeyCode::Char('f'));
+    assert!(app.stats_box.as_ref().unwrap().following);
+    assert_eq!(info_text(&app), "log volume follows new lines (f toggles)");
+    assert!(
+        !app.follow_stats(later()),
+        "no new lines and a window that doesn't move: nothing to count"
+    );
+    press(&mut app, KeyCode::Char('r'));
+    assert!(
+        app.stats_box.as_ref().unwrap().following,
+        "r keeps following"
+    );
+
+    // A window that moves with the clock is counted again, but not before its time.
+    press(&mut app, KeyCode::Esc);
+    app.run_command_line("stats 10m");
+    press(&mut app, KeyCode::Char('f'));
+    assert!(!app.follow_stats(std::time::Instant::now()), "too soon");
+    assert!(app.follow_stats(later()));
+    assert!(app.stats_box.as_ref().unwrap().following, "still following");
+
+    press(&mut app, KeyCode::Char('f'));
+    assert_eq!(info_text(&app), "log volume stays as counted (f toggles)");
+    assert!(!app.follow_stats(later()));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

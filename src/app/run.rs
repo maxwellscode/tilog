@@ -25,10 +25,7 @@ struct Drawn {
 impl Drawn {
     fn of(app: &App) -> Self {
         Self {
-            activity: app
-                .sources
-                .iter()
-                .fold(0u64, |sum, source| sum.rotate_left(11) ^ source.activity()),
+            activity: app.activity(),
             second: timestamp::now_ms().div_euclid(1000),
         }
     }
@@ -50,6 +47,7 @@ impl App {
             let busy = self.pump_sources();
             self.sample_rates();
             input_seen |= self.expire_notice(Instant::now());
+            input_seen |= self.follow_stats(Instant::now());
             let mut drag_scrolled = false;
             if self.drag_at.is_some() {
                 let size = terminal.size()?;

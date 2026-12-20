@@ -52,9 +52,14 @@ impl App {
             StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
             StatsWindow::Between(between) => self.range_text(between),
         };
+        let following = if stats_box.following {
+            " · following"
+        } else {
+            ""
+        };
         let title = match &stats_box.scope {
-            Some(source) => format!(" Log volume · {source} · {window} "),
-            None => format!(" Log volume · every source · {window} "),
+            Some(source) => format!(" Log volume · {source} · {window}{following} "),
+            None => format!(" Log volume · every source · {window}{following} "),
         };
 
         // As wide as the longest tile name and note need, if the screen has the room.
@@ -155,9 +160,14 @@ impl App {
             text.push(Line::from(spans));
         }
 
+        let keys = if stats_box.following {
+            " r count again · f stop following · q close "
+        } else {
+            " r count again · f follow · q close "
+        };
         let block = Block::bordered()
             .title(title)
-            .title_bottom(Line::from(" r count again · q close ").dark_gray())
+            .title_bottom(Line::from(keys).dark_gray())
             .border_style(Style::new().cyan());
         frame.render_widget(Clear, area);
         frame.render_widget(Paragraph::new(text).block(block), area);

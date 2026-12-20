@@ -2,7 +2,11 @@
 //!
 //! In a source tab it counts the main tile and every filter tile, so the share of one kind of
 //! line is next to the whole log; on the overview, every source. The counting reads every line,
-//! so it happens once when the box opens (and again on `r`), never while drawing.
+//! so it happens when the box opens and again on `r`, never while drawing. With `f` it follows
+//! the log: counted again every few seconds, but only when new lines came in (or the window, as
+//! in `:stats 10m`, moves with the clock), so a quiet log costs nothing.
+
+use std::time::{Duration, Instant};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -18,7 +22,16 @@ pub(super) struct StatsBox {
     /// What was counted: the source of the tab, or `None` for every source of the overview.
     pub scope: Option<String>,
     pub rows: Vec<StatsRow>,
+    /// `f`: counted again while open, at most every `FOLLOW_EVERY`.
+    pub following: bool,
+    /// When it was counted, and the sources' activity then: no new lines, nothing to count.
+    counted_at: Instant,
+    activity: u64,
 }
+
+/// How often a following box counts again, at most. Counting reads every line held, so not
+/// more often than a person needs to see a rollout's numbers move.
+pub(super) const FOLLOW_EVERY: Duration = Duration::from_secs(3);
 
 /// One counted tile.
 pub(super) struct StatsRow {
@@ -70,21 +83,63 @@ impl App {
             window,
             scope,
             rows,
+            following: false,
+            counted_at: Instant::now(),
+            activity: self.activity(),
         });
     }
 
-    /// Keys while the box is open: `r` counts again, `q`, Esc and Ctrl+G close it.
+    /// Counts the open box again, the same lines, and keeps it following if it was.
+    fn recount(&mut self) {
+        let Some(open) = self.stats_box.as_ref() else {
+            return;
+        };
+        let (window, following) = (open.window.clone(), open.following);
+        self.stats(window);
+        if let Some(open) = self.stats_box.as_mut() {
+            open.following = following;
+        }
+    }
+
+    /// From the main loop: a following box counts again once `FOLLOW_EVERY` has passed and
+    /// there is something new to count. Returns whether it did, so the screen is drawn again.
+    pub(super) fn follow_stats(&mut self, now: Instant) -> bool {
+        let due = self.stats_box.as_ref().is_some_and(|open| {
+            open.following
+                && now.duration_since(open.counted_at) >= FOLLOW_EVERY
+                && (open.activity != self.activity() || matches!(open.window, StatsWindow::Last(_)))
+        });
+        if due {
+            self.recount();
+        }
+        due
+    }
+
+    /// Changes whenever any source takes in lines.
+    pub(super) fn activity(&self) -> u64 {
+        self.sources
+            .iter()
+            .fold(0u64, |sum, source| sum.rotate_left(11) ^ source.activity())
+    }
+
+    /// Keys while the box is open: `r` counts again, `f` follows the log or stops, `q`, Esc
+    /// and Ctrl+G close it.
     pub(super) fn on_stats_box_key(&mut self, key: KeyEvent) {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Char('g') if ctrl => self.stats_box = None,
             KeyCode::Char('q') | KeyCode::Esc => self.stats_box = None,
-            KeyCode::Char('r') => {
-                let window = self
-                    .stats_box
-                    .as_ref()
-                    .map_or(StatsWindow::All, |b| b.window.clone());
-                self.stats(window);
+            KeyCode::Char('r') => self.recount(),
+            KeyCode::Char('f') => {
+                let Some(open) = self.stats_box.as_mut() else {
+                    return;
+                };
+                open.following = !open.following;
+                if open.following {
+                    self.info("log volume follows new lines (f toggles)");
+                } else {
+                    self.info("log volume stays as counted (f toggles)");
+                }
             }
             _ => {}
         }
