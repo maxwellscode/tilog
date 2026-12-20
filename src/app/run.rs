@@ -36,7 +36,8 @@ impl Drawn {
 
 impl App {
     /// `mut self`: we own the App and may modify it. We still consume it, as before.
-    pub fn run(mut self, terminal: &mut DefaultTerminal) -> Result<()> {
+    /// Returns the line to print once the screen is gone, if there is one (see `farewell`).
+    pub fn run(mut self, terminal: &mut DefaultTerminal) -> Result<Option<String>> {
         // What the screen showed last time: nothing is drawn again until something changes.
         // Redrawing costs more than everything else the program does while idle.
         let mut drawn = Drawn::default();
@@ -100,7 +101,7 @@ impl App {
             }
         }
         self.remember_last();
-        Ok(())
+        Ok(self.farewell())
     }
 
     /// Takes in what the background threads delivered. Returns `true` if more may be waiting.

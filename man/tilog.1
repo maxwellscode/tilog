@@ -74,6 +74,8 @@ Load a saved session (see \fB:save\fR).
 .B \-\-continue
 Start with what was open when tilog last quit: the sources, their filters and sizes, and the
 tab. Sources named on the command line are opened on top of it.
+Quitting doesn't ask to save: when what was open is in no session, tilog prints a line
+saying so after it quits.
 .TP
 \fB\-c\fR, \fB\-\-command\fR \fICMD\fR
 Follow the output of a command; the same as the source \fBcmd:\fICMD\fR.

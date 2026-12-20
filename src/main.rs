@@ -156,7 +156,9 @@ fn main() -> Result<()> {
                 std::process::exit(128 + signal);
             }
             diag::log("ended");
-            result?;
+            if let Some(line) = result? {
+                eprintln!("{line}");
+            }
         }
     }
     Ok(())

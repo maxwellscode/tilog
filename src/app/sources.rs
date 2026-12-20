@@ -127,6 +127,22 @@ impl App {
         Ok(())
     }
 
+    /// After quitting, a line for the shell when what was open is in no session: `--continue`
+    /// brings it back, and tilog says so rather than asking before it quits.
+    pub(super) fn farewell(&self) -> Option<String> {
+        if self.snapshot().sources.is_empty() || !self.has_unsaved_changes() {
+            return None;
+        }
+        Some(match &self.session_name {
+            Some(name) => {
+                format!(
+                    "tilog: changes not saved to session {name} (tilog --continue brings them back)"
+                )
+            }
+            None => "tilog: not saved as a session (tilog --continue brings it back)".to_string(),
+        })
+    }
+
     /// Opens what `session` lists in place of everything open (except standard input).
     /// Returns what could not be opened.
     fn restore(&mut self, session: &Session) -> Vec<String> {

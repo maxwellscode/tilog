@@ -186,3 +186,29 @@ fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
     app.on_key(ctrl_c, &areas);
     assert!(app.quit);
 }
+
+#[test]
+fn quitting_says_what_no_session_holds_and_how_to_get_it_back() {
+    let (dir, paths) = logs("farewell", 2);
+    let mut app = App::new();
+    assert_eq!(app.farewell(), None, "nothing open, nothing to say");
+    app.sources.push(Source::fake_stdin());
+    assert_eq!(app.farewell(), None, "a pipe can't come back anyway");
+
+    app.add_path(&paths[0]).unwrap();
+    assert_eq!(
+        app.farewell().as_deref(),
+        Some("tilog: not saved as a session (tilog --continue brings it back)")
+    );
+
+    // Saved as prod: nothing to say until something changes.
+    app.session_name = Some("prod".to_string());
+    app.mark_saved();
+    assert_eq!(app.farewell(), None);
+    app.add_path(&paths[1]).unwrap();
+    assert_eq!(
+        app.farewell().as_deref(),
+        Some("tilog: changes not saved to session prod (tilog --continue brings them back)")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

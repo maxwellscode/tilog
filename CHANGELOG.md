@@ -29,6 +29,8 @@ The first public version.
 - The matches box of Tab shows the folder it lists (the sessions folder for `:load` and `:save`).
 - `tilog --continue` opens what was open when tilog last quit; `:new` starts empty. `:new` and
   `:load` first ask `save current session? (y/n, Esc cancels)` when there are unsaved changes.
+  Quitting doesn't ask: when what was open is in no session, tilog says so in the shell after
+  it quits, with `tilog --continue` to bring it back.
 - The Sources box (`S` or `:sources`): every source with its lines, rate and state; open, add,
   change the path of (`e`, or `:edit`), close (`d d`) and reorder (`J` / `K`) sources. `:edit`
   keeps the filters, sizes and clock offset of the source.
