@@ -284,7 +284,7 @@ oldest to the newest timestamp, and a bar with each filter's share of the lines 
 newest one count, so the timestamps tell, not when the lines arrived, and it works on yesterday's
 file too. Next to the whole log, a filter answers what a kind of log line costs in storage:
 \fB&CacheWarmup\fR then \fB:stats 30min\fR. Lines without a time (a stack trace) count with
-the line above them. \fBr\fR counts again, \fBf\fR follows the log (counted again every 3
+the line above them. \fBr\fR re-evaluates, \fBf\fR follows the log (counted again every 3
 seconds while new lines come in) or stops, \fBq\fR closes the box. With a time or a marker,
 the lines from it on count, \fB:stats 08:10\fR or \fB:stats #deploy\fR, or those up to a
 second one, \fB:stats 08:10..08:40\fR or \fB:stats #deploy..#verify\fR (see \fB:marker\fR).

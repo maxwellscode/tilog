@@ -108,7 +108,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Ctrl+G",
-                "log volume box: lines, bytes, the time they span and each filter's share of the log as a bar, for every tile of the tab (every source on the overview). :stats 30min counts only the last 30 minutes; r counts again, f follows the log",
+                "log volume box: lines, bytes, the time they span and each filter's share of the log as a bar, for every tile of the tab (every source on the overview). :stats 30min counts only the last 30 minutes; r re-evaluates, f follows the log",
             ),
         ],
     ),

@@ -4,6 +4,7 @@
 //! source tab the share is of the main tile's lines (how much of the log a filter's lines are);
 //! on the overview, of all sources together.
 
+use super::style;
 use super::text::{ellipsize_end, thousands};
 use crate::app::stats::StatsRow;
 use crate::app::{App, BORDER_ROWS};
@@ -15,6 +16,8 @@ use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 
+/// The label of a following box, as on a tile.
+const FOLLOW_LABEL: &str = " FOLLOW ";
 /// Rows that are not tiles: the column names.
 const HEADER_ROWS: u16 = 1;
 /// Widths of the columns other than the tile and the note, which are as wide as their widest.
@@ -52,14 +55,9 @@ impl App {
             StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
             StatsWindow::Between(between) => self.range_text(between),
         };
-        let following = if stats_box.following {
-            " · following"
-        } else {
-            ""
-        };
         let title = match &stats_box.scope {
-            Some(source) => format!(" Log volume · {source} · {window}{following} "),
-            None => format!(" Log volume · every source · {window}{following} "),
+            Some(source) => format!(" Log volume · {source} · {window} "),
+            None => format!(" Log volume · every source · {window} "),
         };
 
         // As wide as the longest tile name and note need, if the screen has the room.
@@ -90,7 +88,9 @@ impl App {
             .max("tile".len())
             .min(max_inner.saturating_sub(fixed))
             .max(8);
-        let inner = (tile_width + fixed).max(title.chars().count() + 2);
+        // Room for FOLLOW beside the title, kept whether it shows or not, so `f` doesn't
+        // change the width of the box.
+        let inner = (tile_width + fixed).max(title.chars().count() + 2 + FOLLOW_LABEL.len());
         let width = u16::try_from(inner)
             .unwrap_or(u16::MAX)
             .saturating_add(BORDER_ROWS)
@@ -161,12 +161,17 @@ impl App {
         }
 
         let keys = if stats_box.following {
-            " r count again · f stop following · q close "
+            " r re-evaluate · f stop following · q close "
         } else {
-            " r count again · f follow · q close "
+            " r re-evaluate · f follow · q close "
         };
-        let block = Block::bordered()
-            .title(title)
+        let mut block = Block::bordered().title(title);
+        // Following, it says so as a tile does: FOLLOW in the top right corner.
+        if stats_box.following {
+            block = block
+                .title_top(Line::from(Span::styled(FOLLOW_LABEL, style::FOLLOW)).right_aligned());
+        }
+        let block = block
             .title_bottom(Line::from(keys).dark_gray())
             .border_style(Style::new().cyan());
         frame.render_widget(Clear, area);

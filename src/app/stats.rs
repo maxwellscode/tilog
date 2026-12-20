@@ -2,9 +2,9 @@
 //!
 //! In a source tab it counts the main tile and every filter tile, so the share of one kind of
 //! line is next to the whole log; on the overview, every source. The counting reads every line,
-//! so it happens when the box opens and again on `r`, never while drawing. With `f` it follows
-//! the log: counted again every few seconds, but only when new lines came in (or the window, as
-//! in `:stats 10m`, moves with the clock), so a quiet log costs nothing.
+//! so it happens when the box opens and again on `r` (re-evaluate), never while drawing. With
+//! `f` it follows the log: counted again every few seconds, but only when new lines came in (or
+//! the window, as in `:stats 10m`, moves with the clock), so a quiet log costs nothing.
 
 use std::time::{Duration, Instant};
 
