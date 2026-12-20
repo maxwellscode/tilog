@@ -333,7 +333,7 @@ impl App {
     }
 
     /// What the matches of Tab say beside a marker: its time, `14:05:12 UTC`, which tells
-    /// markers apart (how long ago is in the tab bar and the markers box).
+    /// markers apart (how long ago is in the tab bar).
     pub(super) fn marker_note(&self, name: &str) -> String {
         self.marker(name)
             .map(|marker| self.marker_time(marker))

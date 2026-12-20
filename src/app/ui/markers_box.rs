@@ -6,9 +6,9 @@
 //! ```text
 //!  ·  now      20:09:12 UTC
 //!  │           31s
-//!  o  #verify  20:08:41 UTC  set 31s ago
+//!  o  #verify  20:08:41 UTC
 //!  │           6s
-//!  o  #deploy  20:08:35 UTC  set 37s ago
+//!  o  #deploy  20:08:35 UTC
 //! ```
 
 use super::style;
@@ -39,20 +39,15 @@ impl App {
             .first()
             .map(|&index| &self.markers[index])
             .filter(|marker| marker.now.is_some());
-        let now_cells = live.map(|_| ["now".to_string(), self.clock.show(now), String::new()]);
-        let cells: Vec<[String; 3]> = order
+        // How long ago each was set needs no column: the joining lines from `now` add up to it.
+        let now_cells = live.map(|_| ["now".to_string(), self.clock.show(now)]);
+        let cells: Vec<[String; 2]> = order
             .iter()
             .map(|&index| {
                 let marker = &self.markers[index];
-                let age = Self::marker_age(marker, now);
                 [
                     format!("#{}", ellipsize_end(&marker.name, NAME)),
                     self.marker_time(marker),
-                    if age.is_empty() {
-                        String::new()
-                    } else {
-                        format!("set {age} ago")
-                    },
                 ]
             })
             .collect();
@@ -64,7 +59,7 @@ impl App {
                 .max()
                 .unwrap_or(0)
         };
-        let (name_width, time_width) = (width(0), width(1));
+        let name_width = width(0);
         let pad = " ".repeat(name_width);
         // Between whole seconds, as the times next to them are shown.
         let gap_line = |newer: i64, older: i64| {
@@ -77,12 +72,12 @@ impl App {
             format!("│  {pad}  {gap}")
         };
         let mut lines = Vec::new();
-        if let (Some([name, time, _]), Some(latest)) = (&now_cells, live) {
+        if let (Some([name, time]), Some(latest)) = (&now_cells, live) {
             lines.push((None, format!("·  {name:<name_width$}  {time}")));
             lines.push((None, gap_line(now, latest.at.resolve(now))));
         }
-        for (row, [name, time, age]) in cells.iter().enumerate() {
-            let line = format!("o  {name:<name_width$}  {time:<time_width$}  {age}");
+        for (row, [name, time]) in cells.iter().enumerate() {
+            let line = format!("o  {name:<name_width$}  {time}");
             lines.push((Some(row), line.trim_end().to_string()));
             // The time from the next older marker to this one.
             if let Some(&older) = order.get(row + 1) {
