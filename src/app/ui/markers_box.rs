@@ -1,11 +1,14 @@
 //! Drawing the markers box (`:markers`) as a line of time, like the graph of `git log`: one
 //! `o` per marker, the latest moment at the top, and between two markers the time from one to
-//! the next (how long that phase of the rollout took).
+//! the next (how long that phase of the rollout took). Above a marker set live, `now` says how
+//! long the phase that is on has been going.
 //!
 //! ```text
-//!  o  #verify  20:08:41 UTC  set 2s ago
+//!  ·  now      20:09:12 UTC
+//!  │           31s
+//!  o  #verify  20:08:41 UTC  set 31s ago
 //!  │           6s
-//!  o  #deploy  20:08:35 UTC  set 8s ago
+//!  o  #deploy  20:08:35 UTC  set 37s ago
 //! ```
 
 use super::style;
@@ -27,10 +30,16 @@ const NAME: usize = 20;
 
 impl App {
     /// The lines of the box: each marker's row (with its row number), and between two the line
-    /// that joins them, with the time between them.
+    /// that joins them, with the time between them. `now` comes first when the latest marker
+    /// was set live (one at a time of last week's log would be days from it).
     pub(in crate::app) fn markers_box_lines(&self) -> Vec<(Option<usize>, String)> {
         let now = timestamp::now_ms();
         let order = self.markers_in_box_order();
+        let live = order
+            .first()
+            .map(|&index| &self.markers[index])
+            .filter(|marker| marker.now.is_some());
+        let now_cells = live.map(|_| ["now".to_string(), self.clock.show(now), String::new()]);
         let cells: Vec<[String; 3]> = order
             .iter()
             .map(|&index| {
@@ -47,31 +56,38 @@ impl App {
                 ]
             })
             .collect();
-        let name_width = cells
-            .iter()
-            .map(|row| row[0].chars().count())
-            .max()
-            .unwrap_or(0);
-        let time_width = cells
-            .iter()
-            .map(|row| row[1].chars().count())
-            .max()
-            .unwrap_or(0);
+        let width = |column: usize| {
+            cells
+                .iter()
+                .chain(&now_cells)
+                .map(|row| row[column].chars().count())
+                .max()
+                .unwrap_or(0)
+        };
+        let (name_width, time_width) = (width(0), width(1));
+        let pad = " ".repeat(name_width);
+        // Between whole seconds, as the times next to them are shown.
+        let gap_line = |newer: i64, older: i64| {
+            let gap = (newer.div_euclid(1000) - older.div_euclid(1000)) * 1000;
+            let gap = if gap <= 0 {
+                "0s".to_string()
+            } else {
+                span_text(gap)
+            };
+            format!("│  {pad}  {gap}")
+        };
         let mut lines = Vec::new();
+        if let (Some([name, time, _]), Some(latest)) = (&now_cells, live) {
+            lines.push((None, format!("·  {name:<name_width$}  {time}")));
+            lines.push((None, gap_line(now, latest.at.resolve(now))));
+        }
         for (row, [name, time, age]) in cells.iter().enumerate() {
             let line = format!("o  {name:<name_width$}  {time:<time_width$}  {age}");
             lines.push((Some(row), line.trim_end().to_string()));
             // The time from the next older marker to this one.
             if let Some(&older) = order.get(row + 1) {
                 let (newer, older) = (&self.markers[order[row]], &self.markers[older]);
-                let gap = newer.at.resolve(now) - older.at.resolve(now);
-                let gap = if gap <= 0 {
-                    "0s".to_string()
-                } else {
-                    span_text(gap)
-                };
-                let pad = " ".repeat(name_width);
-                lines.push((None, format!("│  {pad}  {gap}")));
+                lines.push((None, gap_line(newer.at.resolve(now), older.at.resolve(now))));
             }
         }
         lines
@@ -107,11 +123,16 @@ impl App {
     }
 
     /// How many lines fit, and the first one shown: the list scrolls to keep the highlighted
-    /// marker visible. (A marker's line is at twice its row: a joining line is between two.)
+    /// marker visible.
     fn markers_box_window(&self, area: Rect) -> (usize, usize) {
         let visible = usize::from(area.height.saturating_sub(BORDER_ROWS)).max(1);
         let highlighted = self.markers_box.as_ref().map_or(0, |b| b.highlighted);
-        (visible, (highlighted * 2 + 1).saturating_sub(visible))
+        let line = self
+            .markers_box_lines()
+            .iter()
+            .position(|(row, _)| *row == Some(highlighted))
+            .unwrap_or(0);
+        (visible, (line + 1).saturating_sub(visible))
     }
 
     /// The row of the marker at `at`, if a marker's line is there.

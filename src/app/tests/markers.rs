@@ -326,3 +326,36 @@ fn on_the_overview_a_marker_or_a_time_moves_every_source() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn now_tops_the_markers_box_when_the_latest_marker_was_set_live() {
+    let mut app = App::new();
+    app.run_command_line("marker deploy 08:16");
+    let lines = |app: &App| -> Vec<String> {
+        app.markers_box_lines()
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect()
+    };
+    // A time of the log: now could be days away from it, so it isn't shown.
+    assert_eq!(lines(&app).len(), 1);
+
+    app.run_command_line("marker verify");
+    let shown = lines(&app);
+    assert_eq!(shown.len(), 5, "{shown:?}");
+    assert!(shown[0].starts_with("·  now "), "{shown:?}");
+    assert!(
+        shown[1].starts_with('│') && shown[1].ends_with("0s"),
+        "{shown:?}"
+    );
+    assert!(shown[2].starts_with("o  #verify "), "{shown:?}");
+    // `now` is not a row: the highlight is on the marker.
+    app.run_command_line("markers");
+    let rows: Vec<Option<usize>> = app
+        .markers_box_lines()
+        .into_iter()
+        .map(|(row, _)| row)
+        .collect();
+    assert_eq!(rows, [None, None, Some(0), None, Some(1)]);
+    assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 0);
+}

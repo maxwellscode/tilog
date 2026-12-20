@@ -59,6 +59,7 @@ The first public version.
   after its time) carries `#deploy` at its right edge, so the phases show while scrolling.
 - `:markers` lists the markers, for example the phases of a rollout, as a line of time like
   `git log --graph`: the latest at the top, and between two the time from one to the next.
+  Above a marker set live, `now` says how long the phase that is on has been going.
   `Enter` (or a click) jumps to one, as `:goto #deploy` does, `s` counts from it, `a` adds one,
   `d d` removes one and `D D` all of them.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so

@@ -320,7 +320,8 @@ impl App {
     pub(super) fn marker_age(marker: &Marker, now_ms: i64) -> String {
         match marker.now {
             Some(set) => {
-                let seconds = (now_ms - set).max(0) / 1000;
+                // Whole seconds of the clock, so that it matches the times shown.
+                let seconds = (now_ms.div_euclid(1000) - set.div_euclid(1000)).max(0);
                 if seconds == 0 {
                     "0s".to_string()
                 } else {
