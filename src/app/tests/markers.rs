@@ -63,7 +63,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         .map(|(_, line)| line)
         .collect();
     assert_eq!(lines.len(), 7);
-    assert_eq!(lines[6], "●", "a dot closes the line of time");
+    assert_eq!(lines[6], "○", "a circle closes the line of time");
     assert!(lines[0].starts_with("o  #verify ") && lines[4].starts_with("o  #drain "));
     assert!(
         lines[1].starts_with('│') && lines[1].ends_with("20m"),

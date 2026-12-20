@@ -10,7 +10,7 @@
 //!  │           6s
 //!  o  #deploy  20:08:35 UTC
 //!  │
-//!  ●
+//!  ○
 //! ```
 
 use super::style;
@@ -87,9 +87,9 @@ impl App {
                 lines.push((None, gap_line(newer.at.resolve(now), older.at.resolve(now))));
             }
         }
-        // The line of time goes on into the past: a dot closes it, as `now` opens it.
+        // The line of time goes on into the past: an open circle closes it, as `now` opens it.
         lines.push((None, "│".to_string()));
-        lines.push((None, "●".to_string()));
+        lines.push((None, "○".to_string()));
         lines
     }
 
