@@ -18,6 +18,9 @@ The first public version.
 - A double click on a line copies it with the lines that belong to it (a stack trace), in full
   even when lines are drawn short; `c` (or `:copy`) does the same for the line `n` / `N`, `]` or
   a jump marked.
+- The `:` menu lists the commands by topic: sources, looking at a log, time, keeping what you
+  found, and tilog itself. Each says what it does with a verb, and its key in brackets (`(S)`,
+  `(Ctrl+G)`). `:search` is `/` with flags (`-r`, `-i`); `:highlight` and `:hl` still work.
 - Prompt history: Up and Down (or Ctrl+P and Ctrl+N) bring back earlier searches, filters and
   commands.
 - The matches box of Tab shows the folder it lists (the sessions folder for `:load` and `:save`).

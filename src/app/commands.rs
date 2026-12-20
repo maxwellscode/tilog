@@ -9,7 +9,7 @@ use crate::filter::FilterSpec;
 use crate::glob;
 use crate::group::GroupRule;
 use crate::highlight::Highlight;
-use crate::tile::Tile;
+use crate::tile::{Find, Tile};
 
 mod files;
 mod time;
@@ -75,10 +75,6 @@ impl App {
                 Some(()) => self.info("paused (F or :follow resumes)"),
                 None => self.error(NO_SOURCE),
             },
-            Command::Top => match self.with_target(Tile::jump_to_start) {
-                Some(()) => self.info("jumped to the first line"),
-                None => self.error(NO_SOURCE),
-            },
             Command::Goto(line) => match self.with_target(|tile| tile.jump_to_line(line)) {
                 Some(()) => self.info(format!("jumped to line {line}")),
                 None => self.error(NO_SOURCE),
@@ -122,18 +118,19 @@ impl App {
                 },
                 None => self.error(no_such_source(&word)),
             },
-            Command::Highlight { pattern: None, .. } => {
+            Command::Search { pattern: None, .. } => {
                 self.highlight = None;
-                self.info("highlight cleared");
+                self.info("search cleared");
             }
-            Command::Highlight {
+            Command::Search {
                 pattern: Some(pattern),
                 regex,
                 ignore_case,
             } => match Highlight::new(&pattern, regex, ignore_case) {
                 Ok(highlight) => {
-                    self.info(format!("highlighting {} (Esc clears)", highlight.label()));
                     self.highlight = Some(highlight);
+                    let height = self.with_target(|tile| tile.height()).unwrap_or(1);
+                    self.next_match(Find::First, height);
                 }
                 Err(err) => self.error(format!("{err:#}")),
             },

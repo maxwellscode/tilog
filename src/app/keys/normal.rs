@@ -205,7 +205,7 @@ impl App {
     }
 
     /// `n` / `N`: jump to the next or previous match of the search. `true` if there was one.
-    pub(super) fn next_match(&mut self, direction: Find, height: usize) -> bool {
+    pub(in crate::app) fn next_match(&mut self, direction: Find, height: usize) -> bool {
         let Some(highlight) = self.highlight.clone() else {
             self.error("nothing to search for: press / first");
             return false;

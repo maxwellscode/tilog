@@ -75,5 +75,12 @@ fn a_line_is_copied_with_its_stack_trace_in_full() {
     );
     assert_eq!(app.current_rows(0), Some(first + 2..first + 3));
     assert_eq!(app.entry_at(0, first + 2), Some(first + 1..first + 4));
+
+    // `:search` is `/` with flags: it jumps to the match too; without text it clears.
+    app.run_command_line("search");
+    assert!(app.highlight.is_none());
+    assert_eq!(info_text(&app), "search cleared");
+    app.run_command_line("search -i payment FAILED");
+    assert_eq!(app.current_rows(0), Some(first + 1..first + 2));
     std::fs::remove_dir_all(&dir).ok();
 }

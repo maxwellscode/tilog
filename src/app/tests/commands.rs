@@ -117,13 +117,13 @@ fn picking_a_command_with_optional_arguments_from_the_menu_waits_for_them() {
 
     // A command without arguments still runs at once.
     key(&mut app, KeyCode::Char(':'));
-    type_text(&mut app, "top");
+    type_text(&mut app, "copy");
     key(&mut app, KeyCode::Enter);
     assert!(app.prompt.open.is_none());
     assert!(
-        info_text(&app).contains("first line"),
+        error_text(&app).starts_with("nothing to copy"),
         "{}",
-        info_text(&app)
+        error_text(&app)
     );
 }
 

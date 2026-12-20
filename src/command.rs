@@ -30,7 +30,6 @@ pub enum Command {
     Pause {
         all: bool,
     },
-    Top,
     Clear,
     /// Copy the marked entry to the clipboard (also `c`).
     Copy,
@@ -49,8 +48,9 @@ pub enum Command {
     Close(Option<String>),
     /// `None` shows the current rule; otherwise `auto`, `off`, or a regex (see `GroupRule`).
     Group(Option<String>),
-    /// `pattern: None` clears the highlight.
-    Highlight {
+    /// `:search`, as `/` does: find the text in every tile and jump to it. `pattern: None`
+    /// clears the search.
+    Search {
         pattern: Option<String>,
         regex: bool,
         ignore_case: bool,
@@ -156,7 +156,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["edit", "e"],
         usage: ":edit <source>",
-        help: "change the selected source. e.g. kube:prod/api-7f9c2",
+        help: "change a source's path; its filters stay. e.g. kube:prod/api-7f9c2",
         build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
     },
     Spec {
@@ -178,14 +178,14 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["overview", "o"],
         usage: ":overview",
-        help: "back to all sources (Esc)",
+        help: "back to all sources (0)",
         build: |args| args.is_empty().then_some(Command::Overview),
     },
     // Looking at a log.
     Spec {
         names: &["filter"],
         usage: ":filter [-a] [-r] [-i] [-v] <text>",
-        help: "open a tile of matches. e.g. ERROR · -i timeout · -a ERROR",
+        help: "open a tile of matches (&). e.g. ERROR · -i timeout · -a ERROR",
         build: |args| {
             let (flags, rest) = split_flags(args);
             // Words were split on whitespace, so runs of spaces in the pattern collapse to one.
@@ -207,14 +207,14 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
-        names: &["highlight", "hl"],
-        usage: ":highlight [-r] [-i] [text]",
-        help: "mark text in every tile. e.g. order-4711 · -r 5\\d\\d",
+        names: &["search", "highlight", "hl"],
+        usage: ":search [-r] [-i] [text]",
+        help: "find text in every tile and jump to it (/); none clears it. e.g. order-4711 · -r 5\\d\\d",
         build: |args| {
             let (flags, rest) = split_flags(args);
             let pattern = (!rest.is_empty()).then(|| rest.join(" "));
             // Every tile is highlighted anyway, so `-a` has nothing to add.
-            (!flags.all && !flags.exclude).then_some(Command::Highlight {
+            (!flags.all && !flags.exclude).then_some(Command::Search {
                 pattern,
                 regex: flags.regex,
                 ignore_case: flags.ignore_case,
@@ -233,12 +233,6 @@ pub static SPECS: &[Spec] = &[
             [] => None,
             _ => When::parse(&args.join(" ")).map(Command::GotoTime),
         },
-    },
-    Spec {
-        names: &["top"],
-        usage: ":top",
-        help: "jump to the first line",
-        build: |args| args.is_empty().then_some(Command::Top),
     },
     Spec {
         names: &["follow", "f"],
@@ -263,54 +257,16 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["clear"],
         usage: ":clear",
-        help: "empty the view: from now on only new lines show",
+        help: "hide what is shown, so only new lines appear",
         build: |args| args.is_empty().then_some(Command::Clear),
     },
     Spec {
         names: &["group"],
-        usage: ":group [auto|off|regex]",
-        help: "set what one entry is. e.g. auto · off · ^\\d{4}-",
+        usage: ":group [auto | off | regex]",
+        help: "how lines join into entries (stack traces): auto, off, or a regex for the first line. e.g. ^\\d{4}-",
         build: |args| Some(Command::Group((!args.is_empty()).then(|| args.join(" ")))),
     },
-    // Several sources.
-    Spec {
-        names: &["merge"],
-        usage: ":merge [source...]",
-        help: "merge into one timeline (none: all). e.g. 1 3 · api web",
-        build: |args| {
-            Some(Command::Merge(
-                args.iter().map(|word| (*word).to_string()).collect(),
-            ))
-        },
-    },
-    Spec {
-        names: &["sync"],
-        usage: ":sync",
-        help: "show the moment of the marked line in every source. e.g. after ] · n · :goto",
-        build: |args| args.is_empty().then_some(Command::Sync),
-    },
-    Spec {
-        names: &["offset"],
-        usage: ":offset <+2h | -90s>",
-        help: "shift this source's clock for :merge and :sync. e.g. +2h · -90s",
-        build: |args| match args {
-            [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
-            _ => None,
-        },
-    },
-    Spec {
-        names: &["stats"],
-        usage: ":stats [30min | from[..to]]",
-        help: "lines, errors and bytes per tile: all, the last ones, or from a time or #marker (also Ctrl+G). e.g. 30min · #deploy..#verify · 08:10..08:40",
-        build: |args| match args {
-            [] => Some(Command::Stats(StatsWindow::All)),
-            [word] => match stats_window(word) {
-                Some(ms) => Some(Command::Stats(StatsWindow::Last(ms))),
-                None => between(word).map(|between| Command::Stats(StatsWindow::Between(between))),
-            },
-            _ => None,
-        },
-    },
+    // Time: when things happened, and several sources side by side in time.
     Spec {
         names: &["marker", "mark"],
         usage: ":marker [name] [time] | clear [name]",
@@ -345,11 +301,49 @@ pub static SPECS: &[Spec] = &[
         help: "list the markers: jump to one, add one, :stats from one, remove them",
         build: |args| args.is_empty().then_some(Command::Markers),
     },
-    // Saving.
+    Spec {
+        names: &["stats"],
+        usage: ":stats [30min | from[..to]]",
+        help: "count lines, errors and bytes per tile: all, the last ones, or from a time or #marker (Ctrl+G). e.g. 30min · #deploy..#verify · 08:10..08:40",
+        build: |args| match args {
+            [] => Some(Command::Stats(StatsWindow::All)),
+            [word] => match stats_window(word) {
+                Some(ms) => Some(Command::Stats(StatsWindow::Last(ms))),
+                None => between(word).map(|between| Command::Stats(StatsWindow::Between(between))),
+            },
+            _ => None,
+        },
+    },
+    Spec {
+        names: &["sync"],
+        usage: ":sync",
+        help: "show the moment of the marked line in every source. e.g. after ] · n · :goto",
+        build: |args| args.is_empty().then_some(Command::Sync),
+    },
+    Spec {
+        names: &["offset"],
+        usage: ":offset <+2h | -90s>",
+        help: "shift this source's clock for :merge and :sync. e.g. +2h · -90s",
+        build: |args| match args {
+            [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
+            _ => None,
+        },
+    },
+    Spec {
+        names: &["merge"],
+        usage: ":merge [source...]",
+        help: "merge into one timeline (none: all). e.g. 1 3 · api web",
+        build: |args| {
+            Some(Command::Merge(
+                args.iter().map(|word| (*word).to_string()).collect(),
+            ))
+        },
+    },
+    // Keeping what you found.
     Spec {
         names: &["copy"],
         usage: ":copy",
-        help: "copy the line n/N or a jump marked, with its stack trace, in full (also c; or double click a line)",
+        help: "copy the marked line with its stack trace (c)",
         build: |args| args.is_empty().then_some(Command::Copy),
     },
     Spec {
@@ -412,7 +406,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["help", "h", "?"],
         usage: ":help",
-        help: "show all keys and commands",
+        help: "show all keys and commands (?)",
         build: |args| args.is_empty().then_some(Command::Help),
     },
     Spec {
@@ -605,43 +599,24 @@ mod tests {
         assert_eq!(
             names(""),
             [
-                "add",
-                "edit",
-                "close",
-                "sources",
-                "overview",
-                "filter",
-                "highlight",
-                "goto",
-                "top",
-                "follow",
-                "pause",
-                "clear",
-                "group",
-                "merge",
-                "sync",
-                "offset",
-                "stats",
-                "marker",
-                "markers",
-                "copy",
-                "write",
-                "save",
-                "load",
-                "new",
-                "reload",
-                "help",
+                "add", "edit", "close", "sources", "overview", "filter", "search", "goto",
+                "follow", "pause", "clear", "group", "marker", "markers", "stats", "sync",
+                "offset", "merge", "copy", "write", "save", "load", "new", "reload", "help",
                 "quit",
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);
-        assert_eq!(names("s"), ["sources", "sync", "stats", "save"]);
+        assert_eq!(names("s"), ["sources", "search", "stats", "sync", "save"]);
         assert_eq!(names("n"), ["new"]);
         assert_eq!(names("g"), ["goto", "group"]);
-        assert_eq!(names("h"), ["highlight", "help"]);
-        assert_eq!(names("hl"), ["highlight"]);
+        assert_eq!(
+            names("h"),
+            ["search", "help"],
+            "highlight is search's old name"
+        );
+        assert_eq!(names("hl"), ["search"]);
         assert_eq!(names("o"), ["overview", "offset"]);
-        assert_eq!(names("m"), ["merge", "marker", "markers"]);
+        assert_eq!(names("m"), ["marker", "markers", "merge"]);
         assert_eq!(names("Q"), ["quit"]); // case-insensitive, matches the alias "q"
         assert_eq!(names("?"), ["help"]);
         assert!(names("zz").is_empty());
@@ -790,14 +765,20 @@ mod tests {
     }
 
     #[test]
-    fn parses_highlight_and_reload() {
+    fn parses_search_and_reload() {
         let highlight = |pattern: Option<&str>, regex, ignore_case| {
-            Ok(Command::Highlight {
+            Ok(Command::Search {
                 pattern: pattern.map(String::from),
                 regex,
                 ignore_case,
             })
         };
+        assert_eq!(parse("/search"), highlight(None, false, false));
+        assert_eq!(
+            parse("/search order-4711"),
+            highlight(Some("order-4711"), false, false)
+        );
+        // The old name still works.
         assert_eq!(parse("/highlight"), highlight(None, false, false));
         assert_eq!(
             parse("/hl timeout"),

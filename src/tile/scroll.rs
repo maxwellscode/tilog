@@ -100,6 +100,11 @@ impl Tile {
         self.hscroll = (self.hscroll + n).min(self.max_hscroll(height, width));
     }
 
+    /// How many rows the tile had when it was last drawn.
+    pub fn height(&self) -> usize {
+        self.shown_height.get()
+    }
+
     pub fn jump_to_start(&mut self) {
         self.forget_step();
         self.view

@@ -197,7 +197,8 @@ wider than the tile or more lines than fit can be selected whole.
 Dragging the line between two tiles resizes them.
 .SH COMMANDS
 Commands are typed after \fB:\fR. A command that takes arguments waits for them when it is picked
-from the menu. They are listed by topic, as in the menu.
+from the menu. They are listed by topic, as in the menu: sources, looking at a log, time, keeping what you
+found, and tilog itself.
 .TP
 \fB:add\fR \fIsource\fR
 Add a source: any of the forms under \fBSOURCES\fR. A local path with \fB*\fR or \fB?\fR in its
@@ -216,15 +217,17 @@ name, or all filter tiles of the source. Tab after \fB:close\fR puts in the one 
 Open the sources box (\fBS\fR).
 .TP
 .B :overview
-Back to the overview of all sources.
+Back to the overview of all sources (\fB0\fR).
 .TP
 \fB:filter\fR [\fB\-a\fR] [\fB\-r\fR] [\fB\-i\fR] [\fB\-v\fR] \fItext\fR
 New tile with the entries that match. \fB\-a\fR opens it on every source, \fB\-r\fR reads the text
 as a regular expression, \fB\-i\fR ignores case, and \fB\-v\fR (or a text starting with \fB!\fR)
 keeps the entries that do not match. A filter opened in a filter tile narrows it down further.
 .TP
-\fB:highlight\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
-Mark text in every tile, like a search with flags. Without text it clears the marks.
+\fB:search\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
+Find the text in every tile and jump to it, as \fB/\fR does, with flags: \fB\-r\fR reads it as a
+regular expression, \fB\-i\fR ignores case. Without text it clears the search. \fB:highlight\fR
+and \fB:hl\fR are its old names.
 .TP
 \fB:goto\fR \fIline\fR|\fItime\fR|\fB\-5m\fR|\fB#\fImarker\fR
 Jump to a line number, to a marker (\fB:goto #deploy\fR, see \fB:marker\fR), or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
@@ -232,9 +235,6 @@ or after that time is shown. On the overview, a time or a marker moves every sou
 \fB:sync\fR would, with clock offsets for a moment with a date). With a sign, the jump is from the line you are looking at (the
 marked one, else the first shown): \fB\-5m\fR goes five minutes back, \fB+30s\fR thirty seconds
 on; \fBh\fR, \fBm\fR, \fBs\fR and \fBms\fR work.
-.TP
-.B :top
-Jump to the first line.
 .TP
 \fB:follow\fR [\fBall\fR], \fB:pause\fR [\fBall\fR]
 Follow the newest line, or stop where you are, in the focused tile or in every tile. A paused
@@ -247,33 +247,6 @@ in from now on show: what this step of a deployment brought. Its filter tiles st
 \fB:group\fR [\fBauto\fR|\fBoff\fR|\fIregex\fR]
 How lines form one entry: indented lines continue the one above (\fBauto\fR), none do (\fBoff\fR),
 or only lines matching the regular expression start one.
-.TP
-\fB:merge\fR [\fIsource\fR...]
-One tab with the sources interleaved by timestamp. Tab numbers or names; all by default.
-.TP
-.B :sync
-Every other source shows the moment of the marked line (where \fB]\fR, \fBn\fR or \fB:goto\fR
-landed), or of the first line on screen with a time; clock offsets are taken into account.
-\fB:follow all\fR goes back to live.
-.TP
-\fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR
-Shift this source's timestamps (clock skew, time zones) for the merged timeline, which is built
-again at once with the new shift, and for \fB:sync\fR.
-.TP
-\fB:stats\fR [\fI30min\fR|\fI90s\fR|\fI2h\fR|\fI1d\fR|\fIfrom\fR[\fB..\fIto\fR]]
-Open the log volume box (\fBCtrl+G\fR): for the main tile and every filter tile of the tab
-(on the overview, every source), the lines, how many of them are errors and warnings (red and
-orange, also at the start of each bar), their bytes as in the log file, and the time from the
-oldest to the newest timestamp, and a bar with each filter's share of the lines of the main tile
-(on the overview, each source's share of all). With a duration, only the lines of that much time before the
-newest one count, so the timestamps tell, not when the lines arrived, and it works on yesterday's
-file too. Next to the whole log, a filter answers what a kind of log line costs in storage:
-\fB&CacheWarmup\fR then \fB:stats 30min\fR. Lines without a time (a stack trace) count with
-the line above them. \fBr\fR counts again, \fBq\fR closes the box. With a time or a marker,
-the lines from it on count, \fB:stats 08:10\fR or \fB:stats #deploy\fR, or those up to a
-second one, \fB:stats 08:10..08:40\fR or \fB:stats #deploy..#verify\fR (see \fB:marker\fR).
-A range is read as written; the title of the box shows the time of each marker, so a range the
-wrong way round is easy to see. A time with a date is one word: \fB2026\-10\-03T08:10\fR.
 .TP
 \fB:marker\fR [\fIname\fR] [\fItime\fR] | \fBclear\fR [\fIname\fR]
 Set a marker, a named moment such as a phase of a rollout: now (\fB:marker deploy\fR), or at a
@@ -296,6 +269,33 @@ says how long the phase that is on has been going. \fBEnter\fR (or a click on th
 highlighted row) jumps to it, as \fB:goto #deploy\fR does; \fBa\fR adds one (\fB:marker\fR);
 \fBs\fR opens the prompt with \fB:stats #deploy\fR, to run as it is or to make a phase of
 (\fB..#verify\fR); \fBd d\fR removes it, \fBD D\fR removes all of them; \fBq\fR closes the box.
+.TP
+\fB:stats\fR [\fI30min\fR|\fI90s\fR|\fI2h\fR|\fI1d\fR|\fIfrom\fR[\fB..\fIto\fR]]
+Open the log volume box (\fBCtrl+G\fR): for the main tile and every filter tile of the tab
+(on the overview, every source), the lines, how many of them are errors and warnings (red and
+orange, also at the start of each bar), their bytes as in the log file, and the time from the
+oldest to the newest timestamp, and a bar with each filter's share of the lines of the main tile
+(on the overview, each source's share of all). With a duration, only the lines of that much time before the
+newest one count, so the timestamps tell, not when the lines arrived, and it works on yesterday's
+file too. Next to the whole log, a filter answers what a kind of log line costs in storage:
+\fB&CacheWarmup\fR then \fB:stats 30min\fR. Lines without a time (a stack trace) count with
+the line above them. \fBr\fR counts again, \fBq\fR closes the box. With a time or a marker,
+the lines from it on count, \fB:stats 08:10\fR or \fB:stats #deploy\fR, or those up to a
+second one, \fB:stats 08:10..08:40\fR or \fB:stats #deploy..#verify\fR (see \fB:marker\fR).
+A range is read as written; the title of the box shows the time of each marker, so a range the
+wrong way round is easy to see. A time with a date is one word: \fB2026\-10\-03T08:10\fR.
+.TP
+.B :sync
+Every other source shows the moment of the marked line (where \fB]\fR, \fBn\fR or \fB:goto\fR
+landed), or of the first line on screen with a time; clock offsets are taken into account.
+\fB:follow all\fR goes back to live.
+.TP
+\fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR
+Shift this source's timestamps (clock skew, time zones) for the merged timeline, which is built
+again at once with the new shift, and for \fB:sync\fR.
+.TP
+\fB:merge\fR [\fIsource\fR...]
+One tab with the sources interleaved by timestamp. Tab numbers or names; all by default.
 .TP
 .B :copy
 Copy the marked line with its stack trace, as \fBc\fR does.
