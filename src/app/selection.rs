@@ -40,7 +40,7 @@ impl App {
 
     /// Moves the end of the selection being dragged to screen position (`column`, `row`).
     pub(super) fn drag_selection_to(&mut self, areas: &Areas, column: u16, row: u16) {
-        let Some(selection) = self.selection else {
+        let Some(selection) = self.selection.filter(|selection| !selection.whole) else {
             return;
         };
         let Some(head) = self.point_at(selection.tile, areas, column, row) else {
@@ -103,8 +103,12 @@ impl App {
             return;
         };
         let text = selection.extract(&tile.text_between(first.seq, last.seq));
+        self.copy_text(&text);
+    }
 
-        match clipboard::copy(&text) {
+    /// Puts `text` on the clipboard and says how many lines went there, or what to do instead.
+    pub(super) fn copy_text(&mut self, text: &str) {
+        match clipboard::copy(text) {
             Ok(via) => {
                 let lines = text.lines().count().max(1);
                 let noun = if lines == 1 { "line" } else { "lines" };

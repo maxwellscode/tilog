@@ -99,6 +99,10 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
                 "next / previous error line (ERROR, level=error, [crit], HTTP 5xx, ...); on the overview on through every source",
             ),
             (
+                "c",
+                "copy the line n/N or a jump marked, with its stack trace, in full (or double click a line)",
+            ),
+            (
                 "&text",
                 "filter: open a tile with the matching entries (-r regex, -i ignore case); &!text keeps the entries without it",
             ),
@@ -149,7 +153,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "mouse",
-                "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); wheel scrolls",
+                "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); double click copies a line with its stack trace; wheel scrolls",
             ),
         ],
     ),

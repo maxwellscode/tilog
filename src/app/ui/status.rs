@@ -99,40 +99,36 @@ impl App {
             list.extend(parts(&[("n/N next/previous", 0), ("Esc clears", 1)]));
             return list;
         }
-        let in_filter = self.tab > 0
-            && self
-                .tile_ref(self.target_index())
-                .is_some_and(Tile::is_filter);
+        let target = self.tile_ref(self.target_index());
+        let in_filter = self.tab > 0 && target.is_some_and(Tile::is_filter);
+        // Once n/N or a jump marked a line, it can be copied.
+        let copy: &[(&str, u8)] = if target.and_then(Tile::marked_rows).is_some() {
+            &[("c copy", 1)]
+        } else {
+            &[]
+        };
         if in_filter {
-            return parts(&[
+            let mut list = parts(&[
                 (": command", 0),
                 ("/ search", 0),
                 ("& filter", 0),
                 ("n/N step from window", 0),
-                ("+/- size", 1),
-                ("? help", 1),
             ]);
+            list.extend(parts(copy));
+            list.extend(parts(&[("+/- size", 1), ("? help", 1)]));
+            return list;
         }
         // `:` first: its menu shows every command, so it leads to everything else.
-        if self.current_source().is_some() {
-            parts(&[
-                (": command", 0),
-                ("/ search", 0),
-                ("& filter", 0),
-                ("+/- size", 1),
-                ("? help", 1),
-            ])
-        } else {
-            parts(&[
-                (": command", 0),
-                ("/ search", 0),
-                ("& filter", 0),
-                ("Enter open", 0),
-                ("+/- size", 1),
-                ("? help", 1),
-                ("q quit", 0),
-            ])
+        let mut list = parts(&[(": command", 0), ("/ search", 0), ("& filter", 0)]);
+        if self.current_source().is_none() {
+            list.extend(parts(&[("Enter open", 0)]));
         }
+        list.extend(parts(copy));
+        list.extend(parts(&[("+/- size", 1), ("? help", 1)]));
+        if self.current_source().is_none() {
+            list.extend(parts(&[("q quit", 0)]));
+        }
+        list
     }
 
     /// One line, like the bottom line of `less`: the open prompt, or a message (left) and the

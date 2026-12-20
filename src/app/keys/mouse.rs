@@ -61,13 +61,17 @@ impl App {
                     }
                 } else if let Some(index) = tile_under_mouse {
                     self.select_tile(index);
-                    // A drag from here selects text in this tile.
-                    if let Some(point) = self.point_at(index, areas, mouse.column, mouse.row) {
+                    // A double click on a line copies its entry; otherwise a drag from here
+                    // selects text.
+                    if let Some(point) = self.point_at(index, areas, mouse.column, mouse.row)
+                        && !self.press_on_line(index, point.seq)
+                    {
                         self.selection = Some(Selection {
                             tile: index,
                             anchor: point,
                             head: point,
                             dragged: false,
+                            whole: false,
                         });
                     }
                 }
@@ -84,6 +88,7 @@ impl App {
                 self.drag_at = None;
                 self.drag_selection_to(areas, mouse.column, mouse.row);
                 match self.selection {
+                    Some(selection) if selection.whole => {}
                     Some(selection) if selection.dragged => self.copy_selection(),
                     _ => self.selection = None,
                 }

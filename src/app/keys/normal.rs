@@ -51,6 +51,7 @@ impl App {
                     "full lines (t shortens them)"
                 });
             }
+            KeyCode::Char('c') => self.copy_marked(),
             KeyCode::Char('?') => {
                 self.show_help = true;
                 self.help_scroll = 0;

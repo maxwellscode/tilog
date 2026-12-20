@@ -15,6 +15,9 @@ The first public version.
 - Tabs per source and an overview; a merged timeline of several sources by timestamp; saved sessions.
 - A filter tile per source, live and file-backed, with whole entries for stack traces; `n` / `N`
   step through its matches and the main tile shows each one in its place in the file.
+- A double click on a line copies it with the lines that belong to it (a stack trace), in full
+  even when lines are drawn short; `c` (or `:copy`) does the same for the line `n` / `N`, `]` or
+  a jump marked.
 - Prompt history: Up and Down (or Ctrl+P and Ctrl+N) bring back earlier searches, filters and
   commands.
 - The matches box of Tab shows the folder it lists (the sessions folder for `:load` and `:save`).

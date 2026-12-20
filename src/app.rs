@@ -12,6 +12,7 @@
 mod areas;
 mod ask;
 mod commands;
+mod copy;
 mod keys;
 mod manager;
 pub(super) mod marker;
@@ -200,6 +201,8 @@ pub struct App {
     after_save: Option<Replace>,
     /// The text being selected with the mouse, or just selected (until the next key or click).
     selection: Option<Selection>,
+    /// The last press on a line of text (tile, line, when), to tell a double click.
+    last_press: Option<(usize, u64, Instant)>,
     /// Where the mouse is while it drags a selection: held past a tile's edge, it scrolls.
     drag_at: Option<(u16, u16)>,
     /// How many steps the mouse has been held past the edge: the longer, the faster it scrolls.
@@ -250,6 +253,7 @@ impl App {
             save_question: None,
             after_save: None,
             selection: None,
+            last_press: None,
             resize: Resize::default(),
             show_help: false,
             sources_box: None,

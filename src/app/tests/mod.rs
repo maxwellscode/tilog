@@ -7,6 +7,7 @@ use crate::timestamp;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 mod commands;
+mod copy;
 mod finding;
 mod markers;
 mod screen;

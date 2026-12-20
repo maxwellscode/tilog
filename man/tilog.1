@@ -140,6 +140,11 @@ Next and previous error line (\fBERROR\fR, \fBlevel=error\fR, \fB[crit]\fR, HTTP
 On the overview, the last error of one source leads on to the first of the next, so they walk
 through every log; the merged timeline has them in time order.
 .TP
+.B c
+Copy the line that \fBn N\fR, \fB] [\fR or a jump marked, with the lines that belong to it
+(a stack trace), in full even when lines are drawn short. A double click on a line does the
+same for that line. Also \fB:copy\fR.
+.TP
 \fB&\fItext\fR
 Filter: open a tile with the matching entries. An entry is a line with the lines that belong
 to it, such as a stack trace. \fB&!\fItext\fR keeps the entries without the text instead, like
@@ -185,7 +190,8 @@ Clear the search; then go back to the overview.
 Back to the overview; on the overview, quit. Ctrl+C twice in a row quits from anywhere.
 .TP
 mouse
-A click selects a tile or a tab, dragging selects text and copies it, the wheel scrolls.
+A click selects a tile or a tab, dragging selects text and copies it, a double click copies a
+line with its stack trace (see \fBc\fR), the wheel scrolls.
 Held past the edge of the tile, a drag scrolls on (faster the longer it is held), so a line
 wider than the tile or more lines than fit can be selected whole.
 Dragging the line between two tiles resizes them.
@@ -287,6 +293,9 @@ The markers box: every marker with its time and how long ago it was set, in the 
 set (the phases of a rollout). \fBEnter\fR (or a click on the highlighted row) jumps to it, as
 \fB:goto #deploy\fR does; \fBs\fR opens the log volume box counting from it; \fBd d\fR removes
 it, \fBD D\fR removes all of them; \fBq\fR closes the box.
+.TP
+.B :copy
+Copy the marked line with its stack trace, as \fBc\fR does.
 .TP
 \fB:write\fR [\fB\-f\fR] [\fIfrom\fR[\fB..\fIto\fR]] \fIfile\fR
 Save the focused tile's lines to a file. A filter saves all its matches. With a time or a

@@ -32,6 +32,8 @@ pub enum Command {
     },
     Top,
     Clear,
+    /// Copy the marked entry to the clipboard (also `c`).
+    Copy,
     Goto(u64),
     /// Jump to a moment in the log.
     GotoTime(When),
@@ -345,6 +347,12 @@ pub static SPECS: &[Spec] = &[
     },
     // Saving.
     Spec {
+        names: &["copy"],
+        usage: ":copy",
+        help: "copy the line n/N or a jump marked, with its stack trace, in full (also c; or double click a line)",
+        build: |args| args.is_empty().then_some(Command::Copy),
+    },
+    Spec {
         names: &["write", "w"],
         usage: ":write [-f] [from[..to]] <file>",
         help: "save the tile's lines, or those from a time or #marker. e.g. errors.txt · #deploy..#verify deploy.txt · 08:10..08:40 out.txt",
@@ -577,6 +585,8 @@ mod tests {
         assert!(parse("marker rollout soon").is_err());
         assert!(parse("marker 1st").is_err(), "a name starts with a letter");
         assert_eq!(parse("markers"), Ok(Command::Markers));
+        assert_eq!(parse("copy"), Ok(Command::Copy));
+        assert!(parse("copy all").is_err());
         assert_eq!(
             parse("goto #rollout"),
             Ok(Command::GotoMarker("rollout".into()))
@@ -614,6 +624,7 @@ mod tests {
                 "stats",
                 "markers",
                 "marker",
+                "copy",
                 "write",
                 "save",
                 "load",

@@ -5,6 +5,7 @@
 //! file that is not its live end), `title`, and `content` (where the lines come from).
 
 mod content;
+mod entry;
 mod frozen;
 mod login;
 mod rows;

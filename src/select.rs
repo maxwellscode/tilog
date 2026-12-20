@@ -19,6 +19,8 @@ pub struct Selection {
     pub head: Point,
     /// Has the pointer moved since the button went down? A plain click selects nothing.
     pub dragged: bool,
+    /// A whole entry, copied by a double click: letting go of the button doesn't change it.
+    pub whole: bool,
 }
 
 impl Selection {
@@ -87,6 +89,7 @@ mod tests {
                 col: head.1,
             },
             dragged: true,
+            whole: false,
         }
     }
 

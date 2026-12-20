@@ -146,6 +146,7 @@ impl App {
             Command::Marker { name, at } => self.set_marker(name, at),
             Command::ClearMarker(name) => self.clear_marker(name),
             Command::Markers => self.open_markers_box(),
+            Command::Copy => self.copy_marked(),
             Command::GotoMarker(name) => self.goto_marker(&name),
             Command::Save(name) => {
                 if self.save(name) {
