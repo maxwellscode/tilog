@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use super::App;
 use crate::group::GroupRule;
 use crate::select::{Point, Selection};
-use crate::tile::Tile;
 
 /// Two presses on the same line within this time are a double click.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -28,19 +27,31 @@ impl App {
         double
     }
 
-    /// `c` and `:copy`: the entry marked in the selected tile, where `n/N`, `]` or a jump went.
+    /// `c` and `:copy`: the line drawn marked in the selected tile, where `n/N`, `]` or a jump
+    /// went, with the rest of its entry.
     pub(super) fn copy_marked(&mut self) {
         let index = self.target_index();
-        match self.tile_ref(index).and_then(Tile::marked_rows) {
+        match self.current_rows(index) {
             Some(rows) => {
-                // A jump marks just the line: the lines that belong to it go along.
-                let end = self
-                    .entry_at(index, rows.start)
-                    .map_or(rows.end, |entry| entry.end.max(rows.end));
-                self.copy_rows(index, rows.start..end);
+                // A jump or a search marks just the line: the lines that belong to it go along.
+                let rows = match self.entry_at(index, rows.start) {
+                    Some(entry) if rows.end - rows.start <= 1 => entry,
+                    _ => rows,
+                };
+                self.copy_rows(index, rows);
             }
             None => self.error("nothing to copy: step to a line with n/N, or double click one"),
         }
+    }
+
+    /// The rows drawn marked in tile `index`: the entry a filter's `n/N` or a jump went to, or
+    /// else the line the search that is on went to.
+    pub(super) fn current_rows(&self, index: usize) -> Option<Range<u64>> {
+        let tile = self.tile_ref(index)?;
+        tile.marked_rows().or_else(|| {
+            self.active_highlight()?;
+            tile.match_row().map(|row| row..row + 1)
+        })
     }
 
     /// Copies `rows` of tile `index` in full, and shows them selected until the next key.

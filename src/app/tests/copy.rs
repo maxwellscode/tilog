@@ -60,5 +60,20 @@ fn a_line_is_copied_with_its_stack_trace_in_full() {
         .expect("the jump marks");
     assert_eq!(marked, first + 1..first + 2);
     assert_eq!(app.entry_at(0, marked.start).unwrap().end, first + 4);
+
+    // A search marks the line `n` went to, and `c` copies that one with its entry.
+    app.tile_mut(0).unwrap().unmark(&marked);
+    assert_eq!(app.current_rows(0), None);
+    app.highlight = Some(crate::highlight::Highlight::new("Read timed", false, false).unwrap());
+    let screen = Rect::new(0, 0, 100, 30);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let areas = app.areas(screen);
+    app.on_key(
+        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
+        &areas,
+    );
+    assert_eq!(app.current_rows(0), Some(first + 2..first + 3));
+    assert_eq!(app.entry_at(0, first + 2), Some(first + 1..first + 4));
     std::fs::remove_dir_all(&dir).ok();
 }

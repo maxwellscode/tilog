@@ -96,13 +96,17 @@ impl App {
         }
         if let Some(highlight) = &self.highlight {
             let mut list = vec![(format!("“{}”", highlight.label()), 0)];
-            list.extend(parts(&[("n/N next/previous", 0), ("Esc clears", 1)]));
+            list.extend(parts(&[("n/N next/previous", 0)]));
+            if self.current_rows(self.target_index()).is_some() {
+                list.extend(parts(&[("c copy", 1)]));
+            }
+            list.extend(parts(&[("Esc clears", 1)]));
             return list;
         }
         let target = self.tile_ref(self.target_index());
         let in_filter = self.tab > 0 && target.is_some_and(Tile::is_filter);
         // Once n/N or a jump marked a line, it can be copied.
-        let copy: &[(&str, u8)] = if target.and_then(Tile::marked_rows).is_some() {
+        let copy: &[(&str, u8)] = if self.current_rows(self.target_index()).is_some() {
             &[("c copy", 1)]
         } else {
             &[]
