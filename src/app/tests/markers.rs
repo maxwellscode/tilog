@@ -62,7 +62,8 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         .into_iter()
         .map(|(_, line)| line)
         .collect();
-    assert_eq!(lines.len(), 5);
+    assert_eq!(lines.len(), 7);
+    assert_eq!(lines[6], "●", "a dot closes the line of time");
     assert!(lines[0].starts_with("o  #verify ") && lines[4].starts_with("o  #drain "));
     assert!(
         lines[1].starts_with('│') && lines[1].ends_with("20m"),
@@ -342,11 +343,11 @@ fn now_tops_the_markers_box_when_the_latest_marker_was_set_live() {
             .collect()
     };
     // A time of the log: now could be days away from it, so it isn't shown.
-    assert_eq!(lines(&app).len(), 1);
+    assert_eq!(lines(&app).len(), 3);
 
     app.run_command_line("marker verify");
     let shown = lines(&app);
-    assert_eq!(shown.len(), 5, "{shown:?}");
+    assert_eq!(shown.len(), 7, "{shown:?}");
     assert!(shown[0].starts_with("●  now "), "{shown:?}");
     assert!(
         shown[1].starts_with('│') && shown[1].ends_with("0s"),
@@ -360,6 +361,6 @@ fn now_tops_the_markers_box_when_the_latest_marker_was_set_live() {
         .into_iter()
         .map(|(row, _)| row)
         .collect();
-    assert_eq!(rows, [None, None, Some(0), None, Some(1)]);
+    assert_eq!(rows, [None, None, Some(0), None, Some(1), None, None]);
     assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 0);
 }
