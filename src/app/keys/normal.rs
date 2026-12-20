@@ -69,7 +69,7 @@ impl App {
             KeyCode::Char('q') => self.tab = 0,
             KeyCode::Esc if self.highlight.is_some() => {
                 self.highlight = None;
-                self.info("highlight cleared");
+                self.info("search cleared");
             }
             KeyCode::Esc => self.tab = 0,
 
