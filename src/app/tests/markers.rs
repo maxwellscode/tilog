@@ -30,12 +30,13 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         "no markers yet: set one with :marker deploy"
     );
 
-    // The phases of a rollout, in order. The newest starts out highlighted.
+    // The phases of a rollout, in order. The box lists the latest first, as `git log` does, and
+    // the one set last starts out highlighted.
     for phase in ["drain 08:10", "deploy 08:20", "verify 08:40"] {
         app.run_command_line(&format!("marker {phase}"));
     }
     app.run_command_line("markers");
-    assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 2);
+    assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 0);
     terminal.draw(|frame| app.render(frame)).unwrap();
     let text: String = terminal
         .backend()
@@ -51,12 +52,41 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         "deploy",
         "verify",
         "Enter jump",
+        "a add",
     ] {
         assert!(text.contains(shown), "{shown} is in the box");
     }
+    // A line of time: each marker an `o`, joined by `│` with how long the phase took.
+    let lines: Vec<String> = app
+        .markers_box_lines()
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect();
+    assert_eq!(lines.len(), 5);
+    assert!(lines[0].starts_with("o  #verify ") && lines[4].starts_with("o  #drain "));
+    assert!(
+        lines[1].starts_with('│') && lines[1].ends_with("20m"),
+        "{}",
+        lines[1]
+    );
+    assert!(lines[3].ends_with("10m"), "{}", lines[3]);
+
+    // `a` adds one: the prompt opens over the box, and the new one is highlighted after it.
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(app.prompt.input.text(), "marker ");
+    app.prompt.input.set("marker check 08:30");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.markers_box.is_some());
+    assert_eq!(
+        app.markers_box.as_ref().unwrap().highlighted,
+        1,
+        "between verify and deploy"
+    );
+    app.run_command_line("marker clear check");
+    app.run_command_line("markers");
 
     // Enter jumps there, as `:goto deploy` does, and closes the box.
-    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::Char('j'));
     press(&mut app, KeyCode::Enter);
     assert!(app.markers_box.is_none());
     assert_eq!(info_text(&app), "jumped to 08:20:00");
@@ -153,10 +183,10 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
 
     // `d` asks, another key forgets it, `d d` removes one.
     app.run_command_line("markers");
-    press(&mut app, KeyCode::Char('g'));
+    press(&mut app, KeyCode::Char('G'));
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(info_text(&app), "press d again to remove #drain");
-    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Char('k'));
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(info_text(&app), "press d again to remove #deploy");
     press(&mut app, KeyCode::Char('d'));

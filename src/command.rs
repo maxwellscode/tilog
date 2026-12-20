@@ -312,12 +312,6 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
-        names: &["markers"],
-        usage: ":markers",
-        help: "list the markers: jump to one, count from it, remove them",
-        build: |args| args.is_empty().then_some(Command::Markers),
-    },
-    Spec {
         names: &["marker", "mark"],
         usage: ":marker [name] [time] | clear [name]",
         help: "set a moment to count from, now or at a time (then #name in :goto, :stats, :write). e.g. deploy · deploy 08:16 · clear deploy · clear",
@@ -344,6 +338,12 @@ pub static SPECS: &[Spec] = &[
                 }),
             },
         },
+    },
+    Spec {
+        names: &["markers"],
+        usage: ":markers",
+        help: "list the markers: jump to one, count from it, remove them",
+        build: |args| args.is_empty().then_some(Command::Markers),
     },
     // Saving.
     Spec {
@@ -622,8 +622,8 @@ mod tests {
                 "sync",
                 "offset",
                 "stats",
-                "markers",
                 "marker",
+                "markers",
                 "copy",
                 "write",
                 "save",
@@ -641,7 +641,7 @@ mod tests {
         assert_eq!(names("h"), ["highlight", "help"]);
         assert_eq!(names("hl"), ["highlight"]);
         assert_eq!(names("o"), ["overview", "offset"]);
-        assert_eq!(names("m"), ["merge", "markers", "marker"]);
+        assert_eq!(names("m"), ["merge", "marker", "markers"]);
         assert_eq!(names("Q"), ["quit"]); // case-insensitive, matches the alias "q"
         assert_eq!(names("?"), ["help"]);
         assert!(names("zz").is_empty());

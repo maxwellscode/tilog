@@ -1,6 +1,7 @@
-//! Keys and mouse in the markers box: move the highlight, jump to a marker, count from it,
-//! remove one or all.
+//! Keys and mouse in the markers box: move the highlight, jump to a marker, count from it, add
+//! one, remove one or all. Rows are in the box's order (`App::markers_in_box_order`).
 
+use super::Prompt;
 use crate::app::marker::Removing;
 use crate::app::{App, Areas};
 use crate::command::{Between, Moment, StatsWindow};
@@ -28,8 +29,13 @@ impl App {
             KeyCode::Char('g') | KeyCode::Home => self.highlight_marker(0),
             KeyCode::Char('G') | KeyCode::End => self.highlight_marker(last),
             KeyCode::Enter => self.jump_to_marker(row),
+            // The prompt opens over the box; after it, the box shows the new marker.
+            KeyCode::Char('a') => {
+                self.open_prompt(Prompt::Command);
+                self.prompt.input.set("marker ");
+            }
             KeyCode::Char('s') => {
-                if let Some(marker) = self.markers.get(row) {
+                if let Some(marker) = self.marker_at_row(row).map(|i| &self.markers[i]) {
                     let name = marker.name.clone();
                     self.markers_box = None;
                     self.stats(StatsWindow::Between(Between {
@@ -38,7 +44,11 @@ impl App {
                     }));
                 }
             }
-            KeyCode::Char('d') if removing == Some(Removing::One(row)) => self.remove_marker(row),
+            KeyCode::Char('d') if removing == Some(Removing::One(row)) => {
+                if let Some(index) = self.marker_at_row(row) {
+                    self.remove_marker(index);
+                }
+            }
             KeyCode::Char('d') => self.ask_to_remove(Removing::One(row)),
             KeyCode::Char('D') if removing == Some(Removing::All) => self.remove_all_markers(),
             KeyCode::Char('D') => self.ask_to_remove(Removing::All),
@@ -55,7 +65,7 @@ impl App {
 
     /// Closes the box and jumps to where the marker at `row` is, as `:goto rollout` does.
     fn jump_to_marker(&mut self, row: usize) {
-        if let Some(marker) = self.markers.get(row) {
+        if let Some(marker) = self.marker_at_row(row).map(|i| &self.markers[i]) {
             let name = marker.name.clone();
             self.markers_box = None;
             self.goto_marker(&name);
@@ -65,7 +75,7 @@ impl App {
     /// The first `d` or `D`: says what a second one does.
     fn ask_to_remove(&mut self, removing: Removing) {
         let text = match removing {
-            Removing::One(row) => match self.markers.get(row) {
+            Removing::One(row) => match self.marker_at_row(row).map(|i| &self.markers[i]) {
                 Some(marker) => format!("press d again to remove #{}", marker.name),
                 None => return,
             },

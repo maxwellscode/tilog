@@ -201,6 +201,7 @@ impl App {
             .iter()
             .filter_map(Marker::from_saved)
             .collect();
+        self.short = session.short;
         problems
     }
 
@@ -284,6 +285,7 @@ impl App {
             selected: position_of(self.selected).unwrap_or(0),
             sources,
             markers: self.markers.iter().map(Marker::saved).collect(),
+            short: self.short,
         }
     }
 }

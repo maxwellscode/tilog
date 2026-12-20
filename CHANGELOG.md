@@ -28,7 +28,8 @@ The first public version.
   keeps the filters, sizes and clock offset of the source.
 - Short lines with `t` (lines are drawn in full by default): a timestamp shows its time of day,
   Spring Boot and Tomcat lines leave out process id, thread and package, and JSON and logfmt
-  lines read as time, level and message. Search and filters always use the full lines.
+  lines read as time, level and message. Search and filters always use the full lines. Sessions
+  and `--continue` keep the choice.
 - `w` wraps long lines onto the rows below (indented, so they don't read as lines of their own);
   by default they are cut at the edge and `h` / `l` scroll sideways.
 - `:sync`: every other source shows the moment of the marked line, clock offsets included.
@@ -56,9 +57,10 @@ The first public version.
   removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.
   After a `#`, Tab completes the names, each with its time beside it. In the log, the line where a marker is (the first at or
   after its time) carries `#deploy` at its right edge, so the phases show while scrolling.
-- `:markers` lists the markers, for example the phases of a rollout, with their time and how
-  long ago they were set. `Enter` (or a click) jumps to one, as `:goto #deploy` does, `s`
-  counts from it, `d d` removes one and `D D` all of them.
+- `:markers` lists the markers, for example the phases of a rollout, as a line of time like
+  `git log --graph`: the latest at the top, and between two the time from one to the next.
+  `Enter` (or a click) jumps to one, as `:goto #deploy` does, `s` counts from it, `a` adds one,
+  `d d` removes one and `D D` all of them.
 - A mouse selection held past the edge of a tile scrolls it on, faster the longer it is held, so
   a line wider than the tile, or more lines than fit, can be copied whole.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where
@@ -69,7 +71,7 @@ The first public version.
 - The line between two tiles under the mouse (or being dragged) is blue, so it reads as
   something to grab, not as a selected frame. A scrollbar on that line keeps its own look.
 - The tab bar shows only `tilog`; the version is at the top of `?` and in `tilog --version`.
-- The hint line says the same way round in every state: what is on (`search: nio`), its keys,
+- The hint line says the same way round in every state: what is on (`/nio (Esc clears)`), its keys,
   then `: command · ? help · q back`. A box's keys are in its own border only.
 - `clock = "local"` in the config shows the clock in the tab bar in the machine's own time zone
   (`15:56:04 CET`) instead of UTC, for logs written in local time.

@@ -220,6 +220,7 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     );
     assert!(app.short);
     assert_eq!(info_text(&app), "short lines (t shows them in full)");
+    assert!(app.snapshot().short, "sessions and --continue keep it");
     let tile = app.sources[0].tile_mut(0).unwrap();
     let short = "08:14:03 INFO OrderController: Order created";
     assert_eq!(shown(tile, app.short), [short]);

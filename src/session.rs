@@ -27,6 +27,9 @@ pub struct Session {
     /// still counts from its start. The newest is last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<SavedMarker>,
+    /// Lines drawn short (`t`); full, the default, writes nothing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub short: bool,
 }
 
 /// A marker as stored: `name = "rollout"`, `at = "2026-12-19 18:40:16"`.
@@ -238,6 +241,7 @@ mod tests {
                     live: false,
                 },
             ],
+            short: true,
         }
     }
 

@@ -81,12 +81,13 @@ impl App {
         let can_copy = self.current_rows(target).is_some();
         let mut list = Vec::new();
         if let Some(highlight) = &self.highlight {
-            list.push((format!("search: {}", highlight.label()), 0));
+            // Written as it was typed: `/` says it is a search.
+            list.push((format!("/{} (Esc clears)", highlight.label()), 0));
             list.extend(parts(&[("n/N next", 0)]));
             if can_copy {
                 list.extend(parts(&[("c copy", 1)]));
             }
-            list.extend(parts(&[("Esc clears", 0), (": command", 1), ("? help", 2)]));
+            list.extend(parts(&[(": command", 1), ("? help", 2)]));
             return list;
         }
         if in_filter {

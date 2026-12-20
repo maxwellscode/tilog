@@ -1,10 +1,18 @@
-//! Drawing the markers box (`:markers`): one row per marker with its name, its time and how
-//! long ago it was set, in the order they were set (the phases of a rollout, one after another).
+//! Drawing the markers box (`:markers`) as a line of time, like the graph of `git log`: one
+//! `o` per marker, the latest moment at the top, and between two markers the time from one to
+//! the next (how long that phase of the rollout took).
+//!
+//! ```text
+//!  o  #verify  20:08:41 UTC  set 2s ago
+//!  │           6s
+//!  o  #deploy  20:08:35 UTC  set 8s ago
+//! ```
 
 use super::style;
 use super::text::ellipsize_end;
 use crate::app::marker::Removing;
 use crate::app::{App, BORDER_ROWS};
+use crate::tile::span_text;
 use crate::timestamp;
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
@@ -12,21 +20,21 @@ use ratatui::style::{Style, Stylize};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, Paragraph};
 
-/// Rows above the first marker: the column names.
-const HEADER_ROWS: u16 = 1;
 /// The keys, in the bottom border.
-const KEYS: &str = " Enter jump · s count from it · d d remove · D D remove all · q close ";
+const KEYS: &str = " Enter jump · s count from it · a add · d d remove · D D remove all · q close ";
 /// The widest a name is shown (a name has at most 20 characters).
 const NAME: usize = 20;
 
 impl App {
-    /// The rows of the box, as text: the header first.
-    fn markers_box_rows(&self) -> Vec<String> {
+    /// The lines of the box: each marker's row (with its row number), and between two the line
+    /// that joins them, with the time between them.
+    pub(in crate::app) fn markers_box_lines(&self) -> Vec<(Option<usize>, String)> {
         let now = timestamp::now_ms();
-        let cells: Vec<[String; 3]> = self
-            .markers
+        let order = self.markers_in_box_order();
+        let cells: Vec<[String; 3]> = order
             .iter()
-            .map(|marker| {
+            .map(|&index| {
+                let marker = &self.markers[index];
                 let age = Self::marker_age(marker, now);
                 [
                     format!("#{}", ellipsize_end(&marker.name, NAME)),
@@ -34,29 +42,39 @@ impl App {
                     if age.is_empty() {
                         String::new()
                     } else {
-                        format!("{age} ago")
+                        format!("set {age} ago")
                     },
                 ]
             })
             .collect();
-        let width = |column: usize, header: &str| {
-            cells
-                .iter()
-                .map(|row| row[column].chars().count())
-                .chain([header.len()])
-                .max()
-                .unwrap_or(0)
-        };
-        let (name, time) = (width(0, "marker"), width(1, "time"));
-        let row = |cells: [&str; 3]| {
-            let [n, t, a] = cells;
-            format!("{n:<name$}  {t:<time$}  {a}")
-                .trim_end()
-                .to_string()
-        };
-        std::iter::once(row(["marker", "time", "set"]))
-            .chain(cells.iter().map(|c| row([&c[0], &c[1], &c[2]])))
-            .collect()
+        let name_width = cells
+            .iter()
+            .map(|row| row[0].chars().count())
+            .max()
+            .unwrap_or(0);
+        let time_width = cells
+            .iter()
+            .map(|row| row[1].chars().count())
+            .max()
+            .unwrap_or(0);
+        let mut lines = Vec::new();
+        for (row, [name, time, age]) in cells.iter().enumerate() {
+            let line = format!("o  {name:<name_width$}  {time:<time_width$}  {age}");
+            lines.push((Some(row), line.trim_end().to_string()));
+            // The time from the next older marker to this one.
+            if let Some(&older) = order.get(row + 1) {
+                let (newer, older) = (&self.markers[order[row]], &self.markers[older]);
+                let gap = newer.at.resolve(now) - older.at.resolve(now);
+                let gap = if gap <= 0 {
+                    "0s".to_string()
+                } else {
+                    span_text(gap)
+                };
+                let pad = " ".repeat(name_width);
+                lines.push((None, format!("│  {pad}  {gap}")));
+            }
+        }
+        lines
     }
 
     /// Where the box is: centered over the tiles, as wide as its rows and keys need.
@@ -67,10 +85,10 @@ impl App {
             screen.width,
             screen.height.saturating_sub(2),
         );
-        let widest = self
-            .markers_box_rows()
+        let lines = self.markers_box_lines();
+        let widest = lines
             .iter()
-            .map(|row| row.chars().count())
+            .map(|(_, line)| line.chars().count())
             .chain([KEYS.chars().count(), " Markers ".len()])
             .max()
             .unwrap_or(0);
@@ -78,8 +96,8 @@ impl App {
             .unwrap_or(u16::MAX)
             .saturating_add(BORDER_ROWS)
             .min(room.width);
-        let rows = u16::try_from(self.markers.len()).unwrap_or(u16::MAX);
-        let height = (rows + HEADER_ROWS + BORDER_ROWS).min(room.height);
+        let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
+        let height = (rows + BORDER_ROWS).min(room.height);
         Rect::new(
             room.x + (room.width - width) / 2,
             room.y + (room.height - height) / 2,
@@ -88,25 +106,25 @@ impl App {
         )
     }
 
-    /// How many markers fit, and the first one shown: the list scrolls to keep the highlighted
-    /// row visible.
+    /// How many lines fit, and the first one shown: the list scrolls to keep the highlighted
+    /// marker visible. (A marker's line is at twice its row: a joining line is between two.)
     fn markers_box_window(&self, area: Rect) -> (usize, usize) {
-        let visible = usize::from(area.height.saturating_sub(BORDER_ROWS + HEADER_ROWS)).max(1);
+        let visible = usize::from(area.height.saturating_sub(BORDER_ROWS)).max(1);
         let highlighted = self.markers_box.as_ref().map_or(0, |b| b.highlighted);
-        (visible, (highlighted + 1).saturating_sub(visible))
+        (visible, (highlighted * 2 + 1).saturating_sub(visible))
     }
 
-    /// The marker in the row at `at`, if a marker's row is there.
+    /// The row of the marker at `at`, if a marker's line is there.
     pub(in crate::app) fn markers_box_row_at(&self, screen: Rect, at: Position) -> Option<usize> {
         let area = self.markers_box_area(screen);
-        let first = area.y + 1 + HEADER_ROWS;
+        let first = area.y + 1;
         let inside = at.x > area.x && at.x + 1 < area.right();
         if !inside || at.y < first || at.y + 1 >= area.bottom() {
             return None;
         }
         let (_, offset) = self.markers_box_window(area);
-        let index = offset + usize::from(at.y - first);
-        (index < self.markers.len()).then_some(index)
+        let line = offset + usize::from(at.y - first);
+        self.markers_box_lines().get(line).and_then(|(row, _)| *row)
     }
 
     pub(super) fn render_markers_box(&self, frame: &mut Frame) {
@@ -114,21 +132,28 @@ impl App {
             return;
         };
         let area = self.markers_box_area(frame.area());
-        let rows = self.markers_box_rows();
-        let mut text = vec![Line::from(format!(" {}", rows[0])).dark_gray()];
+        let width = usize::from(area.width.saturating_sub(BORDER_ROWS));
         let (visible, offset) = self.markers_box_window(area);
-        for (index, row) in rows.iter().enumerate().skip(1 + offset).take(visible) {
-            let index = index - 1;
-            let width = usize::from(area.width.saturating_sub(BORDER_ROWS));
-            let line = Line::from(format!(" {row:<width$}", width = width - 1));
+        let mut text = Vec::new();
+        for (row, line) in self
+            .markers_box_lines()
+            .into_iter()
+            .skip(offset)
+            .take(visible)
+        {
+            let Some(row) = row else {
+                text.push(Line::from(format!(" {line}")).dark_gray());
+                continue;
+            };
+            let line = Line::from(format!(" {line:<width$}", width = width - 1));
             let removing = match markers_box.removing {
                 Some(Removing::All) => true,
-                Some(Removing::One(row)) => row == index,
+                Some(Removing::One(removed)) => removed == row,
                 None => false,
             };
             text.push(if removing {
                 line.style(style::CLOSING_ROW)
-            } else if index == markers_box.highlighted {
+            } else if row == markers_box.highlighted {
                 line.style(style::SELECTED_ROW)
             } else {
                 line

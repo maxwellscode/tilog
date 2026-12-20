@@ -124,7 +124,7 @@ Short or full lines. Lines are drawn in full by default; short, a timestamp show
 date only where it changes), Spring Boot and Tomcat lines lose their process id, thread and
 package names, and JSON and logfmt lines show their time, level and message first, without
 \fBpid\fR and \fBhostname\fR. Search, filters, \fB:goto\fR and \fB:write\fR always use the
-full line.
+full line. Sessions and \fB\-\-continue\fR keep the choice.
 .TP
 \fB/\fItext\fR
 Search: mark the text in every tile and jump to the first match. A pattern without capital
@@ -289,10 +289,12 @@ Sessions and \fB\-\-continue\fR keep them, so a rollout watched before a restart
 from its start. \fB:mark\fR is the same.
 .TP
 .B :markers
-The markers box: every marker with its time and how long ago it was set, in the order they were
-set (the phases of a rollout). \fBEnter\fR (or a click on the highlighted row) jumps to it, as
-\fB:goto #deploy\fR does; \fBs\fR opens the log volume box counting from it; \fBd d\fR removes
-it, \fBD D\fR removes all of them; \fBq\fR closes the box.
+The markers box: every marker with its time and how long ago it was set, as a line of time
+like the graph of \fBgit log\fR: the latest at the top, and between two markers the time from
+one to the next (how long that phase of a rollout took). \fBEnter\fR (or a click on the
+highlighted row) jumps to it, as \fB:goto #deploy\fR does; \fBs\fR opens the log volume box
+counting from it; \fBa\fR adds one (\fB:marker\fR); \fBd d\fR removes it, \fBD D\fR removes
+all of them; \fBq\fR closes the box.
 .TP
 .B :copy
 Copy the marked line with its stack trace, as \fBc\fR does.

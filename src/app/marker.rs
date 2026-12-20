@@ -20,13 +20,13 @@ pub(crate) const DEFAULT_NAME: &str = "marker";
 /// The markers box (`:markers`), while it is open.
 #[derive(Debug, Default)]
 pub(super) struct MarkersBox {
-    /// The row that is highlighted: a position in `App::markers`.
+    /// The row that is highlighted: a position in `App::markers_in_box_order`.
     pub highlighted: usize,
     /// `d` or `D` was pressed once: a second one removes.
     pub removing: Option<Removing>,
 }
 
-/// What a second `d` or `D` removes.
+/// What a second `d` or `D` removes (a row of the box).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Removing {
     One(usize),
@@ -104,6 +104,33 @@ impl App {
         self.info(format!(
             "#{name} set at {time} (:stats #{name} counts from it)"
         ));
+        // Added from the box (`a`): the new one is highlighted there.
+        let row = self.marker_row(self.markers.len() - 1);
+        if let Some(markers_box) = &mut self.markers_box {
+            markers_box.highlighted = row;
+        }
+    }
+
+    /// The markers as the box lists them, by position in `markers`: the latest moment first,
+    /// as `git log` lists commits. Markers at the same moment keep the order they were set in.
+    pub(super) fn markers_in_box_order(&self) -> Vec<usize> {
+        let now = timestamp::now_ms();
+        let mut order: Vec<usize> = (0..self.markers.len()).collect();
+        order.sort_by_key(|&index| std::cmp::Reverse(self.markers[index].at.resolve(now)));
+        order
+    }
+
+    /// The row of the box that shows the marker at `index` in `markers`.
+    pub(super) fn marker_row(&self, index: usize) -> usize {
+        self.markers_in_box_order()
+            .iter()
+            .position(|&i| i == index)
+            .unwrap_or(0)
+    }
+
+    /// The marker (by position in `markers`) on row `row` of the box.
+    pub(super) fn marker_at_row(&self, row: usize) -> Option<usize> {
+        self.markers_in_box_order().get(row).copied()
     }
 
     /// `:marker clear rollout`, or every marker with `:marker clear`.
@@ -120,7 +147,7 @@ impl App {
         }
     }
 
-    /// `:markers`. The newest marker starts out highlighted.
+    /// `:markers`. The marker set last starts out highlighted.
     pub(super) fn open_markers_box(&mut self) {
         if self.markers.is_empty() {
             self.error("no markers yet: set one with :marker deploy");
@@ -128,7 +155,7 @@ impl App {
         }
         self.show_help = false;
         self.markers_box = Some(MarkersBox {
-            highlighted: self.markers.len() - 1,
+            highlighted: self.marker_row(self.markers.len() - 1),
             removing: None,
         });
     }
@@ -182,7 +209,7 @@ impl App {
         }
     }
 
-    /// Removes the marker at `index` (in the markers box), and closes the box when none is left.
+    /// Removes the marker at `index` in `markers`, and closes the box when none is left.
     pub(super) fn remove_marker(&mut self, index: usize) {
         if index >= self.markers.len() {
             return;
