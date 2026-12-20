@@ -162,6 +162,7 @@ def record(binary):
 
     try:
         time.sleep(2.5)
+        keys("t"); time.sleep(0.3)                  # short lines: four tiles side by side are narrow
         snap(2.2)                                   # the overview: four sources, all live
         stills["overview"] = len(frames) - 1
         type_command("marker deploy")               # :marker deploy, as a rollout starts

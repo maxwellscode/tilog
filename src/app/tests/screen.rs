@@ -208,26 +208,22 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
         "2026-10-03T08:14:03.412Z  INFO 1 --- [exec-2] c.e.shop.OrderController : Order created";
     stream_source(&mut app, &[line.to_string()]);
     let shown = |tile: &crate::tile::Tile, short: bool| tile.draw_rows(10, 200, short, false).shown;
+    // Full lines unless asked: nothing is left out by default.
+    assert!(!app.short);
     let tile = app.sources[0].tile_mut(0).unwrap();
-    assert_eq!(
-        shown(tile, true),
-        ["08:14:03 INFO OrderController: Order created"]
-    );
-    assert_eq!(
-        tile.text_between(0, 0),
-        ["08:14:03 INFO OrderController: Order created"]
-    );
+    assert_eq!(shown(tile, app.short), [line]);
+    assert_eq!(tile.text_between(0, 0), [line]);
 
-    assert!(app.short);
     app.on_key(
         KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE),
         &areas,
     );
-    assert!(!app.short);
-    assert_eq!(info_text(&app), "full lines (t shortens them)");
+    assert!(app.short);
+    assert_eq!(info_text(&app), "short lines (t shows them in full)");
     let tile = app.sources[0].tile_mut(0).unwrap();
-    assert_eq!(shown(tile, app.short), [line]);
-    assert_eq!(tile.text_between(0, 0), [line]);
+    let short = "08:14:03 INFO OrderController: Order created";
+    assert_eq!(shown(tile, app.short), [short]);
+    assert_eq!(tile.text_between(0, 0), [short]);
 }
 
 #[test]
@@ -356,7 +352,7 @@ fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
     let (first, last) = selection.ordered();
     let text = selection.extract(&app.tile_ref(0).unwrap().text_between(first.seq, last.seq));
     assert!(text.ends_with("xxxEND"), "{text}");
-    assert!(text.starts_with("08:00:00 INFO xxx"), "{text}");
+    assert!(text.starts_with("2026-10-03 08:00:00 INFO xxx"), "{text}");
 
     // Away from the edge, nothing scrolls.
     app.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), 50), &areas);

@@ -26,9 +26,9 @@ The first public version.
 - The Sources box (`S` or `:sources`): every source with its lines, rate and state; open, add,
   change the path of (`e`, or `:edit`), close (`d d`) and reorder (`J` / `K`) sources. `:edit`
   keeps the filters, sizes and clock offset of the source.
-- Short lines: a timestamp shows its time of day, Spring Boot and Tomcat lines leave out process
-  id, thread and package, and JSON and logfmt lines read as time, level and message. `t` shows the
-  full lines; search and filters always use them.
+- Short lines with `t` (lines are drawn in full by default): a timestamp shows its time of day,
+  Spring Boot and Tomcat lines leave out process id, thread and package, and JSON and logfmt
+  lines read as time, level and message. Search and filters always use the full lines.
 - `w` wraps long lines onto the rows below (indented, so they don't read as lines of their own);
   by default they are cut at the edge and `h` / `l` scroll sideways.
 - `:sync`: every other source shows the moment of the marked line, clock offsets included.

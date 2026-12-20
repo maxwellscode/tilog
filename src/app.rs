@@ -263,7 +263,7 @@ impl App {
             quit_asked: None,
             last_sample: Instant::now(),
             no_color: ui::mono::requested(),
-            short: true,
+            short: false,
             wrap: false,
         }
     }
