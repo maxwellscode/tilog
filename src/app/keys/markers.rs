@@ -1,10 +1,9 @@
-//! Keys and mouse in the markers box: move the highlight, jump to a marker, count from it, add
-//! one, remove one or all. Rows are in the box's order (`App::markers_in_box_order`).
+//! Keys and mouse in the markers box: move the highlight, jump to a marker, add one, `:stats`
+//! from one, remove one or all. Rows are in the box's order (`App::markers_in_box_order`).
 
 use super::Prompt;
 use crate::app::marker::Removing;
 use crate::app::{App, Areas};
-use crate::command::{Between, Moment, StatsWindow};
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
@@ -34,14 +33,12 @@ impl App {
                 self.open_prompt(Prompt::Command);
                 self.prompt.input.set("marker ");
             }
+            // `:stats #deploy` to adapt: `..#verify` for a phase, or run as it is.
             KeyCode::Char('s') => {
-                if let Some(marker) = self.marker_at_row(row).map(|i| &self.markers[i]) {
-                    let name = marker.name.clone();
-                    self.markers_box = None;
-                    self.stats(StatsWindow::Between(Between {
-                        from: Moment::Marker(name),
-                        to: None,
-                    }));
+                if let Some(index) = self.marker_at_row(row) {
+                    let text = format!("stats #{}", self.markers[index].name);
+                    self.open_prompt(Prompt::Command);
+                    self.prompt.input.set(&text);
                 }
             }
             KeyCode::Char('d') if removing == Some(Removing::One(row)) => {

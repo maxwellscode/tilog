@@ -293,9 +293,9 @@ The markers box: every marker with its time, as a line of time
 like the graph of \fBgit log\fR: the latest at the top, and between two markers the time from
 one to the next (how long that phase of a rollout took). Above a marker set live, \fBnow\fR
 says how long the phase that is on has been going. \fBEnter\fR (or a click on the
-highlighted row) jumps to it, as \fB:goto #deploy\fR does; \fBs\fR opens the log volume box
-counting from it; \fBa\fR adds one (\fB:marker\fR); \fBd d\fR removes it, \fBD D\fR removes
-all of them; \fBq\fR closes the box.
+highlighted row) jumps to it, as \fB:goto #deploy\fR does; \fBa\fR adds one (\fB:marker\fR);
+\fBs\fR opens the prompt with \fB:stats #deploy\fR, to run as it is or to make a phase of
+(\fB..#verify\fR); \fBd d\fR removes it, \fBD D\fR removes all of them; \fBq\fR closes the box.
 .TP
 .B :copy
 Copy the marked line with its stack trace, as \fBc\fR does.

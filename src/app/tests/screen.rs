@@ -219,7 +219,7 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
         &areas,
     );
     assert!(app.short);
-    assert_eq!(info_text(&app), "short lines (t shows them in full)");
+    assert_eq!(info_text(&app), "short lines (t toggles)");
     assert!(app.snapshot().short, "sessions and --continue keep it");
     let tile = app.sources[0].tile_mut(0).unwrap();
     let short = "08:14:03 INFO OrderController: Order created";
@@ -247,7 +247,7 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
         &areas,
     );
     assert!(app.wrap);
-    assert_eq!(info_text(&app), "long lines wrap (w cuts them at the edge)");
+    assert_eq!(info_text(&app), "long lines wrap (w toggles)");
 
     // Following: the newest line is on the last row, the long line before it fills three.
     let tile = app.sources[0].tile_mut(0).unwrap();

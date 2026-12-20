@@ -4,7 +4,7 @@
 //! long the phase that is on has been going.
 //!
 //! ```text
-//!  ·  now      20:09:12 UTC
+//!  ●  now      20:09:12 UTC
 //!  │           31s
 //!  o  #verify  20:08:41 UTC
 //!  │           6s
@@ -24,7 +24,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, Paragraph};
 
 /// The keys, in the bottom border.
-const KEYS: &str = " Enter jump · s count from it · a add · d d remove · D D remove all · q close ";
+const KEYS: &str = " Enter jump · a add · s stats · d d remove · D D remove all · q close ";
 /// The widest a name is shown (a name has at most 20 characters).
 const NAME: usize = 20;
 
@@ -73,7 +73,7 @@ impl App {
         };
         let mut lines = Vec::new();
         if let (Some([name, time]), Some(latest)) = (&now_cells, live) {
-            lines.push((None, format!("·  {name:<name_width$}  {time}")));
+            lines.push((None, format!("●  {name:<name_width$}  {time}")));
             lines.push((None, gap_line(now, latest.at.resolve(now))));
         }
         for (row, [name, time]) in cells.iter().enumerate() {

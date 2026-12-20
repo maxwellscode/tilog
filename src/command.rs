@@ -342,7 +342,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["markers"],
         usage: ":markers",
-        help: "list the markers: jump to one, count from it, remove them",
+        help: "list the markers: jump to one, add one, :stats from one, remove them",
         build: |args| args.is_empty().then_some(Command::Markers),
     },
     // Saving.

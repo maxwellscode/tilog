@@ -95,9 +95,13 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     let marked = |app: &App| app.sources[0].main().jump_mark();
     assert!(marked(&app).is_some(), "the jump marks the line");
 
-    // `s` counts from it.
+    // `s` opens `:stats` from it, to run as it is or adapt; the log volume box opens over the box.
     app.run_command_line("markers");
     press(&mut app, KeyCode::Char('s'));
+    assert_eq!(app.prompt.input.text(), "stats #verify");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.markers_box.is_some(), "the markers box is under it");
+    app.markers_box = None;
     let stats_box = app.stats_box.take().expect("the log volume box opens");
     assert_eq!(
         stats_box.window,
@@ -343,7 +347,7 @@ fn now_tops_the_markers_box_when_the_latest_marker_was_set_live() {
     app.run_command_line("marker verify");
     let shown = lines(&app);
     assert_eq!(shown.len(), 5, "{shown:?}");
-    assert!(shown[0].starts_with("·  now "), "{shown:?}");
+    assert!(shown[0].starts_with("●  now "), "{shown:?}");
     assert!(
         shown[1].starts_with('│') && shown[1].ends_with("0s"),
         "{shown:?}"

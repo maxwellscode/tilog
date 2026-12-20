@@ -38,17 +38,17 @@ impl App {
             KeyCode::Char('w') => {
                 self.wrap = !self.wrap;
                 self.info(if self.wrap {
-                    "long lines wrap (w cuts them at the edge)"
+                    "long lines wrap (w toggles)"
                 } else {
-                    "long lines are cut at the edge (w wraps them, h/l scroll)"
+                    "long lines are cut at the edge (w toggles, h/l scroll)"
                 });
             }
             KeyCode::Char('t') => {
                 self.short = !self.short;
                 self.info(if self.short {
-                    "short lines (t shows them in full)"
+                    "short lines (t toggles)"
                 } else {
-                    "full lines (t shortens them)"
+                    "full lines (t toggles)"
                 });
             }
             KeyCode::Char('c') => self.copy_marked(),
