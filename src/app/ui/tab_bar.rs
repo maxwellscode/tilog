@@ -2,7 +2,6 @@
 
 use super::style;
 use crate::NAME;
-use crate::VERSION;
 use crate::app::App;
 use crate::merge;
 use crate::source::Source;
@@ -55,23 +54,9 @@ impl App {
             (fitted, tight)
         };
 
-        // The version shows only after a click on the name, and it is the first thing to go
-        // when space is tight: `tilog` is 7 columns shorter than `tilog v0.1.0`, which the tab
-        // names can use.
-        let full = if self.show_version {
-            format!("{NAME} v{VERSION}")
-        } else {
-            NAME.to_string()
-        };
-        let (mut fitted, tight) = fit(&full);
-        let brand = if tight {
-            fitted = fit(NAME).0;
-            NAME.to_string()
-        } else {
-            full
-        };
-
-        let brand_width = brand.chars().count() + 2;
+        // The name only: the version is at the top of `?` and in `tilog --version`.
+        let (fitted, _) = fit(NAME);
+        let brand_width = NAME.chars().count() + 2;
         let mut x = u16::try_from(brand_width).unwrap_or(u16::MAX);
         // Without color, the name is bold: in the terminal's own text color, that is the plainest
         // way to make it stand out without a background.
@@ -80,18 +65,7 @@ impl App {
         } else {
             Style::new().bold().cyan()
         };
-        // The version is only a reference: grayed out, so the name is what the eye finds. (A
-        // terminal has one size of text, so gray and dim is all that can make it smaller.)
-        let version_style = if self.no_color {
-            Style::new().dim()
-        } else {
-            Style::new().dark_gray()
-        };
-        let mut spans = vec![Span::styled(NAME, brand_style)];
-        if let Some(version) = brand.strip_prefix(NAME).filter(|rest| !rest.is_empty()) {
-            spans.push(Span::styled(version.to_string(), version_style));
-        }
-        spans.push(Span::raw("  "));
+        let mut spans = vec![Span::styled(NAME, brand_style), Span::raw("  ")];
         let mut ranges = Vec::new();
 
         let labels = std::iter::once("Overview".to_string()).chain(fitted);
@@ -133,11 +107,6 @@ impl App {
                 }
             })
             .collect()
-    }
-
-    /// Whether screen column `x` of the tab bar is on the name at its start.
-    pub(in crate::app) fn brand_at(x: u16) -> bool {
-        usize::from(x) < NAME.chars().count()
     }
 
     /// Which tab, if any, is at screen column `x` in a tab bar `width` columns wide.
@@ -240,6 +209,7 @@ pub(super) fn fit_labels(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::VERSION;
 
     #[test]
     fn a_click_on_the_marker_switches_between_time_since_and_time() {
@@ -281,8 +251,8 @@ mod tests {
     }
 
     #[test]
-    fn the_version_shows_only_when_asked_for() {
-        let mut app = App::new();
+    fn the_tab_bar_starts_with_the_name_without_the_version() {
+        let app = App::new();
         let text = |app: &App| -> String {
             app.tab_bar(120)
                 .0
@@ -293,20 +263,6 @@ mod tests {
         };
         assert!(text(&app).starts_with("tilog  "), "{:?}", text(&app));
         assert!(!text(&app).contains(VERSION));
-        app.show_version = true;
-        assert!(text(&app).starts_with(&format!("tilog v{VERSION}  ")));
-        assert!(App::brand_at(0) && App::brand_at(4) && !App::brand_at(5));
-    }
-
-    #[test]
-    fn the_version_is_grayed_out_next_to_the_name() {
-        let mut app = App::new();
-        app.show_version = true;
-        let spans = app.tab_bar(120).0.spans;
-        assert_eq!(spans[0].content, "tilog");
-        assert_eq!(spans[1].content, format!(" v{VERSION}"));
-        assert_eq!(spans[1].style.fg, Some(ratatui::style::Color::DarkGray));
-        assert_ne!(spans[0].style.fg, spans[1].style.fg);
     }
 
     #[test]
@@ -466,74 +422,6 @@ mod tests {
                 .enumerate()
                 .all(|(i, r)| i == 4 || label(r).chars().count() <= open)
         );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_version_goes_first_when_space_is_tight() {
-        let dir = std::env::temp_dir().join(format!("tilog-brand-tabs-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut app = App::new();
-        app.show_version = true;
-        for name in [
-            "checkout_service.log",
-            "payments_service.log",
-            "inventory_service.log",
-        ] {
-            let path = dir.join(name);
-            std::fs::write(&path, "x\n").unwrap();
-            app.add_path(path.to_str().unwrap()).unwrap();
-        }
-        let text = |width| -> String {
-            app.tab_bar(width)
-                .0
-                .spans
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect()
-        };
-
-        // Plenty of room: version and full names.
-        let roomy = text(200);
-        assert!(roomy.contains("tilog v0.1.0") && roomy.contains("1: checkout_service.log"));
-
-        // These three names need exactly 79 columns, the version and the rest of the bar take
-        // 43: 122 columns fit it all.
-        let just_fits = text(122);
-        assert!(
-            just_fits.contains("tilog v0.1.0") && !just_fits.contains('…'),
-            "{just_fits:?}"
-        );
-
-        // One column less: the version goes (7 columns), and the names stay whole.
-        let drop_version = text(121);
-        assert!(!drop_version.contains("v0.1.0"), "{drop_version:?}");
-        assert!(drop_version.starts_with("tilog  "), "{drop_version:?}");
-        for name in [
-            "checkout_service.log",
-            "payments_service.log",
-            "inventory_service.log",
-        ] {
-            assert!(
-                drop_version.contains(name),
-                "{name} was cut: {drop_version:?}"
-            );
-        }
-
-        // Far too narrow even then: now the names are cut as well.
-        let narrow = text(80);
-        assert!(
-            !narrow.contains("v0.1.0") && narrow.contains('…'),
-            "{narrow:?}"
-        );
-
-        // Clicking still lands on the right tabs with the shorter brand.
-        for width in [120, 80] {
-            let (_, ranges) = app.tab_bar(width);
-            for (index, range) in ranges.iter().enumerate() {
-                assert_eq!(app.tab_at(range.start, width), Some(index));
-            }
-        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

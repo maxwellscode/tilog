@@ -185,8 +185,6 @@ pub struct App {
     /// Whether the tab bar shows the newest marker's time instead of the time since it (a
     /// click on it switches).
     marker_absolute: bool,
-    /// Whether the tab bar shows the version after the name (a click on the name toggles it).
-    show_version: bool,
     /// Sources named in the configuration file.
     named_sources: Vec<NamedSource>,
     /// Text marked in every window until cleared (set by `/` search, or `:highlight`).
@@ -241,7 +239,6 @@ impl App {
             notice: None,
             theme: Theme::builtin(),
             clock: Clock::default(),
-            show_version: false,
             markers: Vec::new(),
             marker_absolute: false,
             markers_box: None,

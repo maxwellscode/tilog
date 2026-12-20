@@ -68,7 +68,9 @@ The first public version.
   reads well on any terminal theme. PAUSED stays plain yellow, quieter than FOLLOW.
 - The line between two tiles under the mouse (or being dragged) is blue, so it reads as
   something to grab, not as a selected frame. A scrollbar on that line keeps its own look.
-- The tab bar shows only `tilog`; a click on it shows the version too, and another hides it.
+- The tab bar shows only `tilog`; the version is at the top of `?` and in `tilog --version`.
+- The hint line says the same way round in every state: what is on (`search: nio`), its keys,
+  then `: command · ? help · q back`. A box's keys are in its own border only.
 - `clock = "local"` in the config shows the clock in the tab bar in the machine's own time zone
   (`15:56:04 CET`) instead of UTC, for logs written in local time.
 - The `:` prompt no longer flickers while lines stream in: the cursor is hidden while a frame is

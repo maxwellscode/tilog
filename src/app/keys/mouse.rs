@@ -48,9 +48,7 @@ impl App {
                 self.drag_at = None;
                 if areas.tabbar.contains(position) {
                     let column = mouse.column - areas.tabbar.x;
-                    if Self::brand_at(column) {
-                        self.show_version = !self.show_version;
-                    } else if self
+                    if self
                         .marker_columns(areas.tabbar.width)
                         .is_some_and(|range| range.contains(&column))
                     {

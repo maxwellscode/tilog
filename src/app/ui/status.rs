@@ -68,65 +68,41 @@ impl App {
             ]));
             return list;
         }
-        if self.stats_box.is_some() {
-            return parts(&[("r count again", 0), ("q close", 0)]);
+        // A box has its keys in its own border.
+        if self.stats_box.is_some() || self.markers_box.is_some() || self.sources_box.is_some() {
+            return Vec::new();
         }
-        if self.markers_box.is_some() {
-            return parts(&[
-                ("Enter jump", 0),
-                ("s count from it", 1),
-                ("d d remove", 1),
-                ("D D remove all", 2),
-                ("q close", 0),
-            ]);
-        }
-        if self.sources_box.is_some() {
-            return parts(&[
-                ("Enter open", 0),
-                ("a add", 1),
-                ("e change path", 1),
-                ("d d close", 1),
-                ("J/K move", 2),
-                ("q close", 0),
-            ]);
-        }
+
+        // What is on, then its keys, then the same ending everywhere: `: command` leads to every
+        // command, `? help` to every key. When the line is short, the ending goes first.
+        let overview = self.current_source().is_none();
+        let target = self.target_index();
+        let in_filter = !overview && self.tile_ref(target).is_some_and(Tile::is_filter);
+        let can_copy = self.current_rows(target).is_some();
+        let mut list = Vec::new();
         if let Some(highlight) = &self.highlight {
-            let mut list = vec![(format!("“{}”", highlight.label()), 0)];
-            list.extend(parts(&[("n/N next/previous", 0)]));
-            if self.current_rows(self.target_index()).is_some() {
+            list.push((format!("search: {}", highlight.label()), 0));
+            list.extend(parts(&[("n/N next", 0)]));
+            if can_copy {
                 list.extend(parts(&[("c copy", 1)]));
             }
-            list.extend(parts(&[("Esc clears", 1)]));
+            list.extend(parts(&[("Esc clears", 0), (": command", 1), ("? help", 2)]));
             return list;
         }
-        let target = self.tile_ref(self.target_index());
-        let in_filter = self.tab > 0 && target.is_some_and(Tile::is_filter);
-        // Once n/N or a jump marked a line, it can be copied.
-        let copy: &[(&str, u8)] = if self.current_rows(self.target_index()).is_some() {
-            &[("c copy", 1)]
-        } else {
-            &[]
-        };
         if in_filter {
-            let mut list = parts(&[
-                (": command", 0),
-                ("/ search", 0),
-                ("& filter", 0),
-                ("n/N step from window", 0),
-            ]);
-            list.extend(parts(copy));
-            list.extend(parts(&[("+/- size", 1), ("? help", 1)]));
-            return list;
+            list.extend(parts(&[("n/N matches", 0)]));
         }
-        // `:` first: its menu shows every command, so it leads to everything else.
-        let mut list = parts(&[(": command", 0), ("/ search", 0), ("& filter", 0)]);
-        if self.current_source().is_none() {
-            list.extend(parts(&[("Enter open", 0)]));
+        if can_copy {
+            list.extend(parts(&[("c copy", 1)]));
         }
-        list.extend(parts(copy));
-        list.extend(parts(&[("+/- size", 1), ("? help", 1)]));
-        if self.current_source().is_none() {
-            list.extend(parts(&[("q quit", 0)]));
+        list.extend(parts(&[(": command", 0), ("/ search", 0)]));
+        if !in_filter {
+            list.extend(parts(&[("& filter", 0)]));
+        }
+        if overview {
+            list.extend(parts(&[("Enter open", 1), ("? help", 2), ("q quit", 1)]));
+        } else {
+            list.extend(parts(&[("? help", 2), ("q back", 2)]));
         }
         list
     }
