@@ -364,3 +364,58 @@ fn now_tops_the_markers_box_when_the_latest_marker_was_set_live() {
     assert_eq!(rows, [None, None, Some(0), None, Some(1), None, None]);
     assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 0);
 }
+
+#[test]
+fn a_hash_lists_the_markers_while_they_are_typed() {
+    let (dir, paths) = logs("hashlist", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    for (name, at) in [("deploy", "08:00"), ("drain", "08:05"), ("verify", "08:10")] {
+        app.run_command_line(&format!("marker {name} {at}"));
+    }
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let type_in = |app: &mut App, text: &str| {
+        for c in text.chars() {
+            press(app, KeyCode::Char(c));
+        }
+    };
+    let listed = |app: &App| app.prompt.candidates.items.clone();
+
+    // Newest first, as in the markers box, and narrowing as more is typed.
+    type_in(&mut app, ":stats ");
+    assert!(listed(&app).is_empty(), "nothing before the #");
+    type_in(&mut app, "#");
+    assert_eq!(listed(&app), ["#verify", "#drain", "#deploy"]);
+    type_in(&mut app, "d");
+    assert_eq!(listed(&app), ["#drain", "#deploy"]);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(listed(&app).len(), 3, "Backspace widens it again");
+    type_in(&mut app, "x");
+    assert!(listed(&app).is_empty(), "no such marker: no list");
+
+    // Enter puts the highlighted one in; Enter again runs the line.
+    press(&mut app, KeyCode::Backspace);
+    type_in(&mut app, "dr");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.prompt.input.text(), "stats #drain");
+    assert!(app.stats_box.is_none());
+    press(&mut app, KeyCode::Enter);
+    assert!(app.stats_box.is_some(), "the line ran");
+    press(&mut app, KeyCode::Esc);
+
+    // Typed out in full, Enter runs it at once; after `..` the second of a phase is listed.
+    type_in(&mut app, ":goto #deploy");
+    assert!(listed(&app).is_empty(), "nothing left to choose");
+    type_in(&mut app, "..#");
+    assert_eq!(listed(&app).len(), 3);
+    press(&mut app, KeyCode::Esc);
+
+    // :marker names a new one: no list.
+    type_in(&mut app, ":marker #");
+    assert!(listed(&app).is_empty());
+    press(&mut app, KeyCode::Esc);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

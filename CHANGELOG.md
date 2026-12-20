@@ -51,7 +51,8 @@ The first public version.
 - `:offset` rebuilds the merged timeline at once instead of waiting for the next `:merge`.
 - `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all
   lines or of the last 30 minutes by their timestamps, with a bar for each filter's share of the
-  log (like `git show --stat`). Next to the whole log, a filter says what a kind of log line
+  log (like `git show --stat`). `r` counts again; `f` follows the log, counting again every 3
+  seconds while new lines come in. Next to the whole log, a filter says what a kind of log line
   costs in storage. It counts the error and warning lines too (a stack trace with its entry),
   and they are the red and orange start of each bar (none is a gray `0`). The box is as wide as its longest name
   needs.
@@ -63,7 +64,8 @@ The first public version.
   moves every source there, with their clock offsets. The tab bar shows the newest one next to the clock,
   `#deploy +4m 12s`, and a click on it switches to the time it was set. `:marker clear deploy`
   removes one, `:marker clear` all. Sessions and `--continue` keep them until they are cleared.
-  After a `#`, Tab completes the names, each with its time beside it. In the log, the line where a marker is (the first at or
+  After a `#`, the names are listed as you type, newest first, each with its time beside it;
+  Tab completes them, Enter runs the line once the name is typed out. In the log, the line where a marker is (the first at or
   after its time) carries `#deploy` at its right edge, so the phases show while scrolling.
 - `:markers` lists the markers, for example the phases of a rollout, as a line of time like
   `git log --graph`: the latest at the top, and between two the time from one to the next.

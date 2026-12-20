@@ -46,7 +46,18 @@ impl App {
             // The box of matches after Tab on an argument: arrows choose, Tab or Enter insert.
             KeyCode::Up if matches_open => self.prompt.candidates.step(-1),
             KeyCode::Down if matches_open => self.prompt.candidates.step(1),
-            KeyCode::Tab | KeyCode::Enter if matches_open => self.insert_candidate(),
+            KeyCode::Tab if matches_open => self.insert_candidate(),
+            // Enter puts the highlighted match in; when it is in already (`:stats #deploy`
+            // typed out), it runs the line.
+            KeyCode::Enter if matches_open => {
+                let chosen = self.prompt.candidates.chosen_text();
+                if chosen.is_some_and(|chosen| chosen == self.prompt.input.text()) {
+                    self.prompt.candidates.clear();
+                    self.submit_prompt(prompt);
+                } else {
+                    self.insert_candidate();
+                }
+            }
 
             KeyCode::Up if menu_open => {
                 self.prompt.menu_selected = (selected + menu.len() - 1) % menu.len();
@@ -318,6 +329,46 @@ impl App {
                 };
             }
         }
+    }
+
+    /// While a marker is typed after `#` (`:stats #de`), the markers it may be are listed
+    /// without Tab, newest first: there are few, and their names are easy to forget. Not after
+    /// `:marker`, which names a new one.
+    pub(super) fn offer_markers(&mut self) {
+        let Some((ArgKind::Marker, head, partial)) = self.completion_context() else {
+            return;
+        };
+        let command = head.split_whitespace().next().unwrap_or_default();
+        if matches!(command.to_lowercase().as_str(), "marker" | "mark") {
+            return;
+        }
+        let typed = partial.trim_start_matches('#');
+        let mut names: Vec<String> = self
+            .markers_in_box_order()
+            .into_iter()
+            .map(|index| self.markers[index].name.clone())
+            .filter(|name| name.starts_with(typed))
+            .collect();
+        // The one typed out in full comes first, so Enter runs the line with it.
+        if let Some(exact) = names.iter().position(|name| name == typed) {
+            if names.len() == 1 {
+                return; // nothing left to choose
+            }
+            let name = names.remove(exact);
+            names.insert(0, name);
+        }
+        if names.is_empty() {
+            return;
+        }
+        let notes = names.iter().map(|name| self.marker_note(name)).collect();
+        self.prompt.candidates = Candidates {
+            items: names.iter().map(|name| format!("#{name}")).collect(),
+            selected: 0,
+            base: head,
+            suffix: String::new(),
+            folder: None,
+            notes,
+        };
     }
 
     /// Puts the highlighted match into the prompt and closes the box.

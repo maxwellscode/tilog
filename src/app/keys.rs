@@ -111,9 +111,16 @@ impl App {
             None => self.on_normal_key(key, height, width, areas.tile_height(0)),
         }
         // The box of matches stays while you move through it (arrows) or press Tab again;
-        // any other key, typing included, closes it.
+        // any other key closes it. Typing a marker after `#` lists the markers it may be.
         if !matches!(key.code, KeyCode::Tab | KeyCode::Up | KeyCode::Down) {
             self.prompt.candidates.clear();
+            let typed = matches!(
+                key.code,
+                KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete
+            ) && !key.modifiers.contains(KeyModifiers::CONTROL);
+            if typed {
+                self.offer_markers();
+            }
         }
         self.refresh_preview();
     }
