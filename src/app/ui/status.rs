@@ -31,17 +31,13 @@ impl App {
             }
             Some(source) => {
                 let main = source.main();
-                let mut text = format!(
+                // A filter's matches are in its own title, next to it.
+                format!(
                     "{session}{} · {} · {}",
                     count(main.total_lines(), "line", "lines"),
                     rate_text(source.rate()),
                     count(source.tiles().len() as u64 - 1, "filter", "filters"),
-                );
-                // If a filter tile is focused, its match count too.
-                if let Some(matches) = source.tiles()[source.focus()].matches() {
-                    text += &format!(" · {}", count(matches as u64, "match", "matches"));
-                }
-                text
+                )
             }
         }
     }
