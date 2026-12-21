@@ -118,10 +118,9 @@ impl App {
         }
     }
 
-    /// `:merge`: one new tab with the chosen sources interleaved by timestamp. There is only
-    /// ever one, so merging again replaces it (which is also how a changed `:offset` is applied).
-    pub(in crate::app) fn merge(&mut self, words: &[String]) {
-        // Resolve the words to source ids first: positions shift when the old timeline goes.
+    /// The sources `:merge` (or `:edit` on the timeline) names, as ids: tab numbers or names,
+    /// every source if there are none. At least two, none of them a merged timeline.
+    pub(in crate::app) fn merge_ids(&self, words: &[String]) -> Result<Vec<u64>, String> {
         let mut ids = Vec::new();
         if words.is_empty() {
             ids.extend(
@@ -138,18 +137,29 @@ impl App {
                         ids.push(source.id());
                     }
                 }
-                _ => {
-                    self.error(no_such_source(word));
-                    return;
-                }
+                _ => return Err(no_such_source(word)),
             }
         }
         if ids.len() < 2 {
-            self.error(
-                "merging needs at least two sources: :merge for all, or :merge 1 2 (tab numbers)",
+            return Err(
+                "merging needs at least two sources: :merge for all, or :merge 1 2 (tab numbers)"
+                    .to_string(),
             );
-            return;
         }
+        Ok(ids)
+    }
+
+    /// `:merge`: one new tab with the chosen sources interleaved by timestamp. There is only
+    /// ever one, so merging again replaces it (which is also how a changed `:offset` is applied).
+    pub(in crate::app) fn merge(&mut self, words: &[String]) {
+        // Resolve the words to source ids first: positions shift when the old timeline goes.
+        let ids = match self.merge_ids(words) {
+            Ok(ids) => ids,
+            Err(problem) => {
+                self.error(problem);
+                return;
+            }
+        };
         self.sources.retain(|source| !source.is_merged());
         let members: Vec<&Source> = ids
             .iter()

@@ -96,14 +96,11 @@ impl App {
         if !source.is_merged() {
             return source.name().to_string();
         }
-        let mut tabs: Vec<usize> = source
-            .members()
+        let tabs: Vec<String> = self
+            .member_tabs(source)
             .iter()
-            .filter_map(|id| self.sources.iter().position(|other| other.id() == *id))
-            .map(|index| index + 1)
+            .map(usize::to_string)
             .collect();
-        tabs.sort_unstable();
-        let tabs: Vec<String> = tabs.iter().map(usize::to_string).collect();
         format!("{}[{}]", source.name(), tabs.join(","))
     }
 

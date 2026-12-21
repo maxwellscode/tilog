@@ -5,9 +5,10 @@
 //!
 //! Like the log volume box, it reads the lines held, once when it opens and again on `r`.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::Position;
 
-use super::{App, NO_SOURCE};
+use super::{App, Areas, NO_SOURCE};
 use crate::command::{Command, StatsWindow};
 use crate::filter::FilterSpec;
 use crate::kinds::{ErrorSummary, filter_text};
@@ -21,6 +22,8 @@ pub(super) struct ErrorsBox {
     pub summary: ErrorSummary,
     /// The highlighted kind.
     pub selected: usize,
+    /// The first kind in view: the list scrolls only to keep the highlighted one in view.
+    pub top: usize,
 }
 
 impl App {
@@ -72,28 +75,84 @@ impl App {
             scope,
             summary,
             selected,
+            top: 0,
         });
     }
 
-    /// Keys while the box is open: `j`/`k` and the arrows choose, Enter filters for the kind,
-    /// `r` reads again, `q`, Esc and `E` close it.
-    pub(super) fn on_errors_box_key(&mut self, key: KeyEvent) {
-        let Some(open) = self.errors_box.as_mut() else {
+    /// Keys while the box is open: `j`/`k` and the arrows choose, Space and `b` (or the page
+    /// keys) a page at a time, `d`/`u` half of one, Enter filters for the kind, `r` reads again,
+    /// `q`, Esc and `E` close it. As in a tile.
+    pub(super) fn on_errors_box_key(&mut self, key: KeyEvent, areas: &Areas) {
+        let Some(open) = self.errors_box.as_ref() else {
             return;
         };
-        let last = open.summary.kinds.len().saturating_sub(1);
+        let page = self
+            .errors_view(areas.screen)
+            .map_or(1, |view| view.visible.max(1));
+        let (row, half) = (open.selected, (page / 2).max(1));
         match key.code {
             KeyCode::Char('q' | 'E') | KeyCode::Esc => self.errors_box = None,
-            KeyCode::Char('j') | KeyCode::Down => open.selected = (open.selected + 1).min(last),
-            KeyCode::Char('k') | KeyCode::Up => open.selected = open.selected.saturating_sub(1),
-            KeyCode::Char('g') | KeyCode::Home => open.selected = 0,
-            KeyCode::Char('G') | KeyCode::End => open.selected = last,
+            KeyCode::Char('j') | KeyCode::Down => self.highlight_kind(row + 1, areas),
+            KeyCode::Char('k') | KeyCode::Up => self.highlight_kind(row.saturating_sub(1), areas),
+            KeyCode::Char(' ' | 'f') | KeyCode::PageDown => self.highlight_kind(row + page, areas),
+            KeyCode::Char('b') | KeyCode::PageUp => {
+                self.highlight_kind(row.saturating_sub(page), areas);
+            }
+            KeyCode::Char('d') => self.highlight_kind(row + half, areas),
+            KeyCode::Char('u') => self.highlight_kind(row.saturating_sub(half), areas),
+            KeyCode::Char('g') | KeyCode::Home => self.highlight_kind(0, areas),
+            KeyCode::Char('G') | KeyCode::End => self.highlight_kind(usize::MAX, areas),
             KeyCode::Char('r') => {
                 let window = open.window.clone();
                 self.errors(window);
             }
             KeyCode::Enter => self.filter_for_kind(),
             _ => {}
+        }
+    }
+
+    /// The wheel moves the highlight; a click highlights a kind, and a click on the highlighted
+    /// one filters for it, as Enter does. A click outside the box closes it.
+    pub(in crate::app) fn on_errors_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
+        let (Some(open), Some(view)) = (&self.errors_box, self.errors_view(areas.screen)) else {
+            return;
+        };
+        let row = open.selected;
+        match mouse.kind {
+            MouseEventKind::ScrollDown => self.highlight_kind(row + 1, areas),
+            MouseEventKind::ScrollUp => self.highlight_kind(row.saturating_sub(1), areas),
+            MouseEventKind::Down(MouseButton::Left) => {
+                let at = Position::new(mouse.column, mouse.row);
+                let in_list = view.area.contains(at)
+                    && at.y >= view.first_row
+                    && usize::from(at.y - view.first_row) < view.visible;
+                let clicked = view.top + usize::from(at.y.saturating_sub(view.first_row));
+                if !view.area.contains(at) {
+                    self.errors_box = None;
+                } else if in_list && clicked < open.summary.kinds.len() {
+                    if clicked == row {
+                        self.filter_for_kind();
+                    } else {
+                        self.highlight_kind(clicked, areas);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Highlights kind `row` (the last one if there are fewer) and scrolls it into view.
+    fn highlight_kind(&mut self, row: usize, areas: &Areas) {
+        let Some(open) = self.errors_box.as_mut() else {
+            return;
+        };
+        open.selected = row.min(open.summary.kinds.len().saturating_sub(1));
+        // The view works out what is in view now; the box keeps it, so the list stays put
+        // until the highlight leaves it.
+        if let Some(view) = self.errors_view(areas.screen)
+            && let Some(open) = self.errors_box.as_mut()
+        {
+            open.top = view.top;
         }
     }
 

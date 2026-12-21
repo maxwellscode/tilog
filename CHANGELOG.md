@@ -81,8 +81,12 @@ The first public version.
   status), with its time, not the fields after the timestamp.
 - A merged timeline is named with the tabs it is made of, in its tab and its title:
   `merged[1,2,4]`.
-- `:new deploy-0322` starts a session of that name, which `:save` then keeps; without a name the
-  status line says `unnamed session`.
+- `:new deploy-0322` starts a session of that name, which `:save` then keeps; the status line
+  says the session's name, or `unnamed session`.
+- `:edit` on the merged timeline starts from its tabs (`1 3`) and builds it again from the tabs
+  given, with its filters.
+- The errors box scrolls like a tile: `Space`/`b` a page, `d`/`u` half of one, the wheel, and a
+  click to choose a kind (a second click filters for it).
 - `#` lists the markers in `:errors` and `:report` too. What each command takes is part of the
   command table, so a new command that takes a time gets the list without being added to it.
 - `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its

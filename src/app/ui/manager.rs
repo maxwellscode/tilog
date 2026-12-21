@@ -128,7 +128,7 @@ impl App {
         }
 
         let title = match &self.session_name {
-            Some(name) => format!(" Sources · session {name} "),
+            Some(name) => format!(" Sources · {name} "),
             None => " Sources · unnamed session ".to_string(),
         };
         let keys =

@@ -485,3 +485,90 @@ fn on_the_overview_a_kind_is_filtered_for_only_where_it_was_found() {
     assert_eq!(app.tab, 2);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn the_errors_box_scrolls_by_page_wheel_and_click() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-errors-scroll-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("app.log");
+    // 40 kinds, each a word apart; the first one the most frequent.
+    let words = [
+        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
+        "juliet", "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra",
+        "tango", "uniform", "victor", "whiskey", "xray", "yankee", "zulu", "amber", "basalt",
+        "cobalt", "dune", "ember", "fjord", "garnet", "harbor", "indigo", "jasper", "krypton",
+        "lagoon", "marble", "nickel",
+    ];
+    let mut content = String::new();
+    for (i, word) in words.iter().enumerate() {
+        let times = if i == 0 { 3 } else { 1 };
+        for _ in 0..times {
+            content += &format!("2026-10-03 08:00:{:02} ERROR {word} broke\n", i % 60);
+        }
+    }
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 42) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let screen = Rect::new(0, 0, 120, 30);
+    let areas = app.areas(screen);
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let mouse = |app: &mut App, kind: MouseEventKind, column: u16, row: u16| {
+        let event = MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        app.on_mouse(event, &areas);
+    };
+    let selected = |app: &App| app.errors_box.as_ref().unwrap().selected;
+
+    press(&mut app, KeyCode::Char('E'));
+    let view = app.errors_view(screen).unwrap();
+    assert_eq!(app.errors_box.as_ref().unwrap().summary.kinds.len(), 40);
+    assert!(view.visible < 40, "more kinds than fit");
+
+    // Space: a page on; b: back. G and g: the ends.
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(selected(&app), view.visible);
+    press(&mut app, KeyCode::Char('b'));
+    assert_eq!(selected(&app), 0);
+    press(&mut app, KeyCode::Char('G'));
+    assert_eq!(selected(&app), 39);
+    assert_eq!(app.errors_view(screen).unwrap().top, 40 - view.visible);
+    press(&mut app, KeyCode::Char('g'));
+    assert_eq!(selected(&app), 0);
+
+    // The wheel moves the highlight; the list doesn't jump while it stays in view.
+    mouse(&mut app, MouseEventKind::ScrollDown, 60, 15);
+    mouse(&mut app, MouseEventKind::ScrollDown, 60, 15);
+    assert_eq!(selected(&app), 2);
+    assert_eq!(app.errors_view(screen).unwrap().top, 0);
+
+    // A click highlights a kind; a click on it again filters for it.
+    let left = MouseEventKind::Down(MouseButton::Left);
+    let fifth = view.first_row + 4;
+    mouse(&mut app, left, view.area.x + 10, fifth);
+    assert_eq!(selected(&app), 4);
+    mouse(&mut app, left, view.area.x + 10, fifth);
+    assert!(app.errors_box.is_none());
+    assert_eq!(app.sources[0].tiles().len(), 2, "a filter tile for it");
+
+    // A click outside the box closes it.
+    press(&mut app, KeyCode::Char('E'));
+    mouse(&mut app, left, 0, 1);
+    assert!(app.errors_box.is_none());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

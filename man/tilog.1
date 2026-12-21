@@ -238,7 +238,8 @@ file name adds every file that matches, as the shell would: \fB:add /var/log/ngi
 \fB:edit\fR \fIsource\fR
 Point the selected source somewhere else, for example the new pod after a deploy. Its filters,
 sizes and offset stay, and so does its tab number. If the new path can't be opened, nothing
-changes.
+changes. On the merged timeline it takes the tabs to merge instead, \fB:edit 1 2 4\fR, and
+starts from the ones it has.
 .TP
 \fB:rotated\fR [\fIn\fR]
 The selected source, a file or an \fBssh:\fR file rotated by logrotate, reads its \fIn\fR older
@@ -337,9 +338,11 @@ timestamp is left out and every word with a digit in it (an id, a count, a durat
 address) is read as \fB#\fR: \fBPayment failed for order #\fR. The first line under the entry
 that is not a stack frame, usually the exception, is part of the kind, so a timeout and a
 refused connection are two kinds. It takes the same windows as \fB:stats\fR:
-\fB:errors 24h\fR, \fB:errors #deploy..\fR. \fBj\fR and \fBk\fR choose a kind; \fBEnter\fR
-opens a filter tile for it (on every source from the overview) to read its entries;
-\fBr\fR re-evaluates and \fBq\fR closes the box. Over ssh, docker and kube, the errors are
+\fB:errors 24h\fR, \fB:errors #deploy..\fR. On the overview a column says which sources
+(by tab number) each kind is in. \fBj\fR and \fBk\fR choose a kind, \fBSpace\fR and \fBb\fR
+a page at a time, \fBg\fR and \fBG\fR the first and the last; the wheel and a click choose
+too. \fBEnter\fR (or a second click) opens a filter tile for it, on the sources it is in, to
+read its entries; \fBr\fR re-evaluates and \fBq\fR closes the box. Over ssh, docker and kube, the errors are
 those of the lines held (the newest 32 MiB); the title then says \fBloaded part\fR, as the
 log volume box does.
 .TP

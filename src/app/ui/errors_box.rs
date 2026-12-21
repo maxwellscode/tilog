@@ -28,12 +28,35 @@ const HEADER_ROWS: u16 = 1;
 /// The narrowest the kind column gets before the box is as wide as the screen allows.
 const MIN_KIND: usize = 30;
 
+/// The errors box as it is drawn on a screen: where, what, and which kinds are in view.
+pub(in crate::app) struct ErrorsView {
+    pub area: Rect,
+    title: String,
+    keys: &'static str,
+    text: Vec<Line<'static>>,
+    /// The screen row of the first kind listed.
+    pub first_row: u16,
+    /// The first kind in view, and how many fit.
+    pub top: usize,
+    pub visible: usize,
+}
+
 impl App {
     pub(super) fn render_errors_box(&self, frame: &mut Frame) {
-        let Some(errors_box) = &self.errors_box else {
+        let Some(view) = self.errors_view(frame.area()) else {
             return;
         };
-        let screen = frame.area();
+        let block = Block::bordered()
+            .title(view.title)
+            .title_bottom(Line::from(view.keys).dark_gray())
+            .border_style(Style::new().cyan());
+        frame.render_widget(Clear, view.area);
+        frame.render_widget(Paragraph::new(view.text).block(block), view.area);
+    }
+
+    /// The errors box laid out on `screen`, if it is open.
+    pub(in crate::app) fn errors_view(&self, screen: Rect) -> Option<ErrorsView> {
+        let errors_box = self.errors_box.as_ref()?;
         // Centered over the tiles; the tab bar and the status line stay uncovered.
         let room = Rect::new(
             screen.x,
@@ -124,7 +147,7 @@ impl App {
         let keys = if rows.is_empty() {
             " r re-evaluate · q close "
         } else {
-            " Enter filter · r re-evaluate · q close "
+            " ↑/↓ select · Enter filter · r re-evaluate · q close "
         };
         let header_rows = if rows.is_empty() { 0 } else { HEADER_ROWS };
         let inner = (fixed + kind_w)
@@ -153,10 +176,14 @@ impl App {
             height,
         );
 
-        // The list scrolls to keep the highlighted kind in view.
+        // The list stays where it was scrolled to, and moves only to keep the highlighted kind
+        // in view.
         let visible = usize::from(height.saturating_sub(header_rows + BORDER_ROWS));
         let selected = errors_box.selected.min(rows.len().saturating_sub(1));
-        let top = (selected + 1).saturating_sub(visible);
+        let top = errors_box
+            .top
+            .min(selected)
+            .max((selected + 1).saturating_sub(visible));
         let cells = |row: [&str; 5]| {
             let [count, first, last, source, kind] = row;
             let source = if overview {
@@ -184,12 +211,14 @@ impl App {
         for line in extra {
             text.push(Line::from(line).dark_gray());
         }
-
-        let block = Block::bordered()
-            .title(title)
-            .title_bottom(Line::from(keys).dark_gray())
-            .border_style(Style::new().cyan());
-        frame.render_widget(Clear, area);
-        frame.render_widget(Paragraph::new(text).block(block), area);
+        Some(ErrorsView {
+            area,
+            title,
+            keys,
+            text,
+            first_row: area.y + 1 + header_rows,
+            top,
+            visible,
+        })
     }
 }

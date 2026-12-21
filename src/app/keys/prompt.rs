@@ -153,7 +153,7 @@ impl App {
         // `edit` starts from the path it changes: a new path is usually a small change to it.
         // `write` starts from a name made of the source, the filter and the time.
         let path = match spec.name() {
-            "edit" => self.editable_path().unwrap_or_default().to_string(),
+            "edit" => self.edit_text(self.managed_index()).unwrap_or_default(),
             "write" => self.suggested_file(),
             _ => String::new(),
         };

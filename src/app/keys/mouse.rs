@@ -18,8 +18,15 @@ impl App {
             self.scroll_help(down, WHEEL_LINES as usize, areas);
             return true;
         }
-        if self.stats_box.is_some() || self.errors_box.is_some() {
+        if self.stats_box.is_some() {
             return false;
+        }
+        if self.errors_box.is_some() {
+            if mouse.kind == MouseEventKind::Moved {
+                return false;
+            }
+            self.on_errors_box_mouse(mouse, areas);
+            return true;
         }
         if self.sources_box.is_some() {
             // A mouse that only moves changes nothing in the box.

@@ -59,7 +59,7 @@ impl App {
             bail!("standard input can't be pointed elsewhere: pipe the new input into tilog");
         }
         if source.is_merged() {
-            bail!("the merged timeline is made of other sources: change those, then :merge again");
+            return self.edit_merged(index, text);
         }
 
         // A name from the configuration means its spec, as with `:add`.
@@ -124,13 +124,51 @@ impl App {
         Ok(message)
     }
 
-    /// The path `:edit` would change, to start the prompt from: `None` for standard input
-    /// and the merged timeline, which have none.
-    pub(super) fn editable_path(&self) -> Option<&str> {
-        self.sources
-            .get(self.managed_index())
-            .filter(|source| !source.is_stdin() && !source.is_merged())
-            .map(Source::path)
+    /// `:edit 1 2 4` on the merged timeline: it is made of those sources (tab numbers or
+    /// names), built again in its place with its filters, grouping and sizes.
+    fn edit_merged(&mut self, index: usize, text: &str) -> Result<String> {
+        let words: Vec<String> = text.split_whitespace().map(str::to_string).collect();
+        let ids = self.merge_ids(&words).map_err(anyhow::Error::msg)?;
+        let members: Vec<&Source> = ids
+            .iter()
+            .filter_map(|id| self.sources.iter().find(|source| source.id() == *id))
+            .collect();
+        let rebuilt = self.sources[index].remerged(&members)?;
+        self.sources[index] = rebuilt;
+        Ok(format!(
+            "the timeline is now {} (its filters stay)",
+            self.name_of(&self.sources[index])
+        ))
+    }
+
+    /// The tab numbers of the sources a merged timeline is made of, in order.
+    pub(super) fn member_tabs(&self, timeline: &Source) -> Vec<usize> {
+        let mut tabs: Vec<usize> = timeline
+            .members()
+            .iter()
+            .filter_map(|id| self.sources.iter().position(|other| other.id() == *id))
+            .map(|index| index + 1)
+            .collect();
+        tabs.sort_unstable();
+        tabs
+    }
+
+    /// What `:edit` would change for source `index`, to start the prompt from: its path, or
+    /// for the merged timeline the tabs it is made of (`1 2 4`). `None` for standard input.
+    pub(super) fn edit_text(&self, index: usize) -> Option<String> {
+        let source = self.sources.get(index)?;
+        if source.is_stdin() {
+            return None;
+        }
+        if source.is_merged() {
+            let tabs: Vec<String> = self
+                .member_tabs(source)
+                .iter()
+                .map(usize::to_string)
+                .collect();
+            return Some(tabs.join(" "));
+        }
+        Some(source.path().to_string())
     }
 
     /// A merged timeline that had the source `old` gets the source `new` in its place, built

@@ -15,7 +15,7 @@ impl App {
     /// The numbers for whatever the screen is showing.
     pub(in crate::app) fn stats_text(&self) -> String {
         let session = match &self.session_name {
-            Some(name) => format!("session {name} · "),
+            Some(name) => format!("{name} · "),
             None => "unnamed session · ".to_string(),
         };
         match self.current_source() {

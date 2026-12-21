@@ -34,16 +34,15 @@ impl App {
                 self.open_prompt(Prompt::Command);
                 self.prompt.input.set("add ");
             }
-            KeyCode::Char('e') => match self.sources.get(row) {
-                Some(source) if source.is_stdin() || source.is_merged() => {
+            KeyCode::Char('e') => match (self.sources.get(row), self.edit_text(row)) {
+                (Some(_), Some(text)) => {
+                    self.open_prompt(Prompt::Command);
+                    self.prompt.input.set(&format!("edit {text}"));
+                }
+                (Some(source), None) => {
                     self.error(format!("{} has no path to change", source.name()));
                 }
-                Some(source) => {
-                    let text = format!("edit {}", source.path());
-                    self.open_prompt(Prompt::Command);
-                    self.prompt.input.set(&text);
-                }
-                None => {}
+                (None, _) => {}
             },
             KeyCode::Char('d') if closing == Some(row) => {
                 if let Some(name) = self.close_source(row) {

@@ -99,7 +99,7 @@ impl App {
             return;
         }
         if self.prompt.open.is_none() && self.errors_box.is_some() {
-            self.on_errors_box_key(key);
+            self.on_errors_box_key(key, areas);
             return;
         }
         if self.prompt.open.is_none() && self.sources_box.is_some() {

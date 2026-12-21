@@ -47,7 +47,7 @@ fn new_with_a_name_starts_a_session_of_that_name() {
         format!("new session {name} (:save keeps it)")
     );
     assert_eq!(app.session_name.as_deref(), Some(name.as_str()));
-    assert!(app.stats_text().starts_with(&format!("session {name} · ")));
+    assert!(app.stats_text().starts_with(&format!("{name} · ")));
 
     // A name that can't be a file is said at once.
     app.run_command_line("new a/b");

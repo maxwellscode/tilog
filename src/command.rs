@@ -205,7 +205,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["edit", "e"],
         usage: ":edit <source>",
-        help: "change a source's path; its filters stay. e.g. kube:prod/api-7f9c2",
+        help: "change a source's path, or the tabs a merged timeline is made of; its filters stay. e.g. kube:prod/api-7f9c2 · 1 2 4",
         takes: Takes::NewSource,
         build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
     },

@@ -604,3 +604,43 @@ fn a_merged_timeline_is_named_with_the_tabs_it_is_made_of() {
     assert_eq!(app.name_of(&app.sources[timeline]), "merged[2]");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn edit_on_the_merged_timeline_changes_the_tabs_it_is_made_of() {
+    let (dir, paths) = logs("edit-timeline", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.run_command_line("merge 1 2");
+    let timeline = app.sources.len() - 1;
+    app.run_command_line("filter line");
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+
+    // Picked from the menu, :edit starts from its tabs.
+    key(&mut app, KeyCode::Char(':'));
+    for c in "ed".chars() {
+        key(&mut app, KeyCode::Char(c));
+    }
+    key(&mut app, KeyCode::Tab);
+    assert_eq!(app.prompt.input.text(), "edit 1 2");
+    key(&mut app, KeyCode::Esc);
+
+    // Run, it is built again in its place, with its filter.
+    app.run_command_line("edit 1 2 3");
+    assert_eq!(
+        info_text(&app),
+        "the timeline is now merged[1,2,3] (its filters stay)"
+    );
+    assert_eq!(app.sources.len(), timeline + 1);
+    assert_eq!(app.name_of(&app.sources[timeline]), "merged[1,2,3]");
+    assert_eq!(app.sources[timeline].tiles().len(), 2, "the filter stays");
+
+    // A timeline of one source is no timeline.
+    app.run_command_line("edit 1");
+    assert!(error_text(&app).starts_with("merging needs at least two sources"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
