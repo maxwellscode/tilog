@@ -290,7 +290,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["marker", "mark"],
         usage: ":marker [name] [time] | clear [name]",
-        help: "set a moment to count from, now or at a time (then #name in :goto, :stats, :write). e.g. deploy · deploy 08:16 · clear deploy · clear",
+        help: "set a moment to count from, now or at a time (then #name in :goto, :stats, :errors, :write, :report). e.g. deploy · deploy 08:16 · clear deploy · clear",
         build: |args| match args {
             [] => Some(Command::Marker {
                 name: None,

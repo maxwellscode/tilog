@@ -49,7 +49,7 @@ impl App {
     }
 
     /// The parts of the hint, each with how much it matters: 0 must stay, 1 goes when there is
-    /// no room, 2 goes first. A narrow terminal drops parts rather than cutting one in two.
+    /// no room, 2 before it, 3 first. A narrow terminal drops parts rather than cutting one in two.
     fn hint_parts(&self) -> Vec<(String, u8)> {
         let parts = |list: &[(&str, u8)]| -> Vec<(String, u8)> {
             list.iter()
@@ -104,6 +104,8 @@ impl App {
         if !in_filter {
             list.extend(parts(&[("& filter", 0)]));
         }
+        // Nice to know when there is room, but less than `? help`.
+        list.extend(parts(&[("E errors", 3)]));
         if overview {
             list.extend(parts(&[("Enter open", 1), ("? help", 2), ("q quit", 1)]));
         } else {
