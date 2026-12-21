@@ -110,9 +110,11 @@ Measured with a release build on a MacBook:
 | | |
 |---|---|
 | Binary | about 3 MB, no runtime |
-| A 1.1 GB file | first lines on screen in about 12 ms (it opens at the end), 15 MB of memory |
+| A 1.1 GB file | first lines on screen in under 20 ms (it opens at the end), 15 MB of memory |
+| A filter over it | 9 million lines searched in under 1 s |
+| A report of it | `tilog --report`: 9 million lines in 4.8 s, 12 MB of memory |
 | Idle | 0.3 % CPU: nothing is redrawn when nothing changed |
-| Throughput | 5 million lines through a pipe in 3.2 s |
+| Throughput | 5 million short lines through a pipe in 0.6 s, 5 million log lines of 125 bytes in about 5 s |
 | One hour under load | 13 million lines, rotated every minute: every line arrived, 8 MB of memory |
 
 Memory is bounded whatever comes in: a line is cut at 64 KiB, a source keeps at most 32 MiB of

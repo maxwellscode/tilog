@@ -67,9 +67,9 @@ impl Tile {
                 format!(" {name} · {} sources ", merger.labels().len())
             }
             Content::StreamFilter(view) => {
-                let at = view
-                    .current_index()
-                    .map_or(String::new(), |i| format!("{}/", i + 1));
+                let at = view.current_index().map_or(String::new(), |i| {
+                    format!("{}/", super::thousands(i as u64 + 1))
+                });
                 format!(
                     " filter: {} · {at}{} · live only ",
                     view.filter().label(),
@@ -84,9 +84,9 @@ impl Tile {
                 } else {
                     ""
                 };
-                let at = view
-                    .current_index()
-                    .map_or(String::new(), |i| format!("{}/", i + 1));
+                let at = view.current_index().map_or(String::new(), |i| {
+                    format!("{}/", super::thousands(i as u64 + 1))
+                });
                 format!(
                     " filter: {} · {at}{}{scanning} ",
                     view.filter().label(),
@@ -97,7 +97,20 @@ impl Tile {
     }
 }
 
-/// `1 match`, `2 matches`.
+/// `1 match`, `2 matches`, `1,509,307 matches`.
 fn matches(count: usize) -> String {
-    format!("{count} {}", if count == 1 { "match" } else { "matches" })
+    let word = if count == 1 { "match" } else { "matches" };
+    format!("{} {word}", super::thousands(count as u64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches;
+
+    #[test]
+    fn match_counts_are_grouped_and_singular_or_plural() {
+        assert_eq!(matches(1), "1 match");
+        assert_eq!(matches(0), "0 matches");
+        assert_eq!(matches(1_509_307), "1,509,307 matches");
+    }
 }
