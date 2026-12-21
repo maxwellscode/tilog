@@ -416,6 +416,14 @@ pub fn locate(line: &str) -> Option<Stamp> {
             clock: clock(&c, 4)?,
         });
     }
+    // `"time":"2026-10-03T08:16:50.003Z"`: the value, without its quotes.
+    if let Some(c) = formats.json.captures(head) {
+        return Some(Stamp {
+            range: c.get(1)?.start()..c.get(0)?.end() - 1,
+            date: format!("{}-{}-{}", &c[1], &c[2], &c[3]),
+            clock: clock(&c, 4)?,
+        });
+    }
     if let Some(c) = formats.tomcat.captures(head) {
         let date = day(&c, 3, 2, 1)?;
         return Some(Stamp {
@@ -480,7 +488,11 @@ mod tests {
             at("Oct  3 08:14:01 shop-1 CRON[8123]: x"),
             s("Oct  3 08:14:01", "Oct 3", "08:14:01")
         );
-        assert_eq!(locate(r#"{"time":"2026-10-03T08:14:00Z"}"#), None);
+        assert_eq!(
+            at(r#"{"time":"2026-10-03T08:14:00Z","level":"error"}"#),
+            s("2026-10-03T08:14:00Z", "2026-10-03", "08:14:00"),
+            "the value of a JSON time, without its quotes"
+        );
         assert_eq!(locate("no time here"), None);
     }
 

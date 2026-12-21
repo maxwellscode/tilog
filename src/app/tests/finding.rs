@@ -393,3 +393,95 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     assert!(app.errors_box.is_none());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn on_the_overview_a_kind_is_filtered_for_only_where_it_was_found() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-errors-all-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, lines: &[&str]| {
+        let path = dir.join(name);
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let paths = [
+        write(
+            "api.log",
+            &[
+                "2026-10-03 08:00:00 ERROR db: pool exhausted",
+                "2026-10-03 08:01:00 INFO ok",
+            ],
+        ),
+        write(
+            "web.log",
+            &[
+                "2026-10-03 08:00:00 ERROR render: template missing",
+                "2026-10-03 08:01:00 INFO ok",
+            ],
+        ),
+        write(
+            "job.log",
+            &[
+                "2026-10-03 08:00:00 ERROR db: pool exhausted",
+                "2026-10-03 08:01:00 INFO ok",
+            ],
+        ),
+    ];
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.run_command_line("merge");
+    app.tab = 0;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.sources[..3]
+        .iter()
+        .any(|source| source.main().total_lines() < 2)
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let filters = |app: &App| -> Vec<usize> {
+        app.sources[..3]
+            .iter()
+            .map(|source| source.tiles().len() - 1)
+            .collect()
+    };
+
+    press(&mut app, KeyCode::Char('E'));
+    let open = app.errors_box.as_ref().expect("E opens the box");
+    let kinds: Vec<(&str, u64, usize)> = open
+        .summary
+        .kinds
+        .iter()
+        .map(|kind| (kind.message.as_str(), kind.count, kind.sources.len()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("db: pool exhausted", 2, 2),
+            ("render: template missing", 1, 1)
+        ],
+        "the merged timeline is not counted again"
+    );
+
+    // Found in two sources: a filter tile on those two, the overview stays.
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(filters(&app), [1, 0, 1]);
+    assert_eq!(app.tab, 0);
+
+    // Found in one: its tab opens with the filter tile.
+    press(&mut app, KeyCode::Char('E'));
+    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(filters(&app), [1, 1, 1]);
+    assert_eq!(app.tab, 2);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -74,6 +74,12 @@ The first public version.
   Enter act on it.
 - The hint line says `E errors` when there is room for it.
 - In an access log, an error's kind is the request and its status, not the user agent after it.
+- `E` on the overview says which sources each kind of error is in (by tab number), and Enter
+  filters only there: in the tab of the one source, or on each of several. A merged timeline's
+  errors are no longer counted a second time.
+- In a JSON log, an error's kind is its message and the error's message (or the request and its
+  status), with its time, not the fields after the timestamp.
+- A merged timeline's title names the tabs it is made of: `merged · 1 2 4`.
 - `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its
   own while the screen goes on; the status line says when it is written.
 - `:rotated [7]` (and `--rotated 7`, or `rotated = 7` on a named source in the config): a file

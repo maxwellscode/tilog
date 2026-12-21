@@ -50,6 +50,9 @@ pub struct ErrorKind {
     pub last_ms: i64,
     pub first: Stamp,
     pub last: Stamp,
+    /// Which sources it was found in (their ids), when the kinds of several are put together
+    /// (`E` on the overview): a filter for the kind opens only there. Empty for one source.
+    pub sources: Vec<u64>,
 }
 
 /// A time as the log wrote it: the day (`2026-10-03`) and the time of day (`08:16:51`).
@@ -135,6 +138,7 @@ impl Tally {
                 last_ms: time,
                 first: stamp.clone(),
                 last: stamp,
+                sources: Vec::new(),
             }),
         }
     }
@@ -150,6 +154,11 @@ impl Tally {
                 }
                 if kind.last_ms > mine.last_ms {
                     (mine.last_ms, mine.last) = (kind.last_ms, kind.last);
+                }
+                for source in kind.sources {
+                    if !mine.sources.contains(&source) {
+                        mine.sources.push(source);
+                    }
                 }
             }
             None => self.push(kind),
@@ -185,7 +194,12 @@ pub fn is_detail(line: &str) -> bool {
 /// The kind of an entry, from its first line and the line that says more about it.
 pub fn kind_of(line: &str, detail: Option<&str>) -> String {
     let mut message = normalize(message_of(line));
-    if let Some(detail) = detail {
+    // A JSON line says more in fields of its own: the error's message, or the request.
+    let detail = match json_detail(line) {
+        Some(more) => Some(more),
+        None => detail.map(str::to_string),
+    };
+    if let Some(detail) = detail.as_deref() {
         let detail = normalize(detail);
         if !detail.is_empty() {
             message.push_str(" · ");
@@ -206,6 +220,9 @@ pub fn kind_of(line: &str, detail: Option<&str>) -> String {
 /// there. In an access log the request and its status are the message, not the user agent
 /// after them; and when nothing much is left after the level, the whole line after the time is.
 pub fn message_of(line: &str) -> &str {
+    if let Some(message) = json_message(line) {
+        return message;
+    }
     let after_time = match timestamp::locate(line) {
         Some(stamp) => &line[stamp.range.end..],
         None => line,
@@ -218,6 +235,70 @@ pub fn message_of(line: &str) -> &str {
         _ => after_time,
     };
     skip_prefix(message)
+}
+
+/// The message of a JSON line (`"msg"`, or else `"message"`), if it is one.
+fn json_message(line: &str) -> Option<&str> {
+    if !line.trim_start().starts_with('{') {
+        return None;
+    }
+    json_text(line, "msg").or_else(|| json_text(line, "message"))
+}
+
+/// What a JSON line says besides its message: the message of its error (`"err": {...}`), or
+/// else the request and its status, `GET /api/products/42 504`.
+fn json_detail(line: &str) -> Option<String> {
+    let message = json_message(line)?;
+    let error = ["\"err\"", "\"error\""]
+        .iter()
+        .find_map(|key| line.find(key))
+        .and_then(|at| json_text(&line[at..], "message"))
+        .filter(|error| *error != message);
+    if let Some(error) = error {
+        return Some(error.to_string());
+    }
+    let request: Vec<&str> = [
+        json_text(line, "method"),
+        json_text(line, "url"),
+        json_number(line, "statusCode").or_else(|| json_number(line, "status")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!request.is_empty()).then(|| request.join(" "))
+}
+
+/// The text of the first `"key": "..."` in `line`, as written (escapes and all).
+fn json_text<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let value = json_value(line, key)?.strip_prefix('"')?;
+    let mut escaped = false;
+    for (at, c) in value.char_indices() {
+        match c {
+            '\\' if !escaped => escaped = true,
+            '"' if !escaped => return Some(&value[..at]),
+            _ => escaped = false,
+        }
+    }
+    None
+}
+
+/// The digits of the first `"key": 504` in `line`.
+fn json_number<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let value = json_value(line, key)?;
+    let end = value
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(value.len());
+    (end > 0).then(|| &value[..end])
+}
+
+/// What follows `"key":` in `line`, spaces left out.
+fn json_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let quoted = format!("\"{key}\"");
+    let at = line.find(&quoted)? + quoted.len();
+    line[at..]
+        .trim_start()
+        .strip_prefix(':')
+        .map(str::trim_start)
 }
 
 /// What comes before the message in many Java formats and is no part of it: a process id
@@ -301,6 +382,49 @@ mod tests {
             r#""POST /api/cart/items HTTP/#.#" #"#,
             "not the user agent after the status"
         );
+    }
+
+    #[test]
+    fn a_json_line_is_known_by_its_message_and_its_error() {
+        let upstream = r#"{"time":"2026-10-03T08:16:49.550Z","level":"error","pid":1,"hostname":"web-7","reqId":"r-1a08","err":{"type":"Error","message":"connect ETIMEDOUT 10.0.3.5:8080","stack":"Error: connect\n    at x"},"msg":"upstream request failed"}"#;
+        assert_eq!(
+            kind_of(upstream, None),
+            "upstream request failed · connect ETIMEDOUT #.#.#.#:#"
+        );
+        assert_eq!(message_of(upstream), "upstream request failed");
+        let request = r#"{"time":"2026-10-03T08:16:50.003Z","level":"error","pid":1,"reqId":"r-1a09","method":"GET","url":"/api/products/42","statusCode":504,"responseTime":30001,"msg":"request completed"}"#;
+        assert_eq!(
+            kind_of(request, None),
+            "request completed · GET /api/products/# #"
+        );
+        let stamp = stamp_of(request);
+        assert_eq!(
+            (stamp.date.as_str(), stamp.clock.as_str()),
+            ("2026-10-03", "08:16:50")
+        );
+    }
+
+    #[test]
+    fn put_together_a_kind_knows_every_source_it_was_found_in() {
+        let summary = |source: u64, lines: &[&str]| {
+            let mut tally = Tally::default();
+            for (time, line) in lines.iter().enumerate() {
+                tally.add(line, None, time as i64, false);
+            }
+            let mut summary = tally.finish();
+            for kind in &mut summary.kinds {
+                kind.sources = vec![source];
+            }
+            summary
+        };
+        let mut all = summary(1, &["ERROR db down", "ERROR disk full"]);
+        all.absorb(summary(3, &["ERROR db down"]));
+        let sources = |message: &str| {
+            let kind = all.kinds.iter().find(|kind| kind.message == message);
+            kind.map(|kind| kind.sources.clone()).unwrap_or_default()
+        };
+        assert_eq!(sources("db down"), [1, 3]);
+        assert_eq!(sources("disk full"), [1]);
     }
 
     #[test]

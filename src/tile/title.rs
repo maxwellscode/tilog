@@ -63,9 +63,8 @@ impl Tile {
                     .unwrap_or_default();
                 format!(" {name}{state}{more} ")
             }
-            Content::Merged { merger, .. } => {
-                format!(" {name} · {} sources ", merger.labels().len())
-            }
+            // The app names the timeline with the tabs it is made of.
+            Content::Merged { .. } => format!(" {name} "),
             Content::StreamFilter(view) => {
                 let at = view.current_index().map_or(String::new(), |i| {
                     format!("{}/", super::thousands(i as u64 + 1))

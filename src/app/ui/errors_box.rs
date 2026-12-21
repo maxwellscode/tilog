@@ -8,6 +8,8 @@
 //! │    3  09:40:00  09:41:12  db: timeout after #                          │
 //! └ Enter filter · r re-evaluate · q close ────────────────────────────────┘
 //! ```
+//!
+//! On the overview a column says which sources each kind is in, by tab number.
 
 use super::style;
 use super::text::{ellipsize_end, thousands};
@@ -73,7 +75,23 @@ impl App {
                 stamp.clock.clone()
             }
         };
-        let rows: Vec<[String; 4]> = summary
+        // On the overview: the tab numbers of the sources a kind is in, `1 3`.
+        let overview = errors_box.scope.is_none();
+        let tabs = |kind: &ErrorKind| {
+            let mut numbers: Vec<usize> = kind
+                .sources
+                .iter()
+                .filter_map(|id| self.sources.iter().position(|source| source.id() == *id))
+                .map(|index| index + 1)
+                .collect();
+            numbers.sort_unstable();
+            numbers
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let rows: Vec<[String; 5]> = summary
             .kinds
             .iter()
             .map(|kind: &ErrorKind| {
@@ -81,6 +99,7 @@ impl App {
                     thousands(kind.count),
                     when(&kind.first),
                     when(&kind.last),
+                    if overview { tabs(kind) } else { String::new() },
                     kind.message.clone(),
                 ]
             })
@@ -94,9 +113,11 @@ impl App {
         };
         let (count_w, first_w, last_w) =
             (widest(0, "count"), widest(1, "first"), widest(2, "last"));
-        let fixed = count_w + first_w + last_w + 6;
+        // The source column, only on the overview: with its gap after it.
+        let source_w = if overview { widest(3, "source") + 2 } else { 0 };
+        let fixed = count_w + first_w + last_w + source_w + 6;
         let max_inner = usize::from(room.width.saturating_sub(4 + BORDER_ROWS));
-        let kind_w = widest(3, "kind")
+        let kind_w = widest(4, "kind")
             .min(max_inner.saturating_sub(fixed))
             .max(MIN_KIND.min(max_inner.saturating_sub(fixed)));
         // With nothing listed, nothing to filter for and no columns to name.
@@ -136,18 +157,24 @@ impl App {
         let visible = usize::from(height.saturating_sub(header_rows + BORDER_ROWS));
         let selected = errors_box.selected.min(rows.len().saturating_sub(1));
         let top = (selected + 1).saturating_sub(visible);
-        let cells = |count: &str, first: &str, last: &str, kind: &str| {
+        let cells = |row: [&str; 5]| {
+            let [count, first, last, source, kind] = row;
+            let source = if overview {
+                format!("{source:<width$}", width = source_w)
+            } else {
+                String::new()
+            };
             format!(
-                "{count:>count_w$}  {first:<first_w$}  {last:<last_w$}  {}",
+                "{count:>count_w$}  {first:<first_w$}  {last:<last_w$}  {source}{}",
                 ellipsize_end(kind, kind_w)
             )
         };
         let mut text = Vec::new();
         if !rows.is_empty() {
-            text.push(Line::from(cells("count", "first", "last", "kind")).dark_gray());
+            text.push(Line::from(cells(["count", "first", "last", "source", "kind"])).dark_gray());
         }
         for (index, row) in rows.iter().enumerate().skip(top).take(visible) {
-            let line = Line::from(cells(&row[0], &row[1], &row[2], &row[3]));
+            let line = Line::from(cells(row.each_ref().map(String::as_str)));
             text.push(if index == selected {
                 line.style(style::SELECTED_ROW)
             } else {

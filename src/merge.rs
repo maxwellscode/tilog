@@ -103,6 +103,7 @@ impl Merger {
         &self.members[member].label
     }
 
+    #[cfg(test)]
     pub fn labels(&self) -> Vec<&str> {
         self.members.iter().map(|m| m.label.as_str()).collect()
     }

@@ -211,8 +211,19 @@ impl App {
     /// `:filter -a`: the same new filter tile on every source, each from its whole log. The
     /// view stays where it is; the tiles are there when you open the sources.
     pub(super) fn filter_everywhere(&mut self, spec: &FilterSpec) {
+        let indices: Vec<usize> = (0..self.sources.len())
+            .filter(|&index| !self.sources[index].is_merged())
+            .collect();
+        self.filter_on(&indices, spec);
+    }
+
+    /// A filter tile on each of the sources at `indices`, staying on the overview.
+    pub(super) fn filter_on(&mut self, indices: &[usize], spec: &FilterSpec) {
         let (mut opened, mut failed) = (0, None);
-        for source in self.sources.iter_mut().filter(|source| !source.is_merged()) {
+        for &index in indices {
+            let Some(source) = self.sources.get_mut(index) else {
+                continue;
+            };
             match source.open_root_filter(spec) {
                 Ok(()) => opened += 1,
                 Err(err) => failed = failed.or(Some(format!("{err:#}"))),

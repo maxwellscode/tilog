@@ -8,7 +8,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::{App, NO_SOURCE};
-use crate::command::StatsWindow;
+use crate::command::{Command, StatsWindow};
 use crate::filter::FilterSpec;
 use crate::kinds::{ErrorSummary, filter_text};
 
@@ -39,9 +39,15 @@ impl App {
                 source.main().errors(tile_window),
             ),
             None => {
+                // A merged timeline holds its members' lines again: they are counted once, in
+                // their own source, which each kind remembers so Enter filters only there.
                 let mut summary = ErrorSummary::default();
-                for source in &self.sources {
-                    summary.absorb(source.main().errors(tile_window));
+                for source in self.sources.iter().filter(|source| !source.is_merged()) {
+                    let mut own = source.main().errors(tile_window);
+                    for kind in &mut own.kinds {
+                        kind.sources = vec![source.id()];
+                    }
+                    summary.absorb(own);
                 }
                 (None, summary)
             }
@@ -91,8 +97,9 @@ impl App {
         }
     }
 
-    /// Enter: a filter tile for the highlighted kind, on its source (on every source from the
-    /// overview). The box closes, so the entries can be read.
+    /// Enter: a filter tile for the highlighted kind, on its source. From the overview, on the
+    /// sources it was found in: in the tab of the one source, or on each of several. The box
+    /// closes, so the entries can be read.
     fn filter_for_kind(&mut self) {
         let Some(open) = self.errors_box.as_ref() else {
             return;
@@ -104,7 +111,8 @@ impl App {
             self.error("too little text to filter for: this kind is mostly ids");
             return;
         };
-        let all = open.scope.is_none();
+        let found_in = kind.sources.clone();
+        let overview = open.scope.is_none();
         self.errors_box = None;
         let spec = FilterSpec {
             ignore_case: false,
@@ -112,6 +120,18 @@ impl App {
             regex: false,
             exclude: false,
         };
-        self.execute(crate::command::Command::Filter { spec, all });
+        let indices: Vec<usize> = found_in
+            .iter()
+            .filter_map(|id| self.sources.iter().position(|source| source.id() == *id))
+            .collect();
+        match indices[..] {
+            _ if !overview => self.execute(Command::Filter { spec, all: false }),
+            [] => self.error(NO_SOURCE),
+            [index] => {
+                self.selected = index;
+                self.execute(Command::Filter { spec, all: false });
+            }
+            _ => self.filter_on(&indices, &spec),
+        }
     }
 }

@@ -78,7 +78,7 @@ impl App {
 
         for (index, (source, rect)) in self.sources.iter().zip(&areas.tiles).enumerate() {
             // Numbered like the tab of the same source, so a tile can be matched to its tab.
-            let title = format!("{}: {}", index + 1, source.name());
+            let title = format!("{}: {}", index + 1, self.name_of(source));
             self.render_tile(
                 frame,
                 index,
@@ -90,11 +90,28 @@ impl App {
         }
     }
 
+    /// A source's name in a tile title; a merged timeline's says which tabs it is made of:
+    /// `merged · 1 2 4`.
+    fn name_of(&self, source: &Source) -> String {
+        if !source.is_merged() {
+            return source.name().to_string();
+        }
+        let mut tabs: Vec<usize> = source
+            .members()
+            .iter()
+            .filter_map(|id| self.sources.iter().position(|other| other.id() == *id))
+            .map(|index| index + 1)
+            .collect();
+        tabs.sort_unstable();
+        let tabs: Vec<String> = tabs.iter().map(usize::to_string).collect();
+        format!("{} · {}", source.name(), tabs.join(" "))
+    }
+
     fn render_source(&self, frame: &mut Frame, source: &Source, areas: &Areas) {
         // The main tile is titled with where the source comes from (the tab already shows the
         // short name). A merged timeline has no single location.
         let location = match (source.is_merged(), source.rotated()) {
-            (true, _) => source.name().to_string(),
+            (true, _) => self.name_of(source),
             (false, 0) => source.path().to_string(),
             (false, 1) => format!("{} + 1 rotated", source.path()),
             (false, older) => format!("{} + {older} rotated", source.path()),
