@@ -161,6 +161,19 @@ pub(super) fn window_bounds(window: Window, newest: i64) -> (Option<i64>, Option
     }
 }
 
+/// `1234567` becomes `1,234,567`.
+pub fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// `1.5 KiB`, `26 MiB`: bytes, short.
 pub fn bytes_text(bytes: f64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];

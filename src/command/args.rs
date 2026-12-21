@@ -126,7 +126,7 @@ pub(super) fn between(word: &str) -> Option<Between> {
 
 /// The window of `:stats 30m`: a positive amount and a unit, written short or long (`90s`,
 /// `30min`, `2h`, `1day`). No sign: it always reaches back from the newest line.
-pub(super) fn stats_window(text: &str) -> Option<i64> {
+pub fn stats_window(text: &str) -> Option<i64> {
     let digits = text.find(|c: char| !c.is_ascii_digit())?;
     let (amount, unit) = text.split_at(digits);
     let unit_ms = match unit.to_ascii_lowercase().as_str() {

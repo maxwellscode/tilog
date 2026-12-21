@@ -16,12 +16,14 @@ mod group;
 mod highlight;
 mod history;
 mod input;
+mod kinds;
 mod layout;
 mod line;
 mod lines;
 mod merge;
 mod overlap;
 mod pipe;
+mod report;
 #[cfg(test)]
 mod robustness;
 mod select;
@@ -81,6 +83,7 @@ fn main() -> Result<()> {
         Cli::Version => println!("{NAME} {VERSION}"),
         Cli::PrintConfig => print!("{}", config::DEFAULT_CONFIG),
         Cli::PrintMan => print!("{}", cli::MAN_PAGE),
+        Cli::Report(args) => report::from_command_line(&args)?,
         Cli::Run {
             session,
             resume,

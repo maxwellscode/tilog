@@ -72,6 +72,28 @@ Mark each phase as it starts, then count or save just that part:
 
 ![Two markers, #deploy and #verify, in the tab bar, on the lines where they were set, and in the :markers box](docs/screenshot-markers.png)
 
+## The weekly review
+
+`E` lists the errors of a log by kind, the most frequent first; Enter opens a filter for one.
+For a whole week, rotated files included, a report reads everything once and prints a summary:
+
+```sh
+tilog --report ssh:prod:/var/log/app.log --rotated 7 --since 7d -o weekly.txt
+```
+
+```text
+tilog report · ssh:prod:/var/log/app.log + 7 rotated
+2026-12-14 06:25:01 to 2026-12-21 06:24:58
+1,284,113 lines · 412 errors in 9 kinds · 2,903 warnings
+
+count  first                last                 kind
+  301  2026-12-14 08:16:51  2026-12-21 05:02:13  PaymentService: Payment failed for order # · java.net.SocketTimeoutException: Read timed out
+   88  2026-12-17 14:02:00  2026-12-17 14:09:40  db: connection pool exhausted after #
+```
+
+Ids and other words with a digit are read as `#`, so one kind of error is one row however many
+orders it hit.
+
 ## SSH logins
 
 A host that accepts your key just works. If ssh asks for a password, a passphrase or a one-time

@@ -10,7 +10,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use super::{App, NO_SOURCE};
 use crate::command::StatsWindow;
 use crate::filter::FilterSpec;
-use crate::tile::{ErrorSummary, filter_text};
+use crate::kinds::{ErrorSummary, filter_text};
 
 /// The errors box, while it is open.
 pub(super) struct ErrorsBox {

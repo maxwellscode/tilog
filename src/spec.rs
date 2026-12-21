@@ -329,6 +329,49 @@ impl CommandSpec {
         }
     }
 
+    /// The command that prints the whole log once, from its start, for `--report`: with
+    /// `rotated`, the older files of a log rotated by logrotate first. `None` for a command of
+    /// your own, which may never end.
+    ///
+    /// Over ssh, ssh may ask for a password on the terminal: `--report` runs before any screen
+    /// is drawn.
+    pub fn read_all_argv(&self, rotated: u32) -> Option<Vec<String>> {
+        let words = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        Some(match &self.kind {
+            Kind::Ssh { host, path } => {
+                let script =
+                    rotated_script(path, rotated, &format!("cat -- {}", shell_quote(path)));
+                ssh_argv(host, true, format!("sh -c {}", shell_quote(&script)))
+            }
+            Kind::Remote { host, inner } => {
+                let inner = CommandSpec {
+                    kind: (**inner).clone(),
+                };
+                let command = inner.read_all_argv(0)?;
+                let words: Vec<String> = command.iter().map(|word| shell_quote(word)).collect();
+                ssh_argv(host, true, format!("{} 2>&1", words.join(" ")))
+            }
+            Kind::Docker { container } => words(&["docker", "logs", container]),
+            Kind::Kube {
+                namespace,
+                pod,
+                container,
+            } => {
+                let mut argv = words(&["kubectl", "logs"]);
+                if let Some(namespace) = namespace {
+                    argv.extend(["-n".to_string(), namespace.clone()]);
+                }
+                if let Some(container) = container {
+                    argv.extend(["-c".to_string(), container.clone()]);
+                }
+                argv.push(pod.clone());
+                argv
+            }
+            Kind::Gzip { path } => words(&["gzip", "-dc", "--", path]),
+            Kind::Raw { .. } => return None,
+        })
+    }
+
     /// `docker logs` sends what the *container* wrote to stderr to its own stderr, and many apps
     /// log there. So for docker the two streams are merged. For the rest, stderr carries the
     /// tool's own errors ("Permission denied"), which are shown as status, not as log lines.
@@ -464,9 +507,24 @@ fn remote_tail_command(path: &str, lines: usize) -> String {
     format!("sh -c {}", shell_quote(&script))
 }
 
+/// A shell script that prints the `rotated` older files of a log rotated by logrotate, the
+/// oldest first (`app.log.7.gz` ... `app.log.1`, each plain or compressed: `gzip -dcf` passes
+/// plain text through), then runs `then` for the log itself. Files that aren't there are
+/// skipped.
+pub fn rotated_script(path: &str, rotated: u32, then: &str) -> String {
+    if rotated == 0 {
+        return then.to_string();
+    }
+    format!(
+        "p={}; n={rotated}; while [ \"$n\" -gt 0 ]; do for f in \"$p.$n\" \"$p.$n.gz\"; do \
+         if [ -f \"$f\" ]; then gzip -dcf -- \"$f\"; fi; done; n=$((n-1)); done; {then}",
+        shell_quote(path)
+    )
+}
+
 /// Quotes `text` for a POSIX shell: inside single quotes nothing is special, except the single
 /// quote itself, which is written as `'\''`.
-fn shell_quote(text: &str) -> String {
+pub fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
@@ -481,6 +539,62 @@ mod tests {
                 panic!("{text} should be a command")
             }
         }
+    }
+
+    #[test]
+    fn a_report_reads_the_whole_log_and_the_rotated_files_first() {
+        let command = |text: &str| match SourceSpec::parse(text).unwrap() {
+            SourceSpec::Command(command) => command,
+            other => panic!("{other:?}"),
+        };
+        let argv = command("ssh:prod:/var/log/app.log")
+            .read_all_argv(7)
+            .unwrap();
+        assert_eq!(&argv[0], "ssh");
+        assert!(
+            argv.contains(&"BatchMode=no".to_string()),
+            "ssh may ask on the terminal"
+        );
+        let remote = argv.last().unwrap();
+        assert!(remote.starts_with("sh -c "), "{remote}");
+        assert!(
+            remote.contains("n=7;") && remote.contains("gzip -dcf"),
+            "{remote}"
+        );
+        assert!(remote.contains("cat -- "), "then the log itself: {remote}");
+        assert!(
+            !remote.contains("tail"),
+            "read once, not followed: {remote}"
+        );
+
+        assert_eq!(
+            command("docker:api").read_all_argv(0).unwrap(),
+            ["docker", "logs", "api"]
+        );
+        assert_eq!(
+            command("kube:shop/web-0").read_all_argv(0).unwrap(),
+            ["kubectl", "logs", "-n", "shop", "web-0"]
+        );
+        let remote_docker = command("ssh:web1:docker:api").read_all_argv(0).unwrap();
+        assert_eq!(remote_docker.last().unwrap(), "'docker' 'logs' 'api' 2>&1");
+        assert_eq!(command("cmd:journalctl -fu app").read_all_argv(0), None);
+
+        // What ssh runs on the host, run here: the old file, then the log, quotes and all.
+        let dir = std::env::temp_dir().join(format!("tilog-spec-rot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("it's.log");
+        std::fs::write(dir.join("it's.log.1"), "old\n").unwrap();
+        std::fs::write(&path, "new\n").unwrap();
+        let spec = command(&format!("ssh:h:{}", path.display()));
+        let argv = spec.read_all_argv(3).unwrap();
+        let output = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(argv.last().unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "old\nnew\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(rotated_script("/x", 0, "cat -- '/x'"), "cat -- '/x'");
     }
 
     #[test]

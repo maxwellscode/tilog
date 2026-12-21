@@ -7,12 +7,11 @@
 mod content;
 mod entry;
 mod errors;
-pub use errors::{ErrorKind, ErrorSummary, Stamp, filter_text};
 mod frozen;
 mod login;
 mod rows;
 pub use rows::Drawn;
-pub use stats::{Stats, Window, bytes_text, span_text};
+pub use stats::{Stats, Window, bytes_text, span_text, thousands};
 mod scroll;
 mod search;
 mod stats;

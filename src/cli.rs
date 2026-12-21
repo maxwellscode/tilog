@@ -15,10 +15,26 @@ pub enum Cli {
         resume: bool,
         paths: Vec<String>,
     },
+    /// `--report SOURCE`: a summary of the whole log, printed instead of a screen.
+    Report(ReportArgs),
     Help,
     Version,
     PrintConfig,
     PrintMan,
+}
+
+/// What `--report` reads and where it writes.
+#[derive(Debug, Default, PartialEq)]
+pub struct ReportArgs {
+    /// A source as on the command line: a path, `ssh:...`, or a name from the config.
+    pub source: String,
+    /// `--rotated N`: also the N older files of a log rotated by logrotate.
+    pub rotated: Option<u32>,
+    /// `--since 7d`, `--until 2026-12-21`: the part of the log the report covers.
+    pub since: Option<String>,
+    pub until: Option<String>,
+    /// `-o FILE`: write the report there instead of to the terminal.
+    pub output: Option<String>,
 }
 
 /// The manual page, as it is in `man/tilog.1`.
@@ -37,6 +53,10 @@ pub fn usage() -> String {
          -s, --session <NAME>  Load a saved session (see :save inside {NAME})\n    \
          --continue            Start with what was open when {NAME} last quit\n    \
          -c, --command <CMD>   Follow the output of a command (same as cmd:CMD)\n    \
+         --report <SOURCE>     Print a summary of the whole log: lines, warnings, errors by kind\n    \
+         --rotated <N>         With --report, read the N older rotated files first (app.log.1, .2.gz, ...)\n    \
+         --since, --until <T>  With --report, only that part: 7d, 24h, 2026-12-14, 2026-12-14T06:00\n    \
+         -o, --output <FILE>   With --report, write it to FILE\n    \
          -h, --help            Print this help\n    \
          -V, --version         Print the version\n    \
          --print-config        Print the built-in configuration (colors) as a starting point\n    \
@@ -52,7 +72,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
     let mut session = None;
     let mut resume = false;
     let mut paths = Vec::new();
+    let mut report = ReportArgs::default();
+    let mut reporting = false;
     let mut args = args.into_iter();
+    let value = |arg: &str, args: &mut dyn Iterator<Item = String>| match args.next() {
+        Some(value) => Ok(value),
+        None => Err(anyhow::anyhow!("{arg} needs a value")),
+    };
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -61,6 +87,20 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
             "--print-config" => return Ok(Cli::PrintConfig),
             "--print-man" => return Ok(Cli::PrintMan),
             "--continue" => resume = true,
+            "--report" => {
+                report.source = value(&arg, &mut args)?;
+                reporting = true;
+            }
+            "--rotated" => {
+                let count = value(&arg, &mut args)?;
+                match count.parse() {
+                    Ok(count) => report.rotated = Some(count),
+                    Err(_) => bail!("--rotated needs a number of files, not {count}"),
+                }
+            }
+            "--since" => report.since = Some(value(&arg, &mut args)?),
+            "--until" => report.until = Some(value(&arg, &mut args)?),
+            "-o" | "--output" => report.output = Some(value(&arg, &mut args)?),
             "-c" | "--command" => match args.next() {
                 Some(command) => paths.push(format!("cmd:{command}")),
                 None => bail!("{arg} needs a command"),
@@ -78,6 +118,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
             }
             _ => paths.push(arg),
         }
+    }
+    if reporting {
+        if resume || session.is_some() || !paths.is_empty() {
+            bail!("--report reads one source and draws no screen: give it alone");
+        }
+        return Ok(Cli::Report(report));
+    }
+    if report != ReportArgs::default() {
+        bail!("--rotated, --since, --until and -o go with --report SOURCE");
     }
     if resume && session.is_some() {
         bail!("--continue and --session both say what to start with: use one");
@@ -165,6 +214,40 @@ mod tests {
         assert!(parse_strs(&["--bogus"]).is_err());
     }
 
+    #[test]
+    fn a_report_takes_its_own_options() {
+        assert_eq!(
+            parse_strs(&[
+                "--report",
+                "prod",
+                "--rotated",
+                "7",
+                "--since",
+                "7d",
+                "-o",
+                "w.txt"
+            ])
+            .unwrap(),
+            Cli::Report(ReportArgs {
+                source: "prod".into(),
+                rotated: Some(7),
+                since: Some("7d".into()),
+                until: None,
+                output: Some("w.txt".into()),
+            })
+        );
+        assert!(parse_strs(&["--report"]).is_err(), "it needs a source");
+        assert!(parse_strs(&["--rotated", "x", "--report", "a"]).is_err());
+        assert!(
+            parse_strs(&["--since", "7d", "a.log"]).is_err(),
+            "only with --report"
+        );
+        assert!(
+            parse_strs(&["--report", "a.log", "b.log"]).is_err(),
+            "one source"
+        );
+    }
+
     /// The manual page is written by hand, so this keeps it from falling behind the program.
     #[test]
     fn the_manual_page_matches_the_program() {
@@ -194,6 +277,11 @@ mod tests {
             "--print-config",
             "--print-man",
             "--continue",
+            "--report",
+            "--rotated",
+            "--since",
+            "--until",
+            "--output",
         ];
         for option in options.iter().chain(&["-h", "--help", "-V", "--version"]) {
             assert!(man.contains(option), "no {option} in the man page");

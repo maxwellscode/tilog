@@ -62,6 +62,12 @@ The first public version.
   other words with a digit are read as `#`, so `Payment failed for order 10501` and `...10502`
   are one kind; the exception under an entry is part of its kind. Same windows as `:stats`;
   Enter opens a filter tile for the kind.
+- `tilog --report SOURCE`: a summary of the whole log, for the weekly review: its lines,
+  warnings and errors by kind (as `E` groups them), with their first and last time. It reads
+  the log once and keeps only counts, so a log of any size is read to the end. `--rotated 7`
+  reads the older logrotate files first (`app.log.7.gz` ... `app.log.1`), `--since 7d` and
+  `--until` take part of it, `-o FILE` writes it to a file. Over ssh it runs `cat` and
+  `gzip -dcf` on the host.
 - `:marker deploy` sets a named moment, such as a phase of a rollout (`:marker deploy 08:16` at
   a time of the log; a bare `:marker` is called `marker`). Written `#deploy`, it stands where a
   time could: `:goto #deploy`, `:stats #deploy`, and for a phase `:stats #deploy..#verify` and

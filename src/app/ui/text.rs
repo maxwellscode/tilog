@@ -26,18 +26,7 @@ pub(in crate::app) fn count(n: u64, one: &str, many: &str) -> String {
     format!("{} {}", thousands(n), if n == 1 { one } else { many })
 }
 
-/// `1234567` becomes `1,234,567`.
-pub(in crate::app) fn thousands(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
+pub(in crate::app) use crate::tile::thousands;
 
 /// Shortens `text` to at most `max` characters by cutting from the *start* (the end of a path
 /// is the interesting part): `…/scratchpad/tomcat.log`.

@@ -9,8 +9,8 @@ mod args;
 
 use std::fmt;
 
-pub use self::args::{Between, Moment, StatsWindow};
-use self::args::{between, ignores_case, marker_name, marker_ref, split_flags, stats_window};
+pub use self::args::{Between, Moment, StatsWindow, stats_window};
+use self::args::{between, ignores_case, marker_name, marker_ref, split_flags};
 use crate::filter::FilterSpec;
 use crate::merge;
 use crate::when::When;

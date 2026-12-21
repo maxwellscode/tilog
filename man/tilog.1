@@ -77,6 +77,29 @@ tab. Sources named on the command line are opened on top of it.
 Quitting doesn't ask to save: when what was open is in no session, tilog prints a line
 saying so after it quits.
 .TP
+\fB\-\-report\fR \fISOURCE\fR
+Draw no screen: read the whole log once and print a summary, for the weekly look at what went
+wrong. It says how many lines there were and their first and last time, how many warnings,
+and the errors by kind (as \fB:errors\fR groups them), each with its count and its first and
+last time, the most frequent first. Only counts are kept, never the lines, so a log of any size
+is read to the end with little memory. \fISOURCE\fR is a file, a \fB.gz\fR file, an \fBssh:\fR,
+\fBdocker:\fR or \fBkube:\fR source, or a name from the config. Over ssh it runs \fBcat\fR (and
+\fBgzip \-dcf\fR for rotated files) on the host, and ssh may ask for a password as usual.
+.TP
+\fB\-\-rotated\fR \fIN\fR
+With \fB\-\-report\fR: read the \fIN\fR older files of a log rotated by logrotate first, the
+oldest first: \fBapp.log.\fIN\fR or \fBapp.log.\fIN\fB.gz\fR down to \fBapp.log.1\fR, then
+\fBapp.log\fR. Files that are not there are skipped.
+.TP
+\fB\-\-since\fR, \fB\-\-until\fR \fITIME\fR
+With \fB\-\-report\fR: only the entries from \fITIME\fR on, or before it. A duration counts
+back from now (\fB7d\fR, \fB24h\fR, \fB90min\fR); a date or a time is read as for
+\fB:goto\fR (\fB2026\-12\-14\fR, \fB2026\-12\-14T06:00\fR).
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
+With \fB\-\-report\fR: write the report to \fIFILE\fR instead of printing it:
+\fBtilog \-\-report prod \-\-rotated 7 \-\-since 7d \-o weekly.txt\fR.
+.TP
 \fB\-c\fR, \fB\-\-command\fR \fICMD\fR
 Follow the output of a command; the same as the source \fBcmd:\fICMD\fR.
 .TP
