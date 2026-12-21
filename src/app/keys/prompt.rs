@@ -3,7 +3,7 @@
 use super::Prompt;
 use crate::app::{App, ArgKind, Candidates};
 use crate::command;
-use crate::command::Spec;
+use crate::command::{Spec, Takes};
 use crate::completion;
 use crate::highlight::Highlight;
 use crate::session;
@@ -172,8 +172,9 @@ impl App {
         }
     }
 
-    /// If the prompt holds `add <partial>` (or `load`, `save`): what kind of argument it is,
-    /// the text up to the argument (`add `), and the argument typed so far.
+    /// If the prompt holds `add <partial>` (or `load`, `save`, ...): what kind of argument it
+    /// is, the text up to the argument (`add `), and the argument typed so far. What a command
+    /// takes is in its `Spec`.
     pub(super) fn completion_context(&self) -> Option<(ArgKind, String, String)> {
         if self.prompt.open != Some(Prompt::Command) {
             return None;
@@ -184,11 +185,8 @@ impl App {
         // the second one of a phase.
         let word_start = text.rfind(char::is_whitespace).map_or(0, |space| space + 1);
         let word = &text[word_start..];
-        let takes_marker = matches!(
-            text[..split].to_lowercase().as_str(),
-            "goto" | "g" | "stats" | "write" | "w" | "marker" | "mark"
-        );
-        if takes_marker && word.starts_with('#') {
+        let spec = command::find(&text[..split])?;
+        if spec.takes_markers() && word.starts_with('#') {
             let start = word_start + word.rfind("..#").map_or(0, |dots| dots + 2);
             return Some((
                 ArgKind::Marker,
@@ -197,18 +195,28 @@ impl App {
             ));
         }
         let partial = text[split..].trim_start();
-        let kind = match text[..split].to_lowercase().as_str() {
-            "add" | "a" | "edit" | "e" => match partial.split_once(':') {
+        let kind = match spec.takes {
+            Takes::NewSource => match partial.split_once(':') {
                 // `ssh:host` completes the host; once the path part begins, nothing to complete.
                 Some(("ssh", rest)) if !rest.contains(':') => ArgKind::Ssh,
                 Some(("ssh" | "docker" | "kube" | "k8s" | "cmd", _)) => return None,
                 _ => ArgKind::Path,
             },
-            "write" | "w" if partial.starts_with('-') => return None,
-            "write" | "w" => ArgKind::Path,
-            "load" | "save" => ArgKind::Session,
-            "close" => ArgKind::Source,
-            _ => return None,
+            // The file is the last word, after a flag (`-f`) and a time (`7d`, `#deploy..`),
+            // which are no files to complete.
+            Takes::TimeThenFile => {
+                if word.starts_with('-') || word.starts_with(|c: char| c.is_ascii_digit()) {
+                    return None;
+                }
+                return Some((
+                    ArgKind::Path,
+                    text[..word_start].to_string(),
+                    word.to_string(),
+                ));
+            }
+            Takes::Session => ArgKind::Session,
+            Takes::OpenSource => ArgKind::Source,
+            Takes::Nothing | Takes::Time | Takes::Marker => return None,
         };
         let head = text[..text.len() - partial.len()].to_string();
         Some((kind, head, partial.to_string()))
@@ -222,7 +230,12 @@ impl App {
             return;
         };
         // Tab after `write ` with nothing typed puts in the suggested name.
-        if matches!(head.trim_end(), "write" | "w") && partial.is_empty() {
+        let writes = head
+            .split_whitespace()
+            .next()
+            .and_then(command::find)
+            .is_some_and(|spec| spec.name() == "write");
+        if writes && partial.is_empty() {
             let name = self.suggested_file();
             self.prompt.input.set(&format!("{head}{name}"));
             return;

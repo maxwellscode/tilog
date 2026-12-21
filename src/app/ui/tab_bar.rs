@@ -89,7 +89,7 @@ impl App {
 
     /// The source names without their common start and `.log` (see `merge::short_labels`). The
     /// merged timeline is left out of that: its name shares nothing with the files.
-    pub(super) fn compact_names(&self) -> Vec<String> {
+    pub(in crate::app) fn compact_names(&self) -> Vec<String> {
         let sources: Vec<&Source> = self
             .sources
             .iter()
@@ -101,7 +101,7 @@ impl App {
             .iter()
             .map(|source| {
                 if source.is_merged() {
-                    source.name().to_string()
+                    self.name_of(source)
                 } else {
                     short.next().unwrap_or_default()
                 }

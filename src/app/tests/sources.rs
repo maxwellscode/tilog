@@ -579,3 +579,28 @@ fn back_on_the_overview_the_source_of_the_tab_is_selected() {
     assert_eq!((app.tab, app.selected), (0, 0), "the source just seen");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_merged_timeline_is_named_with_the_tabs_it_is_made_of() {
+    let (dir, paths) = logs("merge-name", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.run_command_line("merge 1 3");
+    let timeline = app.sources.len() - 1;
+    assert_eq!(app.name_of(&app.sources[timeline]), "merged[1,3]");
+    assert_eq!(
+        app.compact_names()[timeline],
+        "merged[1,3]",
+        "the tab says it too"
+    );
+
+    // Closing the first source moves the numbers along.
+    app.tab = 0;
+    app.selected = 0;
+    app.run_command_line("close");
+    let timeline = app.sources.len() - 1;
+    assert_eq!(app.name_of(&app.sources[timeline]), "merged[2]");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

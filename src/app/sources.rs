@@ -230,16 +230,19 @@ impl App {
 
     /// Closes every source and forgets the session. Standard input stays: a pipe can't be
     /// opened again.
-    pub(super) fn start_fresh(&mut self) {
+    pub(super) fn start_fresh(&mut self, name: Option<String>) {
         self.sources.retain(Source::is_stdin);
         self.tab = 0;
         self.selected = 0;
-        self.session_name = None;
         self.saved = None;
         self.highlight = None;
         self.sources_box = None;
         self.markers.clear();
-        self.info("new session");
+        match &name {
+            Some(name) => self.info(format!("new session {name} (:save keeps it)")),
+            None => self.info("new session"),
+        }
+        self.session_name = name;
     }
 
     /// Remembers what is open as saved, after `:save` or `:load`.

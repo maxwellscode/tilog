@@ -90,9 +90,9 @@ impl App {
         }
     }
 
-    /// A source's name in a tile title; a merged timeline's says which tabs it is made of:
-    /// `merged · 1 2 4`.
-    fn name_of(&self, source: &Source) -> String {
+    /// A source's name in a tab or a tile title; a merged timeline's says which tabs it is
+    /// made of: `merged[1,2,4]`.
+    pub(in crate::app) fn name_of(&self, source: &Source) -> String {
         if !source.is_merged() {
             return source.name().to_string();
         }
@@ -104,7 +104,7 @@ impl App {
             .collect();
         tabs.sort_unstable();
         let tabs: Vec<String> = tabs.iter().map(usize::to_string).collect();
-        format!("{} · {}", source.name(), tabs.join(" "))
+        format!("{}[{}]", source.name(), tabs.join(","))
     }
 
     fn render_source(&self, frame: &mut Frame, source: &Source, areas: &Areas) {

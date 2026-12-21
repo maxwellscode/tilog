@@ -413,6 +413,13 @@ fn a_hash_lists_the_markers_while_they_are_typed() {
     assert_eq!(listed(&app).len(), 3);
     press(&mut app, KeyCode::Esc);
 
+    // Every command that takes a time lists them, the alias too.
+    for line in [":errors #", ":report #", ":write #", ":w -f #", ":g #"] {
+        type_in(&mut app, line);
+        assert_eq!(listed(&app).len(), 3, "{line}");
+        press(&mut app, KeyCode::Esc);
+    }
+
     // :marker names a new one: no list.
     type_in(&mut app, ":marker #");
     assert!(listed(&app).is_empty());

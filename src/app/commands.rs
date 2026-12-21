@@ -157,7 +157,7 @@ impl App {
                 }
             }
             Command::Load(name) => self.replace_or_ask(Replace::Load(name)),
-            Command::New => self.replace_or_ask(Replace::New),
+            Command::New(name) => self.replace_or_ask(Replace::New(name)),
         }
     }
 

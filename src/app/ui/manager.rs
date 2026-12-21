@@ -101,7 +101,11 @@ impl App {
             let filters = source.tiles().len() - 1;
             let line = Line::from(row([
                 &(index + 1).to_string(),
-                &described(source, source_width),
+                &if source.is_merged() {
+                    self.name_of(source)
+                } else {
+                    described(source, source_width)
+                },
                 &thousands(main.total_lines()),
                 &rate_text(source.rate()),
                 &if filters == 0 {
@@ -125,7 +129,7 @@ impl App {
 
         let title = match &self.session_name {
             Some(name) => format!(" Sources · session {name} "),
-            None => " Sources · not saved ".to_string(),
+            None => " Sources · unnamed session ".to_string(),
         };
         let keys =
             " ↑/↓ select · Enter open · a add · e change path · d d close · J/K move · q close ";
@@ -140,13 +144,11 @@ impl App {
 
 /// What a source reads, in `width` columns: its path (`ssh:web1:/var/log/app.log`), which holds
 /// the name of its tab. A name from the config is not in the path, so it comes first. A path
-/// too long is cut at the start, where it is the same for many sources.
+/// too long is cut at the start, where it is the same for many sources. (A merged timeline is
+/// named with its tabs, `merged[1,2,4]`, by the app.)
 fn described(source: &Source, width: usize) -> String {
     if source.is_stdin() {
         return "standard input".to_string();
-    }
-    if source.is_merged() {
-        return "merged timeline".to_string();
     }
     let (name, path) = (source.name(), source.path());
     if path.contains(name) {

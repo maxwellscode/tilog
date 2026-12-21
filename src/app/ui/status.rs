@@ -13,11 +13,11 @@ use ratatui::text::Span;
 
 impl App {
     /// The numbers for whatever the screen is showing.
-    pub(super) fn stats_text(&self) -> String {
-        let session = self
-            .session_name
-            .as_ref()
-            .map_or(String::new(), |name| format!("session {name} · "));
+    pub(in crate::app) fn stats_text(&self) -> String {
+        let session = match &self.session_name {
+            Some(name) => format!("session {name} · "),
+            None => "unnamed session · ".to_string(),
+        };
         match self.current_source() {
             None => {
                 let lines: u64 = self.sources.iter().map(|s| s.main().total_lines()).sum();

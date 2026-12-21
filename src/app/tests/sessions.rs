@@ -35,6 +35,30 @@ fn a_session_leaves_out_standard_input_and_keeps_the_positions_right() {
 }
 
 #[test]
+fn new_with_a_name_starts_a_session_of_that_name() {
+    let mut app = App::new();
+    assert!(app.stats_text().starts_with("unnamed session · "));
+
+    // Nothing open, nothing to ask: it starts at once, under the name.
+    let name = format!("tilog-test-new-{}", std::process::id());
+    app.run_command_line(&format!("new {name}"));
+    assert_eq!(
+        info_text(&app),
+        format!("new session {name} (:save keeps it)")
+    );
+    assert_eq!(app.session_name.as_deref(), Some(name.as_str()));
+    assert!(app.stats_text().starts_with(&format!("session {name} · ")));
+
+    // A name that can't be a file is said at once.
+    app.run_command_line("new a/b");
+    assert_eq!(
+        error_text(&app),
+        "invalid session name \"a/b\" (letters, digits, - _ . only)"
+    );
+    assert_eq!(app.session_name.as_deref(), Some(name.as_str()));
+}
+
+#[test]
 fn new_asks_to_save_only_when_something_is_not_saved() {
     let (dir, paths) = logs("new", 2);
     let mut app = App::new();
@@ -49,9 +73,9 @@ fn new_asks_to_save_only_when_something_is_not_saved() {
 
     // Nothing saved yet: it asks. Other keys leave the question; Esc keeps everything.
     app.run_command_line("new");
-    assert_eq!(app.save_question, Some(Replace::New));
+    assert_eq!(app.save_question, Some(Replace::New(None)));
     press(&mut app, KeyCode::Char('j'));
-    assert_eq!(app.save_question, Some(Replace::New));
+    assert_eq!(app.save_question, Some(Replace::New(None)));
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.save_question, None);
     assert_eq!(
@@ -63,7 +87,7 @@ fn new_asks_to_save_only_when_something_is_not_saved() {
     app.run_command_line("new");
     press(&mut app, KeyCode::Char('y'));
     assert_eq!(app.prompt.input.text(), "save ");
-    assert_eq!(app.after_save, Some(Replace::New));
+    assert_eq!(app.after_save, Some(Replace::New(None)));
     press(&mut app, KeyCode::Esc);
     assert_eq!((app.after_save.clone(), app.sources.len()), (None, 3));
 

@@ -4,14 +4,14 @@
 
 use super::App;
 use super::keys::Prompt;
-use crate::session::Session;
+use crate::session::{self, Session};
 use crossterm::event::{KeyCode, KeyEvent};
 
 /// What is waiting for the answer: everything open makes way for it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Replace {
-    /// `:new`: nothing.
-    New,
+    /// `:new [name]`: nothing, in a session of that name if one is given.
+    New(Option<String>),
     /// `:load <name>`: that session.
     Load(String),
 }
@@ -19,11 +19,21 @@ pub(super) enum Replace {
 impl App {
     /// `:new` and `:load`: right away, or after the question if something would be lost.
     pub(super) fn replace_or_ask(&mut self, replace: Replace) {
-        // A session that isn't there is said at once, not after the question.
-        if let Replace::Load(name) = &replace
-            && let Err(err) = Session::load(name)
-        {
-            self.error(format!("{err:#}"));
+        // A session that isn't there (or a new name that is taken) is said at once, not
+        // after the question.
+        let problem = match &replace {
+            Replace::Load(name) => Session::load(name).err().map(|err| format!("{err:#}")),
+            Replace::New(Some(name)) => match session::validate_name(name) {
+                Err(err) => Some(format!("{err:#}")),
+                Ok(()) if session::list().unwrap_or_default().contains(name) => Some(format!(
+                    "session {name} exists: :load {name} opens it, or give another name"
+                )),
+                Ok(()) => None,
+            },
+            Replace::New(None) => None,
+        };
+        if let Some(problem) = problem {
+            self.error(problem);
             return;
         }
         if self.has_unsaved_changes() {
@@ -35,7 +45,7 @@ impl App {
 
     fn replace(&mut self, replace: Replace) {
         match replace {
-            Replace::New => self.start_fresh(),
+            Replace::New(name) => self.start_fresh(name),
             Replace::Load(name) => {
                 if let Err(err) = self.load_session(&name) {
                     self.error(format!("{err:#}"));

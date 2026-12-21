@@ -79,7 +79,12 @@ The first public version.
   errors are no longer counted a second time.
 - In a JSON log, an error's kind is its message and the error's message (or the request and its
   status), with its time, not the fields after the timestamp.
-- A merged timeline's title names the tabs it is made of: `merged · 1 2 4`.
+- A merged timeline is named with the tabs it is made of, in its tab and its title:
+  `merged[1,2,4]`.
+- `:new deploy-0322` starts a session of that name, which `:save` then keeps; without a name the
+  status line says `unnamed session`.
+- `#` lists the markers in `:errors` and `:report` too. What each command takes is part of the
+  command table, so a new command that takes a time gets the list without being added to it.
 - `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its
   own while the screen goes on; the status line says when it is written.
 - `:rotated [7]` (and `--rotated 7`, or `rotated = 7` on a named source in the config): a file

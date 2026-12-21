@@ -72,8 +72,9 @@ pub enum Command {
     /// `None` saves under the name of the session that is currently loaded.
     Save(Option<String>),
     Load(String),
-    /// Close every source and start over (asking first if there are unsaved changes).
-    New,
+    /// Close every source and start over (asking first if there are unsaved changes), in a
+    /// session of the given name.
+    New(Option<String>),
     /// How much log the tiles' lines make: all of them, the last ones, or those since the
     /// marker.
     Stats(StatsWindow),
@@ -126,13 +127,35 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-/// Describes one command. The single source of truth: parsing, `/help` and (later)
-/// autocompletion all read this table.
+/// What a command's arguments are: what Tab completes, and whether `#` lists the markers.
+/// Every command says it, so a new one can't be forgotten in the prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Takes {
+    /// Nothing that Tab completes.
+    Nothing,
+    /// A source to open: a path, `ssh:host:/path`, ... (`:add`, `:edit`).
+    NewSource,
+    /// A source that is open, by its name (`:close`).
+    OpenSource,
+    /// The name of a saved session (`:load`, `:save`).
+    Session,
+    /// A moment or a stretch of time, where `#marker` stands for a time (`:goto`, `:stats`).
+    Time,
+    /// A stretch of time, then a file (`:write`, `:report`).
+    TimeThenFile,
+    /// The name of a marker (`:marker clear #deploy`).
+    Marker,
+}
+
+/// Describes one command. The single source of truth: parsing, `?`, the `:` menu, the manual
+/// page and completion in the prompt all read this table.
 pub struct Spec {
     /// First entry is the canonical name, the rest are aliases.
     names: &'static [&'static str],
     pub usage: &'static str,
     pub help: &'static str,
+    /// What its arguments are, for completion in the prompt.
+    pub takes: Takes,
     /// Builds the command from the arguments, or returns `None` if they are invalid.
     /// A `fn` pointer: a plain function or a closure that captures nothing.
     build: fn(&[&str]) -> Option<Command>,
@@ -149,6 +172,22 @@ impl Spec {
     pub fn takes_args(&self) -> bool {
         self.usage.contains(['<', '['])
     }
+
+    /// Whether a word starting with `#` is a marker here: `#` then lists them.
+    pub fn takes_markers(&self) -> bool {
+        matches!(
+            self.takes,
+            Takes::Time | Takes::TimeThenFile | Takes::Marker
+        )
+    }
+}
+
+/// The command called `name` (or one of its aliases), in any case.
+pub fn find(name: &str) -> Option<&'static Spec> {
+    let name = name.to_lowercase();
+    SPECS
+        .iter()
+        .find(|spec| spec.names.contains(&name.as_str()))
 }
 
 /// In the order the `:` menu, `?` and the manual page list them: by topic, and within a
@@ -159,6 +198,7 @@ pub static SPECS: &[Spec] = &[
         names: &["add", "a"],
         usage: ":add <source>",
         help: "add a source. e.g. ssh:web1:/var/log/app.log · kube:prod/api-0",
+        takes: Takes::NewSource,
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| (!args.is_empty()).then(|| Command::Add(args.join(" "))),
     },
@@ -166,12 +206,14 @@ pub static SPECS: &[Spec] = &[
         names: &["edit", "e"],
         usage: ":edit <source>",
         help: "change a source's path; its filters stay. e.g. kube:prod/api-7f9c2",
+        takes: Takes::NewSource,
         build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
     },
     Spec {
         names: &["rotated"],
         usage: ":rotated [n]",
         help: "read the n older files of a rotated log first, then follow it: 7 if not given, 0 for the log alone. e.g. 1 · 7 · 0",
+        takes: Takes::Nothing,
         build: |args| match args {
             [] => Some(Command::Rotated(7)),
             [count] => count.parse().ok().map(Command::Rotated),
@@ -182,6 +224,7 @@ pub static SPECS: &[Spec] = &[
         names: &["close"],
         usage: ":close [source | filters]",
         help: "close the focused tile, a source, or all filter tiles. e.g. 2 · api.log · filters",
+        takes: Takes::OpenSource,
         build: |args| match args {
             [] => Some(Command::Close(None)),
             [source] => Some(Command::Close(Some((*source).to_string()))),
@@ -192,12 +235,14 @@ pub static SPECS: &[Spec] = &[
         names: &["sources"],
         usage: ":sources",
         help: "list and manage the open sources (S)",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Sources),
     },
     Spec {
         names: &["overview", "o"],
         usage: ":overview",
         help: "back to all sources (0)",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Overview),
     },
     // Looking at a log.
@@ -205,6 +250,7 @@ pub static SPECS: &[Spec] = &[
         names: &["filter"],
         usage: ":filter [-a] [-r] [-i] [-v] <text>",
         help: "open a tile of matches (&): -a on every source, -v without them. e.g. error · -v healthz · -a ERROR",
+        takes: Takes::Nothing,
         build: |args| {
             let (flags, rest) = split_flags(args);
             // Words were split on whitespace, so runs of spaces in the pattern collapse to one.
@@ -229,6 +275,7 @@ pub static SPECS: &[Spec] = &[
         names: &["search", "highlight", "hl"],
         usage: ":search [-r] [-i] [text]",
         help: "find text in every tile and jump to it (/); none clears it. e.g. order-4711 · -r 5\\d\\d",
+        takes: Takes::Nothing,
         build: |args| {
             let (flags, rest) = split_flags(args);
             let pattern = (!rest.is_empty()).then(|| rest.join(" "));
@@ -245,6 +292,7 @@ pub static SPECS: &[Spec] = &[
         names: &["goto", "g"],
         usage: ":goto <line | time | -5m | #marker>",
         help: "jump to a line, a time or a marker. e.g. 1200 · 08:16 · -5m · +30s · #deploy",
+        takes: Takes::Time,
         // Slice pattern: matches a slice with exactly one element and names it `n`.
         build: |args| match args {
             [n] if n.parse::<u64>().is_ok() => n.parse().ok().map(Command::Goto),
@@ -258,6 +306,7 @@ pub static SPECS: &[Spec] = &[
         names: &["follow", "f"],
         usage: ":follow [all]",
         help: "follow the newest line (all: every tile)",
+        takes: Takes::Nothing,
         build: |args| match args {
             [] => Some(Command::Follow { all: false }),
             ["all"] => Some(Command::Follow { all: true }),
@@ -268,6 +317,7 @@ pub static SPECS: &[Spec] = &[
         names: &["pause", "p"],
         usage: ":pause [all]",
         help: "stop following here (all: every tile)",
+        takes: Takes::Nothing,
         build: |args| match args {
             [] => Some(Command::Pause { all: false }),
             ["all"] => Some(Command::Pause { all: true }),
@@ -278,12 +328,14 @@ pub static SPECS: &[Spec] = &[
         names: &["clear"],
         usage: ":clear",
         help: "hide what is shown, so only new lines appear",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Clear),
     },
     Spec {
         names: &["group"],
         usage: ":group [auto | off | regex]",
         help: "how lines join into entries (stack traces): auto, off, or a regex for the first line. e.g. ^\\d{4}-",
+        takes: Takes::Nothing,
         build: |args| Some(Command::Group((!args.is_empty()).then(|| args.join(" ")))),
     },
     // Time: when things happened, and several sources side by side in time.
@@ -291,6 +343,7 @@ pub static SPECS: &[Spec] = &[
         names: &["marker", "mark"],
         usage: ":marker [name] [time] | clear [name]",
         help: "set a moment to count from, now or at a time (then #name in :goto, :stats, :errors, :write, :report). e.g. deploy · deploy 08:16 · clear deploy · clear",
+        takes: Takes::Marker,
         build: |args| match args {
             [] => Some(Command::Marker {
                 name: None,
@@ -319,12 +372,14 @@ pub static SPECS: &[Spec] = &[
         names: &["markers"],
         usage: ":markers",
         help: "list the markers: jump to one, add one, :stats from one, remove them",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Markers),
     },
     Spec {
         names: &["stats"],
         usage: ":stats [30min | from[..to]]",
         help: "count lines, errors and bytes per tile: all, the last ones, or from a time or #marker (Ctrl+G). e.g. 30min · #deploy..#verify · 08:10..08:40",
+        takes: Takes::Time,
         build: |args| match args {
             [] => Some(Command::Stats(StatsWindow::All)),
             [word] => match stats_window(word) {
@@ -338,6 +393,7 @@ pub static SPECS: &[Spec] = &[
         names: &["errors"],
         usage: ":errors [24h | from[..to]]",
         help: "list the errors by kind, most frequent first: all, the last ones, or from a time or #marker (E). e.g. 24h · #deploy..",
+        takes: Takes::Time,
         build: |args| match args {
             [] => Some(Command::Errors(StatsWindow::All)),
             [word] => match stats_window(word) {
@@ -351,12 +407,14 @@ pub static SPECS: &[Spec] = &[
         names: &["sync"],
         usage: ":sync",
         help: "show the moment of the marked line in every source. e.g. after ] · n · :goto",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Sync),
     },
     Spec {
         names: &["offset"],
         usage: ":offset <+2h | -90s>",
         help: "shift this source's clock for :merge and :sync. e.g. +2h · -90s",
+        takes: Takes::Nothing,
         build: |args| match args {
             [amount] => merge::parse_offset(amount).ok().map(Command::Offset),
             _ => None,
@@ -366,6 +424,7 @@ pub static SPECS: &[Spec] = &[
         names: &["merge"],
         usage: ":merge [source...]",
         help: "merge into one timeline (none: all). e.g. 1 3 · api web",
+        takes: Takes::Nothing,
         build: |args| {
             Some(Command::Merge(
                 args.iter().map(|word| (*word).to_string()).collect(),
@@ -377,12 +436,14 @@ pub static SPECS: &[Spec] = &[
         names: &["copy"],
         usage: ":copy",
         help: "copy the marked line with its stack trace (c)",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Copy),
     },
     Spec {
         names: &["write", "w"],
         usage: ":write [-f] [from[..to]] <file>",
         help: "save the tile's lines, or those from a time or #marker. e.g. errors.txt · #deploy..#verify deploy.txt · 08:10..08:40 out.txt",
+        takes: Takes::TimeThenFile,
         // Rejoined with single spaces, so a path with spaces still works.
         build: |args| {
             let (force, rest) = match args {
@@ -408,6 +469,7 @@ pub static SPECS: &[Spec] = &[
         names: &["report"],
         usage: ":report [7d | from[..to]] [file]",
         help: "write a report of the whole log, rotated files too: lines, warnings, errors by kind. e.g. 7d · #deploy.. · 7d week.txt",
+        takes: Takes::TimeThenFile,
         build: |args| {
             let window = |word: &str| match stats_window(word) {
                 Some(ms) => Some(StatsWindow::Last(ms)),
@@ -429,6 +491,7 @@ pub static SPECS: &[Spec] = &[
         names: &["save"],
         usage: ":save [name]",
         help: "save the session (none: the loaded one). e.g. deploy",
+        takes: Takes::Session,
         build: |args| match args {
             [] => Some(Command::Save(None)),
             [name] => Some(Command::Save(Some((*name).to_string()))),
@@ -439,6 +502,7 @@ pub static SPECS: &[Spec] = &[
         names: &["load"],
         usage: ":load <name>",
         help: "load a session (Tab lists them). e.g. deploy",
+        takes: Takes::Session,
         build: |args| match args {
             [name] => Some(Command::Load((*name).to_string())),
             _ => None,
@@ -446,27 +510,35 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["new"],
-        usage: ":new",
-        help: "close everything and start fresh (asks to save)",
-        build: |args| args.is_empty().then_some(Command::New),
+        usage: ":new [name]",
+        help: "close everything and start a new session, named if a name is given: :save then keeps it under that name (asks to save the current one first). e.g. deploy-0322",
+        takes: Takes::Nothing,
+        build: |args| match args {
+            [] => Some(Command::New(None)),
+            [name] => Some(Command::New(Some((*name).to_string()))),
+            _ => None,
+        },
     },
     // tilog itself.
     Spec {
         names: &["reload"],
         usage: ":reload",
         help: "read config.toml again",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Reload),
     },
     Spec {
         names: &["help", "h", "?"],
         usage: ":help",
         help: "show all keys and commands (?)",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Help),
     },
     Spec {
         names: &["quit", "q", "exit"],
         usage: ":quit",
         help: "quit tilog",
+        takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Quit),
     },
 ];
@@ -503,10 +575,7 @@ pub fn parse(input: &str) -> Result<Command, ParseError> {
     let name = words.next().unwrap_or("").to_lowercase();
     let args: Vec<&str> = words.collect();
 
-    let spec = SPECS
-        .iter()
-        .find(|spec| spec.names.contains(&name.as_str()))
-        .ok_or_else(|| ParseError::Unknown(name.clone()))?;
+    let spec = find(&name).ok_or_else(|| ParseError::Unknown(name.clone()))?;
 
     (spec.build)(&args).ok_or(ParseError::Usage(spec.usage))
 }
@@ -651,6 +720,33 @@ mod tests {
         );
         assert!(parse("goto -23").is_err(), "a jump back needs a unit");
         assert_eq!(parse("/g   7"), Ok(Command::Goto(7)));
+    }
+
+    #[test]
+    fn the_commands_that_take_a_time_take_a_marker_and_say_so() {
+        let timed: Vec<&Spec> = SPECS
+            .iter()
+            .filter(|spec| matches!(spec.takes, Takes::Time | Takes::TimeThenFile))
+            .collect();
+        for spec in &timed {
+            let args: &[&str] = match spec.takes {
+                Takes::Time => &["#deploy"],
+                _ => &["#deploy..#verify", "phase.txt"],
+            };
+            assert!((spec.build)(args).is_some(), ":{} #deploy", spec.name());
+        }
+        // The help of :marker says where #name works: all of them, and only those.
+        let marker = find("marker").unwrap().help;
+        let named: Vec<&str> = SPECS
+            .iter()
+            .filter(|spec| {
+                marker.contains(&format!(":{},", spec.name()))
+                    || marker.contains(&format!(":{})", spec.name()))
+            })
+            .map(Spec::name)
+            .collect();
+        let expected: Vec<&str> = timed.iter().map(|spec| spec.name()).collect();
+        assert_eq!(named, expected);
     }
 
     #[test]

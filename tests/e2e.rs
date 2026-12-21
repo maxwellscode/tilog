@@ -339,8 +339,10 @@ fn new_asks_to_save_and_continue_brings_back_what_was_open() {
     let mut tilog = Tilog::start(&scratch, &["first.log", "second.log"]);
     tilog.wait_for("from the second log");
 
-    // Not saved: :new asks, y asks for a name, and once saved the new session starts.
+    // Not saved: :new asks, y asks for a name, and once saved the new session starts. (Enter
+    // on `new` in the menu waits for its optional name; Enter again runs it.)
     tilog.command("new");
+    tilog.keys("\r");
     tilog.wait_for("save current session? (y/n, Esc cancels)");
     tilog.keys("y");
     tilog.keys("both\r");
