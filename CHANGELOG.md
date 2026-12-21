@@ -52,7 +52,8 @@ The first public version.
 - `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all
   lines or of the last 30 minutes by their timestamps, with a bar for each filter's share of the
   log (like `git show --stat`). `r` re-evaluates; `f` follows the log, counting again every 3
-  seconds while new lines come in. Next to the whole log, a filter says what a kind of log line
+  seconds while new lines come in; following `:stats #deploy`, the title says how long ago the
+  marker was set (`+7m 12s`). The `span` column is the time from the oldest to the newest line. Next to the whole log, a filter says what a kind of log line
   costs in storage. It counts the error and warning lines too (a stack trace with its entry),
   and they are the red and orange start of each bar (none is a gray `0`). The box is as wide as its longest name
   needs.

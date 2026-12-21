@@ -285,7 +285,8 @@ newest one count, so the timestamps tell, not when the lines arrived, and it wor
 file too. Next to the whole log, a filter answers what a kind of log line costs in storage:
 \fB&CacheWarmup\fR then \fB:stats 30min\fR. Lines without a time (a stack trace) count with
 the line above them. \fBr\fR re-evaluates, \fBf\fR follows the log (counted again every 3
-seconds while new lines come in) or stops, \fBq\fR closes the box. With a time or a marker,
+seconds while new lines come in) or stops, \fBq\fR closes the box. Following
+\fB:stats #deploy\fR, the title also says how long ago the marker was set (\fB+7m 12s\fR). With a time or a marker,
 the lines from it on count, \fB:stats 08:10\fR or \fB:stats #deploy\fR, or those up to a
 second one, \fB:stats 08:10..08:40\fR or \fB:stats #deploy..#verify\fR (see \fB:marker\fR).
 A range is read as written; the title of the box shows the time of each marker, so a range the

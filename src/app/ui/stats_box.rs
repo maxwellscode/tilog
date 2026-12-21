@@ -8,8 +8,9 @@ use super::style;
 use super::text::{ellipsize_end, thousands};
 use crate::app::stats::StatsRow;
 use crate::app::{App, BORDER_ROWS};
-use crate::command::StatsWindow;
+use crate::command::{Between, Moment, StatsWindow};
 use crate::tile::{bytes_text, span_text};
+use crate::timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style, Stylize};
@@ -18,6 +19,8 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 
 /// The label of a following box, as on a tile.
 const FOLLOW_LABEL: &str = " FOLLOW ";
+/// Room in the title for the time since a marker, ` +59m 59s`.
+const SINCE_ROOM: usize = 9;
 /// Rows that are not tiles: the column names.
 const HEADER_ROWS: u16 = 1;
 /// Widths of the columns other than the tile and the note, which are as wide as their widest.
@@ -55,10 +58,28 @@ impl App {
             StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
             StatsWindow::Between(between) => self.range_text(between),
         };
-        let title = match &stats_box.scope {
-            Some(source) => format!(" Log volume · {source} · {window} "),
-            None => format!(" Log volume · every source · {window} "),
+        // Following since a marker set now: how long ago, as the tab bar says it. It ticks
+        // with the clock while the counts are kept up to date; a box counted once has none,
+        // as its numbers are of the moment it was counted.
+        let since = match &stats_box.window {
+            StatsWindow::Between(Between {
+                from: Moment::Marker(name),
+                to: None,
+            }) if stats_box.following => self
+                .marker(name)
+                .map(|marker| App::marker_age(marker, timestamp::now_ms()))
+                .filter(|age| !age.is_empty())
+                .map(|age| format!(" +{age}")),
+            _ => None,
         };
+        let title = match &stats_box.scope {
+            Some(source) => format!(" Log volume · {source} · {window}"),
+            None => format!(" Log volume · every source · {window}"),
+        };
+        // The width leaves room for the time since, whether it shows or not, so the box
+        // doesn't change size as it grows or with `f`.
+        let title_room = title.chars().count() + SINCE_ROOM + 1;
+        let title = format!("{title}{} ", since.unwrap_or_default());
 
         // As wide as the longest tile name and note need, if the screen has the room.
         let all_cells: Vec<[String; 8]> = stats_box
@@ -90,7 +111,7 @@ impl App {
             .max(8);
         // Room for FOLLOW beside the title, kept whether it shows or not, so `f` doesn't
         // change the width of the box.
-        let inner = (tile_width + fixed).max(title.chars().count() + 2 + FOLLOW_LABEL.len());
+        let inner = (tile_width + fixed).max(title_room + 2 + FOLLOW_LABEL.len());
         let width = u16::try_from(inner)
             .unwrap_or(u16::MAX)
             .saturating_add(BORDER_ROWS)
@@ -130,7 +151,7 @@ impl App {
         };
 
         let whole = whole_of(stats_box);
-        let header = ["tile", "lines", "errors", "warns", "size", "time", "share"];
+        let header = ["tile", "lines", "errors", "warns", "size", "span", "share"];
         let mut text = vec![Line::from(counted(header, false)).dark_gray()];
         for (index, (stats_row, cells)) in stats_box.rows.iter().zip(&all_cells).enumerate() {
             let [tile, lines, errors, warns, size, span, share, note] =
