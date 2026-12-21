@@ -8,6 +8,7 @@ use ratatui::layout::Position;
 impl App {
     /// Returns whether the screen needs drawing again.
     pub(in crate::app) fn on_mouse(&mut self, mouse: MouseEvent, areas: &Areas) -> bool {
+        self.select_open_tab();
         if self.show_help {
             let down = match mouse.kind {
                 MouseEventKind::ScrollDown => true,

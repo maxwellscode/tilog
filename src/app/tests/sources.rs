@@ -561,3 +561,21 @@ fn report_writes_the_whole_log_with_its_rotated_files_to_a_file() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn back_on_the_overview_the_source_of_the_tab_is_selected() {
+    let (dir, paths) = logs("back-selects", 2);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    assert_eq!(app.selected, 1, "the source added last");
+    let press = |app: &mut App, ch: char| {
+        let areas = app.areas(Rect::new(0, 0, 120, 30));
+        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
+    };
+    press(&mut app, '1');
+    press(&mut app, 'q');
+    assert_eq!((app.tab, app.selected), (0, 0), "the source just seen");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

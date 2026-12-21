@@ -81,9 +81,15 @@ impl App {
         thread::spawn(move || {
             let written = report::run(&spec, rotated, span, false, |_| {}).and_then(|report| {
                 std::fs::write(&path, report.text())?;
-                let errors = count(report.errors.entries(), "error", "errors");
-                let kinds = count(report.errors.kinds.len() as u64, "kind", "kinds");
-                Ok(format!("wrote {shown} ({errors} in {kinds})"))
+                let found = match report.errors.entries() {
+                    0 => "no errors".to_string(),
+                    errors => format!(
+                        "{} in {}",
+                        count(errors, "error", "errors"),
+                        count(report.errors.kinds.len() as u64, "kind", "kinds")
+                    ),
+                };
+                Ok(format!("wrote {shown} ({found})"))
             });
             let _ = tx.send(written);
         });

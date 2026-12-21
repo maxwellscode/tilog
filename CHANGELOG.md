@@ -70,6 +70,8 @@ The first public version.
   `gzip -dcf` on the host.
 - `#deploy..` and `08:10..`, a range open at its end, mean from that moment on, as `#deploy`
   does, in `:stats`, `:errors`, `:write` and `:report`.
+- Back on the overview, the source whose tab was open is selected, so `:report`, `:close` and
+  Enter act on it.
 - The hint line says `E errors` when there is room for it.
 - In an access log, an error's kind is the request and its status, not the user agent after it.
 - `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its

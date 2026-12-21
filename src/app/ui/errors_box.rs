@@ -99,7 +99,13 @@ impl App {
         let kind_w = widest(3, "kind")
             .min(max_inner.saturating_sub(fixed))
             .max(MIN_KIND.min(max_inner.saturating_sub(fixed)));
-        let keys = " Enter filter · r re-evaluate · q close ";
+        // With nothing listed, nothing to filter for and no columns to name.
+        let keys = if rows.is_empty() {
+            " r re-evaluate · q close "
+        } else {
+            " Enter filter · r re-evaluate · q close "
+        };
+        let header_rows = if rows.is_empty() { 0 } else { HEADER_ROWS };
         let inner = (fixed + kind_w)
             .max(title.chars().count() + 2)
             .max(keys.chars().count() + 2);
@@ -118,7 +124,7 @@ impl App {
         }
         let wanted = rows.len() + extra.len();
         let wanted = u16::try_from(wanted).unwrap_or(u16::MAX);
-        let height = (wanted + HEADER_ROWS + BORDER_ROWS).min(room.height);
+        let height = (wanted + header_rows + BORDER_ROWS).min(room.height);
         let area = Rect::new(
             room.x + (room.width - width) / 2,
             room.y + (room.height - height) / 2,
@@ -127,7 +133,7 @@ impl App {
         );
 
         // The list scrolls to keep the highlighted kind in view.
-        let visible = usize::from(height.saturating_sub(HEADER_ROWS + BORDER_ROWS));
+        let visible = usize::from(height.saturating_sub(header_rows + BORDER_ROWS));
         let selected = errors_box.selected.min(rows.len().saturating_sub(1));
         let top = (selected + 1).saturating_sub(visible);
         let cells = |count: &str, first: &str, last: &str, kind: &str| {
@@ -136,7 +142,10 @@ impl App {
                 ellipsize_end(kind, kind_w)
             )
         };
-        let mut text = vec![Line::from(cells("count", "first", "last", "kind")).dark_gray()];
+        let mut text = Vec::new();
+        if !rows.is_empty() {
+            text.push(Line::from(cells("count", "first", "last", "kind")).dark_gray());
+        }
         for (index, row) in rows.iter().enumerate().skip(top).take(visible) {
             let line = Line::from(cells(&row[0], &row[1], &row[2], &row[3]));
             text.push(if index == selected {

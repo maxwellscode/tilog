@@ -40,6 +40,14 @@ impl Prompt {
 }
 
 impl App {
+    /// While a source has its tab open, the overview selects it: back there, `:report`,
+    /// `:close` and Enter act on the source just seen, not on one selected long before.
+    pub(super) fn select_open_tab(&mut self) {
+        if let Some(index) = self.tab.checked_sub(1) {
+            self.selected = index.min(self.sources.len().saturating_sub(1));
+        }
+    }
+
     /// While a source of the overview (or the tab that is open) asks `ssh`'s question, typing
     /// answers it: Enter sends, Esc gives up. Tab and the Alt keys still work, so another tile can be
     /// chosen (Ctrl+C never gets here). Returns whether the key was used.
@@ -70,6 +78,7 @@ impl App {
     }
 
     pub(super) fn on_key(&mut self, key: KeyEvent, areas: &Areas) {
+        self.select_open_tab();
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             self.on_ctrl_c(Instant::now());
             return;
