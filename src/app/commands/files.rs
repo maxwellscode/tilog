@@ -93,7 +93,7 @@ pub(in crate::app) fn reloaded(path: &std::path::Path) -> String {
 
 /// `text` as part of a file name: letters, digits, `.` and `_` stay, anything else becomes one
 /// `-`, and it is kept short.
-fn file_name_part(text: &str) -> String {
+pub(in crate::app) fn file_name_part(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
         if c.is_alphanumeric() || c == '.' || c == '_' {

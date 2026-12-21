@@ -79,6 +79,11 @@ pub enum Command {
     Stats(StatsWindow),
     /// `:rotated 7`: the source reads that many of its log's rotated files first.
     Rotated(u32),
+    /// `:report`: the report of `--report` for the source, written to a file.
+    Report {
+        window: StatsWindow,
+        file: Option<String>,
+    },
     /// `:errors`, `E`: the error entries by kind, in the same windows as `:stats`.
     Errors(StatsWindow),
     /// Set a marker, by default named `marker`: now, or at a time of the log.
@@ -400,6 +405,27 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
+        names: &["report"],
+        usage: ":report [7d | from[..to]] [file]",
+        help: "write a report of the whole log, rotated files too: lines, warnings, errors by kind. e.g. 7d · #deploy.. · 7d week.txt",
+        build: |args| {
+            let window = |word: &str| match stats_window(word) {
+                Some(ms) => Some(StatsWindow::Last(ms)),
+                None => between(word).map(StatsWindow::Between),
+            };
+            let (window, file) = match args {
+                [] => (StatsWindow::All, None),
+                [word] => match window(word) {
+                    Some(window) => (window, None),
+                    None => (StatsWindow::All, Some(word.to_string())),
+                },
+                [word, file] => (window(word)?, Some(file.to_string())),
+                _ => return None,
+            };
+            Some(Command::Report { window, file })
+        },
+    },
+    Spec {
         names: &["save"],
         usage: ":save [name]",
         help: "save the session (none: the loaded one). e.g. deploy",
@@ -629,12 +655,27 @@ mod tests {
             [
                 "add", "edit", "rotated", "close", "sources", "overview", "filter", "search",
                 "goto", "follow", "pause", "clear", "group", "marker", "markers", "stats",
-                "errors", "sync", "offset", "merge", "copy", "write", "save", "load", "new",
-                "reload", "help", "quit",
+                "errors", "sync", "offset", "merge", "copy", "write", "report", "save", "load",
+                "new", "reload", "help", "quit",
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);
         assert_eq!(names("s"), ["sources", "search", "stats", "sync", "save"]);
+        assert_eq!(
+            parse("report 7d week.txt"),
+            Ok(Command::Report {
+                window: StatsWindow::Last(7 * 86_400_000),
+                file: Some("week.txt".into())
+            })
+        );
+        assert_eq!(
+            parse("report week.txt"),
+            Ok(Command::Report {
+                window: StatsWindow::All,
+                file: Some("week.txt".into())
+            }),
+            "a word that is no window is the file"
+        );
         assert_eq!(names("n"), ["new"]);
         assert_eq!(names("g"), ["goto", "group"]);
         assert_eq!(

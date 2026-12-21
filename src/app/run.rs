@@ -48,6 +48,7 @@ impl App {
             self.sample_rates();
             input_seen |= self.expire_notice(Instant::now());
             input_seen |= self.follow_stats(Instant::now());
+            input_seen |= self.check_report();
             let mut drag_scrolled = false;
             if self.drag_at.is_some() {
                 let size = terminal.size()?;

@@ -11,7 +11,7 @@ use crate::group::GroupRule;
 use crate::highlight::Highlight;
 use crate::tile::{Find, Tile};
 
-mod files;
+pub(super) mod files;
 mod time;
 
 #[cfg(test)]
@@ -145,6 +145,7 @@ impl App {
             Command::Sync => self.sync(),
             Command::Stats(window) => self.stats(window),
             Command::Errors(window) => self.errors(window),
+            Command::Report { window, file } => self.start_report(window, file),
             Command::Marker { name, at } => self.set_marker(name, at),
             Command::ClearMarker(name) => self.clear_marker(name),
             Command::Markers => self.open_markers_box(),

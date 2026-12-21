@@ -366,6 +366,14 @@ trace goes with the line it belongs to). \fB\-f\fR replaces an
 existing file. Picked from the menu, or with Tab and no name typed, it suggests one made of the
 source, the filter and the time: \fBapi\-ERROR\-2026\-12\-17\-0816.txt\fR.
 .TP
+\fB:report\fR [\fB7d\fR | \fIfrom\fR[\fB..\fIto\fR]] [\fIfile\fR]
+Write the report of \fB\-\-report\fR for the tab's source to a file: the whole log, and the
+rotated files it reads (\fB:rotated\fR), not only the part in memory. It is made while you go
+on, and the status line says when it is written. A duration counts back from now; a time or a
+marker works as for \fB:stats\fR: \fB:report 7d week.txt\fR, \fB:report #deploy..\fR. With
+no file it is named after the source and the time: \fBapi\-report\-2026\-12\-21\-0816.txt\fR.
+An ssh login that asks for a password works with \fBtilog \-\-report\fR in a terminal.
+.TP
 \fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:new\fR
 Save and restore sessions: which sources are open, their filters, the sizes of their tiles, and
 the tab. Tab after \fB:load \fR lists the saved ones. \fB:new\fR closes everything. Before

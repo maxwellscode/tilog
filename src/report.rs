@@ -240,7 +240,7 @@ pub fn from_command_line(args: &ReportArgs) -> Result<()> {
         to: moment(&args.until, "--until")?,
     };
     let terminal = std::io::stderr().is_terminal();
-    let report = run(&spec, rotated, span, |read| {
+    let report = run(&spec, rotated, span, true, |read| {
         if terminal {
             eprint!("\rread {} lines", thousands(read));
         }
@@ -275,11 +275,13 @@ pub fn describe(spec: &SourceSpec, rotated: u32) -> String {
 }
 
 /// Reads the whole of `spec` (and its `rotated` older files) into a report. `progress` is told
-/// how many lines were read, now and then.
+/// how many lines were read, now and then. With `terminal`, the command may use the terminal
+/// (ssh asks for a password there); without, it runs out of sight, as under the screen.
 pub fn run(
     spec: &SourceSpec,
     rotated: u32,
     span: Span,
+    terminal: bool,
     mut progress: impl FnMut(u64),
 ) -> Result<Report> {
     let mut collector = Collector::new(describe(spec, rotated), span);
@@ -306,10 +308,10 @@ pub fn run(
         SourceSpec::File(path) => {
             let then = format!("cat -- {}", spec::shell_quote(path));
             let script = spec::rotated_script(path, rotated, &then);
-            read_command(&["sh".into(), "-c".into(), script], &mut each)?;
+            read_command(&["sh".into(), "-c".into(), script], terminal, &mut each)?;
         }
-        SourceSpec::Command(command) => match command.read_all_argv(rotated) {
-            Some(argv) => read_command(&argv, &mut each)?,
+        SourceSpec::Command(command) => match command.read_all_argv(rotated, terminal) {
+            Some(argv) => read_command(&argv, terminal, &mut each)?,
             None => bail!("a report reads files, ssh, docker and kube sources, not cmd:"),
         },
         SourceSpec::Stdin => bail!("a report needs a file or a source to read, not -"),
@@ -319,25 +321,45 @@ pub fn run(
     Ok(collector.finish())
 }
 
-/// Runs `argv` and hands its output to `each`. Its errors go to the terminal (ssh's password
-/// question too); a failure is an error.
+/// Runs `argv` and hands its output to `each`. On a `terminal` its errors go there (ssh's
+/// password question too); otherwise the last of them says why it failed.
 fn read_command(
     argv: &[String],
+    terminal: bool,
     each: &mut dyn FnMut(&mut dyn BufRead) -> Result<()>,
 ) -> Result<()> {
+    let (stdin, stderr) = if terminal {
+        (Stdio::inherit(), Stdio::inherit())
+    } else {
+        (Stdio::null(), Stdio::piped())
+    };
     let mut child = Command::new(&argv[0])
         .args(&argv[1..])
-        .stdin(Stdio::inherit())
+        .stdin(stdin)
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(stderr)
         .spawn()
         .with_context(|| format!("can't run {}", argv[0]))?;
+    // Read on a thread of its own, so a command that writes much there doesn't stall.
+    let errors = child.stderr.take().map(|mut stderr| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = stderr.read_to_string(&mut text);
+            text
+        })
+    });
     let stdout: Box<dyn Read> = Box::new(child.stdout.take().context("no output")?);
     let result = each(&mut BufReader::new(stdout));
     let status = child.wait().context("waiting for the command")?;
+    let errors = errors
+        .and_then(|thread| thread.join().ok())
+        .unwrap_or_default();
     result?;
     if !status.success() {
-        bail!("{} ended with {status}", argv[0]);
+        match errors.lines().rev().find(|line| !line.trim().is_empty()) {
+            Some(why) => bail!("{}: {}", argv[0], why.trim()),
+            None => bail!("{} ended with {status}", argv[0]),
+        }
     }
     Ok(())
 }
@@ -428,7 +450,7 @@ mod tests {
         write("app.log.1", "2026-12-15 08:00:00 ERROR a: old one\n");
         write("app.log", "2026-12-16 08:00:00 ERROR a: old one\n");
         let spec = SourceSpec::File(path.to_string_lossy().into_owned());
-        let report = run(&spec, 3, Span::default(), |_| {}).unwrap();
+        let report = run(&spec, 3, Span::default(), false, |_| {}).unwrap();
         let kind = &report.errors.kinds[0];
         assert_eq!(kind.count, 3, "the .gz, the plain one and the log itself");
         assert_eq!(

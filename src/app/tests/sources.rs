@@ -509,3 +509,55 @@ fn rotated_reads_the_older_files_first_and_a_session_keeps_it() {
     assert_eq!(app.sources[0].rotated(), 0);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn report_writes_the_whole_log_with_its_rotated_files_to_a_file() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-report-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("app.log.1"),
+        "2026-12-20 23:59:00 ERROR Payment failed for order 1\n",
+    )
+    .unwrap();
+    let path = dir.join("app.log");
+    std::fs::write(
+        &path,
+        "2026-12-21 06:25:00 INFO today\n2026-12-21 06:26:00 ERROR Payment failed for order 2\n",
+    )
+    .unwrap();
+    let mut app = App::new();
+    app.add_path_with(path.to_str().unwrap(), Some(1)).unwrap();
+    app.tab = 1;
+    let file = dir.join("week.txt");
+    let file = file.to_str().unwrap();
+
+    app.run_command_line(&format!("report {file}"));
+    assert_eq!(
+        info_text(&app),
+        "reading app.log for the report (it says when it's written)"
+    );
+    app.run_command_line(&format!("report {file}"));
+    assert_eq!(
+        error_text(&app),
+        "a report is being made: wait for it to be written"
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.check_report() {
+        assert!(std::time::Instant::now() < deadline, "no report came");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(
+        info_text(&app),
+        format!("wrote {file} (2 errors in 1 kind)")
+    );
+    let text = std::fs::read_to_string(file).unwrap();
+    assert!(text.contains("3 lines"), "{text}");
+    assert!(text.contains("Payment failed for order #"), "{text}");
+
+    app.run_command_line(&format!("report {file}"));
+    assert_eq!(
+        error_text(&app),
+        format!("{file} exists: give the report another name")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

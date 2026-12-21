@@ -18,6 +18,7 @@ mod keys;
 mod manager;
 pub(super) mod marker;
 mod recall;
+mod report;
 mod resize;
 mod run;
 mod selection;
@@ -33,6 +34,7 @@ use self::errors::ErrorsBox;
 use self::keys::Prompt;
 use self::manager::SourcesBox;
 use self::recall::Recall;
+use self::report::ReportJob;
 use self::resize::Resize;
 use self::stats::StatsBox;
 use crate::clock::Clock;
@@ -218,6 +220,8 @@ pub struct App {
     stats_box: Option<StatsBox>,
     /// The errors box (`E`), while it is open.
     errors_box: Option<ErrorsBox>,
+    /// A report being made (`:report`), until it is written.
+    report_job: Option<ReportJob>,
     /// How far the help screen is scrolled.
     help_scroll: usize,
     quit: bool,
@@ -260,6 +264,7 @@ impl App {
             sources_box: None,
             stats_box: None,
             errors_box: None,
+            report_job: None,
             drag_at: None,
             grid: Grid::default(),
             drag_steps: 0,

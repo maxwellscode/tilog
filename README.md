@@ -95,6 +95,8 @@ count  first                last                 kind
 Ids and other words with a digit are read as `#`, so one kind of error is one row however many
 orders it hit.
 
+Inside tilog, `:report 7d` writes the same report for the tab's source to a file while you go on.
+
 ## SSH logins
 
 A host that accepts your key just works. If ssh asks for a password, a passphrase or a one-time

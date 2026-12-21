@@ -174,6 +174,11 @@ impl Source {
         Ok(identity_of_spec(&SourceSpec::parse(text)?, 0))
     }
 
+    /// Where the source reads from.
+    pub fn spec(&self) -> &SourceSpec {
+        &self.spec
+    }
+
     /// How many of the log's rotated files were read first (`:rotated`).
     pub fn rotated(&self) -> u32 {
         self.spec.rotated()

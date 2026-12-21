@@ -68,6 +68,8 @@ The first public version.
   reads the older logrotate files first (`app.log.7.gz` ... `app.log.1`), `--since 7d` and
   `--until` take part of it, `-o FILE` writes it to a file. Over ssh it runs `cat` and
   `gzip -dcf` on the host.
+- `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its
+  own while the screen goes on; the status line says when it is written.
 - `:rotated [7]` (and `--rotated 7`, or `rotated = 7` on a named source in the config): a file
   or an `ssh:` file reads the end of its rotated files first, then follows the log, so just
   after a rotation the end of yesterday is still there. Sessions keep it.

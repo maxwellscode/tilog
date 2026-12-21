@@ -447,23 +447,23 @@ impl CommandSpec {
     /// `rotated`, the older files of a log rotated by logrotate first. `None` for a command of
     /// your own, which may never end.
     ///
-    /// Over ssh, ssh may ask for a password on the terminal: `--report` runs before any screen
-    /// is drawn.
-    pub fn read_all_argv(&self, rotated: u32) -> Option<Vec<String>> {
+    /// With `asking`, ssh may ask for a password on the terminal: `--report` runs before any
+    /// screen is drawn. Without (`:report`, under the screen), a login that needs one fails.
+    pub fn read_all_argv(&self, rotated: u32, asking: bool) -> Option<Vec<String>> {
         let words = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         Some(match &self.kind {
             Kind::Ssh { host, path } => {
                 let script =
                     rotated_script(path, rotated, &format!("cat -- {}", shell_quote(path)));
-                ssh_argv(host, true, format!("sh -c {}", shell_quote(&script)))
+                ssh_argv(host, asking, format!("sh -c {}", shell_quote(&script)))
             }
             Kind::Remote { host, inner } => {
                 let inner = CommandSpec {
                     kind: (**inner).clone(),
                 };
-                let command = inner.read_all_argv(0)?;
+                let command = inner.read_all_argv(0, false)?;
                 let words: Vec<String> = command.iter().map(|word| shell_quote(word)).collect();
-                ssh_argv(host, true, format!("{} 2>&1", words.join(" ")))
+                ssh_argv(host, asking, format!("{} 2>&1", words.join(" ")))
             }
             Kind::Docker { container } => words(&["docker", "logs", container]),
             Kind::Kube {
@@ -487,7 +487,7 @@ impl CommandSpec {
                 let script =
                     rotated_script(path, rotated, &format!("cat -- {}", shell_quote(path)));
                 match host {
-                    Some(host) => ssh_argv(host, true, format!("sh -c {}", shell_quote(&script))),
+                    Some(host) => ssh_argv(host, asking, format!("sh -c {}", shell_quote(&script))),
                     None => words(&["sh", "-c", &script]),
                 }
             }
@@ -703,7 +703,7 @@ mod tests {
             other => panic!("{other:?}"),
         };
         let argv = command("ssh:prod:/var/log/app.log")
-            .read_all_argv(7)
+            .read_all_argv(7, true)
             .unwrap();
         assert_eq!(&argv[0], "ssh");
         assert!(
@@ -723,16 +723,21 @@ mod tests {
         );
 
         assert_eq!(
-            command("docker:api").read_all_argv(0).unwrap(),
+            command("docker:api").read_all_argv(0, true).unwrap(),
             ["docker", "logs", "api"]
         );
         assert_eq!(
-            command("kube:shop/web-0").read_all_argv(0).unwrap(),
+            command("kube:shop/web-0").read_all_argv(0, true).unwrap(),
             ["kubectl", "logs", "-n", "shop", "web-0"]
         );
-        let remote_docker = command("ssh:web1:docker:api").read_all_argv(0).unwrap();
+        let remote_docker = command("ssh:web1:docker:api")
+            .read_all_argv(0, true)
+            .unwrap();
         assert_eq!(remote_docker.last().unwrap(), "'docker' 'logs' 'api' 2>&1");
-        assert_eq!(command("cmd:journalctl -fu app").read_all_argv(0), None);
+        assert_eq!(
+            command("cmd:journalctl -fu app").read_all_argv(0, true),
+            None
+        );
 
         // What ssh runs on the host, run here: the old file, then the log, quotes and all.
         let dir = std::env::temp_dir().join(format!("tilog-spec-rot-{}", std::process::id()));
@@ -741,7 +746,7 @@ mod tests {
         std::fs::write(dir.join("it's.log.1"), "old\n").unwrap();
         std::fs::write(&path, "new\n").unwrap();
         let spec = command(&format!("ssh:h:{}", path.display()));
-        let argv = spec.read_all_argv(3).unwrap();
+        let argv = spec.read_all_argv(3, true).unwrap();
         let output = std::process::Command::new("sh")
             .arg("-c")
             .arg(argv.last().unwrap())
