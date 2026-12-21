@@ -58,10 +58,10 @@ pub enum Level {
     Warning,
 }
 
-/// Where the first mark of an error in `line` ends (`ERROR`, `level=error`, a 5xx status): what
-/// follows it is usually the message.
-pub fn error_mark_end(line: &str) -> Option<usize> {
-    SEVERE_AT.find(line).map(|found| found.end())
+/// The first mark of an error in `line` (`ERROR`, `level=error`, a 5xx status): what follows it
+/// is usually the message, and for an HTTP status, what comes before it.
+pub fn error_mark(line: &str) -> Option<std::ops::Range<usize>> {
+    SEVERE_AT.find(line).map(|found| found.range())
 }
 
 /// The level of `line`: an error wins over a warning, and most lines are neither.

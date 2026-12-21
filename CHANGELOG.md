@@ -68,6 +68,9 @@ The first public version.
   reads the older logrotate files first (`app.log.7.gz` ... `app.log.1`), `--since 7d` and
   `--until` take part of it, `-o FILE` writes it to a file. Over ssh it runs `cat` and
   `gzip -dcf` on the host.
+- `#deploy..` and `08:10..`, a range open at its end, mean from that moment on, as `#deploy`
+  does, in `:stats`, `:errors`, `:write` and `:report`.
+- In an access log, an error's kind is the request and its status, not the user agent after it.
 - `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its
   own while the screen goes on; the status line says when it is written.
 - `:rotated [7]` (and `--rotated 7`, or `rotated = 7` on a named source in the config): a file

@@ -566,6 +566,12 @@ mod tests {
                 to: Some(Moment::Marker("verify".into()))
             })))
         );
+        assert_eq!(
+            parse("errors #deploy.."),
+            parse("errors #deploy"),
+            "an open end is the same as none"
+        );
+        assert!(parse("stats ..").is_err());
         assert!(parse("stats deploy").is_err(), "a marker is written with #");
         assert!(parse("stats #deploy..verify").is_err());
         // A time stands where a marker could, on either side.
@@ -591,7 +597,7 @@ mod tests {
                 to: None
             })))
         );
-        assert!(parse("stats 08:10..").is_err());
+        assert_eq!(parse("stats 08:10.."), parse("stats 08:10"));
         assert!(parse("stats 5x").is_err(), "neither a window nor a name");
         assert_eq!(
             parse("mark"),

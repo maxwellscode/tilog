@@ -115,6 +115,8 @@ pub(super) fn marker_ref(word: &str) -> Option<String> {
 /// one word with a `T`: `2026-10-03T08:10`.
 pub(super) fn between(word: &str) -> Option<Between> {
     let (from, to) = match word.split_once("..") {
+        // `#deploy..`, open at the end, is `#deploy`: from it on.
+        Some((from, "")) => (from, None),
         Some((from, to)) => (from, Some(Moment::read(to)?)),
         None => (word, None),
     };

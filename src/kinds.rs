@@ -203,17 +203,18 @@ pub fn kind_of(line: &str, detail: Option<&str>) -> String {
 }
 
 /// The part of a line that is the message: after its timestamp and its level, if they are
-/// there. When nothing much is left after the level (an HTTP status in an access log), the
-/// whole line after the time is the message.
+/// there. In an access log the request and its status are the message, not the user agent
+/// after them; and when nothing much is left after the level, the whole line after the time is.
 pub fn message_of(line: &str) -> &str {
     let after_time = match timestamp::locate(line) {
         Some(stamp) => &line[stamp.range.end..],
         None => line,
     };
-    let after_level = severity::error_mark_end(after_time).map(|end| &after_time[end..]);
     let letters = |text: &str| text.chars().filter(|c| c.is_alphabetic()).count();
-    let message = match after_level {
-        Some(rest) if letters(rest) >= 3 => rest,
+    let message = match severity::error_mark(after_time) {
+        // `"POST /api/cart HTTP/1.1" 500 `: up to the status.
+        Some(mark) if after_time[mark.clone()].starts_with('"') => &after_time[..mark.end],
+        Some(mark) if letters(&after_time[mark.end..]) >= 3 => &after_time[mark.end..],
         _ => after_time,
     };
     skip_prefix(message)
@@ -290,8 +291,15 @@ mod tests {
             kind(
                 r#"10.0.0.1 - - [03/Oct/2026:08:14:00 +0000] "GET /api/orders/42 HTTP/1.1" 503 12"#
             ),
-            r#""GET /api/orders/# HTTP/#.#" # #"#,
+            r#""GET /api/orders/# HTTP/#.#" #"#,
             "an access log: the request is the message"
+        );
+        assert_eq!(
+            kind(
+                r#"10.0.2.88 - - [03/Oct/2026:20:32:08 +0000] "POST /api/cart/items HTTP/1.1" 500 210 "-" "kube-probe/1.28" rt=1.887"#
+            ),
+            r#""POST /api/cart/items HTTP/#.#" #"#,
+            "not the user agent after the status"
         );
     }
 
