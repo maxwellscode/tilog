@@ -69,6 +69,11 @@ pub struct Collector {
     report: Report,
     tally: Tally,
     pending: Option<Pending>,
+    /// The first line of the newest entry inside the span: its time is stamped at the end,
+    /// not for every entry on the way.
+    last_line: String,
+    /// A line buffer to use again, so that a long log is read without an allocation per entry.
+    spare: String,
     now: i64,
 }
 
@@ -82,6 +87,8 @@ impl Collector {
             },
             tally: Tally::default(),
             pending: None,
+            last_line: String::new(),
+            spare: String::new(),
             now: timestamp::now_ms(),
         }
     }
@@ -91,8 +98,11 @@ impl Collector {
         match timestamp::parse(line, self.now) {
             Some(time) => {
                 self.flush();
+                let mut buffer = std::mem::take(&mut self.spare);
+                buffer.clear();
+                buffer.push_str(line);
                 self.pending = Some(Pending {
-                    line: line.to_string(),
+                    line: buffer,
                     time,
                     detail: None,
                     lines: 1,
@@ -123,9 +133,7 @@ impl Collector {
         }
         let report = &mut self.report;
         report.lines += entry.lines;
-        let stamp = stamp_of(&entry.line);
-        report.first.get_or_insert_with(|| stamp.clone());
-        report.last = Some(stamp);
+        report.first.get_or_insert_with(|| stamp_of(&entry.line));
         match severity::level(&entry.line) {
             Some(Level::Error) => {
                 self.tally
@@ -134,10 +142,14 @@ impl Collector {
             Some(Level::Warning) => report.warnings += 1,
             None => {}
         }
+        self.spare = std::mem::replace(&mut self.last_line, entry.line);
     }
 
     pub fn finish(mut self) -> Report {
         self.flush();
+        if self.report.first.is_some() {
+            self.report.last = Some(stamp_of(&self.last_line));
+        }
         self.report.errors = self.tally.finish();
         self.report
     }

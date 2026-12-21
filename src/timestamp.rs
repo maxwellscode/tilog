@@ -87,6 +87,9 @@ pub fn parse(line: &str, now_ms: i64) -> Option<i64> {
         .nth(SEARCH_CHARS)
         .map_or(line.len(), |(byte, _)| byte);
     let head = &line[..end];
+    if let Some(iso) = Iso::at_start(head) {
+        return build(iso.year, iso.month, iso.day, iso.hms, iso.millis, iso.zone);
+    }
     let formats = &*FORMATS;
 
     if let Some(c) = formats.iso.captures(head) {
@@ -165,6 +168,88 @@ fn epoch_to_ms(number: i64, fraction_ms: i64) -> i64 {
         100_000_000_000..100_000_000_000_000 => number,
         100_000_000_000_000..100_000_000_000_000_000 => number / 1000,
         _ => number / 1_000_000,
+    }
+}
+
+/// An ISO time at the very start of a line, read without the regex: the most common case,
+/// and one a long log has on every line, so `--report` reads it about twice as fast. It reads
+/// what the `iso` pattern reads, or nothing (anything else, a character before the year or one
+/// that isn't ASCII nearby, is left to the pattern). A test holds the two together.
+#[derive(Debug, PartialEq, Eq)]
+struct Iso {
+    year: i64,
+    month: i64,
+    day: i64,
+    hms: [i64; 3],
+    millis: i64,
+    zone: i64,
+    /// Where the pattern's match ends, a space before a missing zone included.
+    end: usize,
+}
+
+impl Iso {
+    fn at_start(head: &str) -> Option<Iso> {
+        let b = head.as_bytes();
+        let number = |at: usize, len: usize| -> Option<i64> {
+            let digits = b.get(at..at + len)?;
+            digits
+                .iter()
+                .all(u8::is_ascii_digit)
+                .then(|| digits.iter().fold(0, |n, d| n * 10 + i64::from(d - b'0')))
+        };
+        let is = |at: usize, set: &[u8]| b.get(at).is_some_and(|c| set.contains(c));
+        // `2026-10-03T08:14:02`, or with `/` and a space.
+        if !(is(4, b"-/") && is(7, b"-/") && is(10, b"T ") && is(13, b":") && is(16, b":")) {
+            return None;
+        }
+        let year = number(0, 4)?;
+        let (month, day) = (number(5, 2)?, number(8, 2)?);
+        let hms = [number(11, 2)?, number(14, 2)?, number(17, 2)?];
+        // The pattern's `\d` and `\s` take Unicode digits and spaces too: leave those to it.
+        if b.iter().skip(19).take(20).any(|c| !c.is_ascii()) {
+            return None;
+        }
+        let mut at = 19;
+        let mut millis = 0;
+        if is(at, b".,") && b.get(at + 1).is_some_and(u8::is_ascii_digit) {
+            let digits = b[at + 1..]
+                .iter()
+                .take(9)
+                .take_while(|c| c.is_ascii_digit())
+                .count();
+            millis = (0..3).fold(0, |n, i| {
+                let digit = if i < digits { b[at + 1 + i] - b'0' } else { 0 };
+                n * 10 + i64::from(digit)
+            });
+            at += 1 + digits;
+        }
+        if is(at, b" \t\n\x0b\x0c\r") {
+            at += 1;
+        }
+        let mut zone = 0;
+        if is(at, b"Z") {
+            at += 1;
+        } else if is(at, b"+-") {
+            let sign = if is(at, b"-") { -1 } else { 1 };
+            let hours = number(at + 1, 2);
+            let (minutes, len) = match (is(at + 3, b":"), number(at + 4, 2)) {
+                (true, Some(minutes)) => (Some(minutes), 6),
+                _ => (number(at + 3, 2), 5),
+            };
+            if let (Some(hours), Some(minutes)) = (hours, minutes) {
+                zone = sign * (hours * 60 + minutes) * 60_000;
+                at += len;
+            }
+        }
+        Some(Iso {
+            year,
+            month,
+            day,
+            hms,
+            millis,
+            zone,
+            end: at,
+        })
     }
 }
 
@@ -316,6 +401,13 @@ pub fn locate(line: &str) -> Option<Stamp> {
         ))
     };
 
+    if let Some(iso) = Iso::at_start(head) {
+        return Some(Stamp {
+            range: 0..head[..iso.end].trim_end().len(),
+            date: format!("{}-{}-{}", &head[0..4], &head[5..7], &head[8..10]),
+            clock: head[11..19].to_string(),
+        });
+    }
     if let Some(c) = formats.iso.captures(head) {
         let date = format!("{}-{}-{}", &c[1], &c[2], &c[3]);
         return Some(Stamp {
@@ -642,5 +734,63 @@ mod tests {
     fn multibyte_text_does_not_break_the_cut() {
         let text = format!("{} 2026-10-03 08:14:02", "ä".repeat(120));
         assert_eq!(parse(&text, NOW), None);
+    }
+
+    /// What the `iso` pattern reads from `head`, in the form `Iso::at_start` gives it.
+    fn by_pattern(head: &str) -> Option<Iso> {
+        let c = FORMATS.iso.captures(head)?;
+        Some(Iso {
+            year: num(&c, 1)?,
+            month: num(&c, 2)?,
+            day: num(&c, 3)?,
+            hms: [num(&c, 4)?, num(&c, 5)?, num(&c, 6)?],
+            millis: fraction(&c, 7),
+            zone: c.get(8).map_or(Some(0), |z| zone_ms(z.as_str()))?,
+            end: c.get(0)?.end(),
+        })
+    }
+
+    #[test]
+    fn the_quick_iso_reader_reads_what_the_pattern_reads() {
+        let mut lines: Vec<String> = [
+            "2026-10-03T08:14:02.113Z x",
+            "2026-10-03 08:14:02,113 INFO x",
+            "2026-10-03 08:14:02 INFO x",
+            "2026-10-03 08:14:02",
+            "2026/10/03 08:14:02 [error] x",
+            "2026-10-03T08:14:02+02:00 x",
+            "2026-10-03T08:14:02 +0200 x",
+            "2026-10-03T08:14:02-05:30",
+            "2026-10-03T08:14:02+02:0 x",
+            "2026-10-03T08:14:02+02:",
+            "2026-10-03T08:14:02.5",
+            "2026-10-03T08:14:02.1234567891234 x",
+            "2026-10-03T08:14:02. x",
+            "2026-10-03T08:14:02.\u{0661}23 x",
+            "2026-10-03T08:14:02\u{a0}Z x",
+            "2026-10-03T08:14:02\tZ",
+            "2026-13-03 08:14:02 x",
+            "2026-10-03 25:14:02 x",
+            "2026-10-03X08:14:02 x",
+            "20261-10-03 08:14:02 x",
+            "[2026-10-03 08:14:02] x",
+            "2026-10-03 08:14",
+            "",
+        ]
+        .map(String::from)
+        .to_vec();
+        let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/examples");
+        for entry in std::fs::read_dir(examples).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap_or_default();
+            lines.extend(text.lines().map(String::from));
+        }
+        let mut read = 0;
+        for line in &lines {
+            if let Some(quick) = Iso::at_start(line) {
+                read += 1;
+                assert_eq!(Some(quick), by_pattern(line), "{line:?}");
+            }
+        }
+        assert!(read > 1000, "the examples have ISO lines: {read}");
     }
 }
