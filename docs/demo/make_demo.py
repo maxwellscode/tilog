@@ -188,6 +188,8 @@ def record(binary):
         snap(1.2, 0.5)
         keys("C-g"); snap(3.0, 0.8)                  # Ctrl+G: lines, errors and warnings per tile
         keys("q")
+        keys("E", literal=True); snap(2.6, 0.8)      # E: the errors since the start, by kind
+        keys("q")
         type_command("markers"); snap(2.6, 0.5)      # :markers: every marker, Enter jumps to it
         stills["markers"] = len(frames) - 1
         keys("q"); keys("q"); snap(1.0, 0.5)         # back to the overview
