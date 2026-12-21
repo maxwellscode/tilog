@@ -110,6 +110,10 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
                 "Ctrl+G",
                 "log volume box: lines, bytes, the time they span and each filter's share of the log as a bar, for every tile of the tab (every source on the overview). :stats 30min counts only the last 30 minutes; r re-evaluates, f follows the log",
             ),
+            (
+                "E",
+                "errors box: the error entries of the source by kind, the most frequent first, with the first and last time. :errors 24h or :errors #deploy.. for part of the log; Enter filters for a kind, r re-evaluates",
+            ),
         ],
     ),
     (

@@ -172,6 +172,10 @@ The line between two tiles can also be dragged with the mouse; a double click ev
 The log volume box: how much log every tile of the tab makes (every source on the overview).
 See \fB:stats\fR.
 .TP
+.B E
+The errors box: the errors of the tab's source by kind (every source on the overview).
+See \fB:errors\fR.
+.TP
 .B Enter
 On the overview, open the selected source in its tab.
 .TP
@@ -291,6 +295,20 @@ the lines from it on count, \fB:stats 08:10\fR or \fB:stats #deploy\fR, or those
 second one, \fB:stats 08:10..08:40\fR or \fB:stats #deploy..#verify\fR (see \fB:marker\fR).
 A range is read as written; the title of the box shows the time of each marker, so a range the
 wrong way round is easy to see. A time with a date is one word: \fB2026\-10\-03T08:10\fR.
+.TP
+\fB:errors\fR [\fI24h\fR|\fIfrom\fR[\fB..\fIto\fR]]
+Open the errors box (\fBE\fR): the error entries of the tab's source (on the overview, of
+every source) by kind, the most frequent first, each with how many there were and the time of
+the first and the last. Two entries are of one kind when their message is the same once the
+timestamp is left out and every word with a digit in it (an id, a count, a duration, an
+address) is read as \fB#\fR: \fBPayment failed for order #\fR. The first line under the entry
+that is not a stack frame, usually the exception, is part of the kind, so a timeout and a
+refused connection are two kinds. It takes the same windows as \fB:stats\fR:
+\fB:errors 24h\fR, \fB:errors #deploy..\fR. \fBj\fR and \fBk\fR choose a kind; \fBEnter\fR
+opens a filter tile for it (on every source from the overview) to read its entries;
+\fBr\fR re-evaluates and \fBq\fR closes the box. Over ssh, docker and kube, the errors are
+those of the lines held (the newest 32 MiB); the title then says \fBloaded part\fR, as the
+log volume box does.
 .TP
 .B :sync
 Every other source shows the moment of the marked line (where \fB]\fR, \fBn\fR or \fB:goto\fR

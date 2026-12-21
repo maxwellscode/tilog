@@ -140,6 +140,7 @@ impl App {
             Command::Offset(ms) => self.offset(ms),
             Command::Sync => self.sync(),
             Command::Stats(window) => self.stats(window),
+            Command::Errors(window) => self.errors(window),
             Command::Marker { name, at } => self.set_marker(name, at),
             Command::ClearMarker(name) => self.clear_marker(name),
             Command::Markers => self.open_markers_box(),

@@ -1,0 +1,158 @@
+//! Drawing the errors box (`E`, `:errors`): one row per kind of error, the most frequent first,
+//! with how many there were and when the first and the last one happened.
+//!
+//! ```text
+//! ┌ Errors · api · all lines · 15 errors ───────────────────────────────────┐
+//! │count  first     last      kind                                         │
+//! │   12  08:16:51  11:02:13  PaymentService: Payment failed for order # · │
+//! │    3  09:40:00  09:41:12  db: timeout after #                          │
+//! └ Enter filter · r re-evaluate · q close ────────────────────────────────┘
+//! ```
+
+use super::style;
+use super::text::{ellipsize_end, thousands};
+use crate::app::{App, BORDER_ROWS};
+use crate::command::StatsWindow;
+use crate::tile::{ErrorKind, Stamp, span_text};
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::style::{Style, Stylize};
+use ratatui::text::Line;
+use ratatui::widgets::{Block, Clear, Paragraph};
+
+/// Rows that are not kinds: the column names.
+const HEADER_ROWS: u16 = 1;
+/// The narrowest the kind column gets before the box is as wide as the screen allows.
+const MIN_KIND: usize = 30;
+
+impl App {
+    pub(super) fn render_errors_box(&self, frame: &mut Frame) {
+        let Some(errors_box) = &self.errors_box else {
+            return;
+        };
+        let screen = frame.area();
+        // Centered over the tiles; the tab bar and the status line stay uncovered.
+        let room = Rect::new(
+            screen.x,
+            screen.y + 1,
+            screen.width,
+            screen.height.saturating_sub(2),
+        );
+        let summary = &errors_box.summary;
+        let window = match &errors_box.window {
+            StatsWindow::All => "all lines".to_string(),
+            StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
+            StatsWindow::Between(between) => self.range_text(between),
+        };
+        let scope = errors_box.scope.as_deref().unwrap_or("every source");
+        let note = if summary.scanning {
+            " · scanning: r"
+        } else if summary.partial {
+            " · loaded part"
+        } else {
+            ""
+        };
+        let count = match summary.entries() {
+            1 => "1 error".to_string(),
+            n => format!("{} errors", thousands(n)),
+        };
+        let title = format!(" Errors · {scope} · {window} · {count}{note} ");
+
+        // With more than one day among the times, each says its day too.
+        let days = summary
+            .kinds
+            .iter()
+            .flat_map(|kind| [&kind.first.date, &kind.last.date])
+            .collect::<std::collections::BTreeSet<_>>();
+        let with_day = days.len() > 1;
+        let when = |stamp: &Stamp| {
+            if with_day && !stamp.date.is_empty() {
+                format!("{} {}", stamp.date, stamp.clock)
+            } else {
+                stamp.clock.clone()
+            }
+        };
+        let rows: Vec<[String; 4]> = summary
+            .kinds
+            .iter()
+            .map(|kind: &ErrorKind| {
+                [
+                    thousands(kind.count),
+                    when(&kind.first),
+                    when(&kind.last),
+                    kind.message.clone(),
+                ]
+            })
+            .collect();
+        let widest = |column: usize, header: &str| {
+            rows.iter()
+                .map(|row| row[column].chars().count())
+                .max()
+                .unwrap_or(0)
+                .max(header.chars().count())
+        };
+        let (count_w, first_w, last_w) =
+            (widest(0, "count"), widest(1, "first"), widest(2, "last"));
+        let fixed = count_w + first_w + last_w + 6;
+        let max_inner = usize::from(room.width.saturating_sub(4 + BORDER_ROWS));
+        let kind_w = widest(3, "kind")
+            .min(max_inner.saturating_sub(fixed))
+            .max(MIN_KIND.min(max_inner.saturating_sub(fixed)));
+        let keys = " Enter filter · r re-evaluate · q close ";
+        let inner = (fixed + kind_w)
+            .max(title.chars().count() + 2)
+            .max(keys.chars().count() + 2);
+        let width = u16::try_from(inner)
+            .unwrap_or(u16::MAX)
+            .saturating_add(BORDER_ROWS)
+            .min(room.width);
+
+        // The kinds, then a line for the ones beyond the limit; a line if there are none.
+        let mut extra: Vec<String> = Vec::new();
+        if summary.kinds.is_empty() {
+            extra.push("no error entries in these lines".to_string());
+        }
+        if summary.others > 0 {
+            extra.push(format!("{} more of other kinds", thousands(summary.others)));
+        }
+        let wanted = rows.len() + extra.len();
+        let wanted = u16::try_from(wanted).unwrap_or(u16::MAX);
+        let height = (wanted + HEADER_ROWS + BORDER_ROWS).min(room.height);
+        let area = Rect::new(
+            room.x + (room.width - width) / 2,
+            room.y + (room.height - height) / 2,
+            width,
+            height,
+        );
+
+        // The list scrolls to keep the highlighted kind in view.
+        let visible = usize::from(height.saturating_sub(HEADER_ROWS + BORDER_ROWS));
+        let selected = errors_box.selected.min(rows.len().saturating_sub(1));
+        let top = (selected + 1).saturating_sub(visible);
+        let cells = |count: &str, first: &str, last: &str, kind: &str| {
+            format!(
+                "{count:>count_w$}  {first:<first_w$}  {last:<last_w$}  {}",
+                ellipsize_end(kind, kind_w)
+            )
+        };
+        let mut text = vec![Line::from(cells("count", "first", "last", "kind")).dark_gray()];
+        for (index, row) in rows.iter().enumerate().skip(top).take(visible) {
+            let line = Line::from(cells(&row[0], &row[1], &row[2], &row[3]));
+            text.push(if index == selected {
+                line.style(style::SELECTED_ROW)
+            } else {
+                line
+            });
+        }
+        for line in extra {
+            text.push(Line::from(line).dark_gray());
+        }
+
+        let block = Block::bordered()
+            .title(title)
+            .title_bottom(Line::from(keys).dark_gray())
+            .border_style(Style::new().cyan());
+        frame.render_widget(Clear, area);
+        frame.render_widget(Paragraph::new(text).block(block), area);
+    }
+}

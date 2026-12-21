@@ -101,6 +101,8 @@ impl App {
             KeyCode::Char('g') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.stats(StatsWindow::All)
             }
+            // The errors of the log by kind, for the weekly look at what went wrong.
+            KeyCode::Char('E') => self.errors(StatsWindow::All),
             KeyCode::Char('g') | KeyCode::Home => {
                 self.with_target(Tile::jump_to_start);
             }

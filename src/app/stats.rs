@@ -47,13 +47,8 @@ impl App {
             self.error(NO_SOURCE);
             return;
         }
-        let tile_window = match window {
-            StatsWindow::All => Window::All,
-            StatsWindow::Last(ms) => Window::Last(ms),
-            StatsWindow::Between(ref between) => match self.between_times(between) {
-                Some((from, to)) => Window::Between(from, to),
-                None => return,
-            },
+        let Some(tile_window) = self.tile_window(&window) else {
+            return;
         };
         let (scope, rows) = match self.current_source() {
             Some(source) => {
@@ -87,6 +82,19 @@ impl App {
             counted_at: Instant::now(),
             activity: self.activity(),
         });
+    }
+
+    /// The lines a `:stats` or `:errors` window means. `None` (and an error said) when a marker
+    /// in it is not there.
+    pub(super) fn tile_window(&mut self, window: &StatsWindow) -> Option<Window> {
+        Some(match window {
+            StatsWindow::All => Window::All,
+            StatsWindow::Last(ms) => Window::Last(*ms),
+            StatsWindow::Between(between) => {
+                let (from, to) = self.between_times(between)?;
+                Window::Between(from, to)
+            }
+        })
     }
 
     /// Counts the open box again, the same lines, and keeps it following if it was.

@@ -69,7 +69,11 @@ impl App {
             return list;
         }
         // A box has its keys in its own border.
-        if self.stats_box.is_some() || self.markers_box.is_some() || self.sources_box.is_some() {
+        if self.stats_box.is_some()
+            || self.errors_box.is_some()
+            || self.markers_box.is_some()
+            || self.sources_box.is_some()
+        {
             return Vec::new();
         }
 

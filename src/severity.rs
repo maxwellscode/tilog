@@ -32,6 +32,10 @@ const WARNING_PATTERN: &str = concat!(
     r#"|"\s4\d\d\s"#,
 );
 
+/// The same pattern, to find where the level is in a line.
+static SEVERE_AT: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(PATTERN).expect("the severity pattern is valid"));
+
 static SEVERE: LazyLock<Highlight> =
     LazyLock::new(|| Highlight::new(PATTERN, true, false).expect("the severity pattern is valid"));
 
@@ -49,6 +53,12 @@ pub fn errors() -> &'static Highlight {
 pub enum Level {
     Error,
     Warning,
+}
+
+/// Where the first mark of an error in `line` ends (`ERROR`, `level=error`, a 5xx status): what
+/// follows it is usually the message.
+pub fn error_mark_end(line: &str) -> Option<usize> {
+    SEVERE_AT.find(line).map(|found| found.end())
 }
 
 /// The level of `line`: an error wins over a warning, and most lines are neither.

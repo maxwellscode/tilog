@@ -13,7 +13,7 @@ use crate::when::When;
 use super::{Content, Tile};
 
 /// Rows fetched per step, so a filter over a huge file is read in pieces.
-const CHUNK: usize = 4096;
+pub(super) const CHUNK: usize = 4096;
 
 /// Which lines `:stats` counts.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -108,13 +108,7 @@ fn count(
                 continue;
             };
             let newest = *newest.get_or_insert(time);
-            let (start, stop) = match window {
-                Window::All => (None, None),
-                Window::Last(ms) => (Some(newest - ms), None),
-                Window::Between(from, to) => {
-                    (Some(from.resolve(newest)), to.map(|to| to.resolve(newest)))
-                }
-            };
+            let (start, stop) = window_bounds(window, newest);
             // The newest time that counts: the end of the window, or the newest line.
             let top = stop.map_or(newest, |stop| stop.min(newest));
             if let Some(start) = start.filter(|&start| time < start) {
@@ -155,6 +149,15 @@ fn count(
     Counted {
         stats,
         covered: false,
+    }
+}
+
+/// Where `window` starts and stops, given the newest time in the tile: `None` for no limit.
+pub(super) fn window_bounds(window: Window, newest: i64) -> (Option<i64>, Option<i64>) {
+    match window {
+        Window::All => (None, None),
+        Window::Last(ms) => (Some(newest - ms), None),
+        Window::Between(from, to) => (Some(from.resolve(newest)), to.map(|to| to.resolve(newest))),
     }
 }
 

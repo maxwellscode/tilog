@@ -77,6 +77,8 @@ pub enum Command {
     /// How much log the tiles' lines make: all of them, the last ones, or those since the
     /// marker.
     Stats(StatsWindow),
+    /// `:errors`, `E`: the error entries by kind, in the same windows as `:stats`.
+    Errors(StatsWindow),
     /// Set a marker, by default named `marker`: now, or at a time of the log.
     Marker {
         name: Option<String>,
@@ -311,6 +313,19 @@ pub static SPECS: &[Spec] = &[
             [word] => match stats_window(word) {
                 Some(ms) => Some(Command::Stats(StatsWindow::Last(ms))),
                 None => between(word).map(|between| Command::Stats(StatsWindow::Between(between))),
+            },
+            _ => None,
+        },
+    },
+    Spec {
+        names: &["errors"],
+        usage: ":errors [24h | from[..to]]",
+        help: "list the errors by kind, most frequent first: all, the last ones, or from a time or #marker (E). e.g. 24h · #deploy..",
+        build: |args| match args {
+            [] => Some(Command::Errors(StatsWindow::All)),
+            [word] => match stats_window(word) {
+                Some(ms) => Some(Command::Errors(StatsWindow::Last(ms))),
+                None => between(word).map(|between| Command::Errors(StatsWindow::Between(between))),
             },
             _ => None,
         },
@@ -601,9 +616,9 @@ mod tests {
             names(""),
             [
                 "add", "edit", "close", "sources", "overview", "filter", "search", "goto",
-                "follow", "pause", "clear", "group", "marker", "markers", "stats", "sync",
-                "offset", "merge", "copy", "write", "save", "load", "new", "reload", "help",
-                "quit",
+                "follow", "pause", "clear", "group", "marker", "markers", "stats", "errors",
+                "sync", "offset", "merge", "copy", "write", "save", "load", "new", "reload",
+                "help", "quit",
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);

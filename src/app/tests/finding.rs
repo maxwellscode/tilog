@@ -327,3 +327,69 @@ fn clear_empties_the_view_and_close_filters_closes_the_filter_tiles() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-errors-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("app.log");
+    let mut content = String::new();
+    for i in 0..5 {
+        content +=
+            &format!("2026-10-03 08:0{i}:00 ERROR PaymentService: Payment failed for order {i}\n");
+    }
+    content += "2026-10-03 08:06:00 ERROR db: pool exhausted after 30s\n";
+    content += "2026-10-03 08:07:00 INFO all good\n";
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 7) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let press = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+
+    press(&mut app, KeyCode::Char('E'));
+    let open = app.errors_box.as_ref().expect("E opens the box");
+    let kinds: Vec<(&str, u64)> = open
+        .summary
+        .kinds
+        .iter()
+        .map(|kind| (kind.message.as_str(), kind.count))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("PaymentService: Payment failed for order #", 5),
+            ("db: pool exhausted after #", 1)
+        ]
+    );
+
+    // The second kind, then Enter: a filter tile for it, and the box is gone.
+    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Enter);
+    assert!(app.errors_box.is_none());
+    let filters: Vec<String> = app.sources[0]
+        .tiles()
+        .iter()
+        .filter_map(|tile| tile.filter().map(|filter| filter.label().to_string()))
+        .collect();
+    assert_eq!(filters, ["db: pool exhausted after"]);
+
+    // A window: only the last 3 minutes.
+    app.run_command_line("errors 3m");
+    let open = app.errors_box.as_ref().unwrap();
+    assert_eq!(open.summary.entries(), 2, "08:04 and 08:06, from 08:04 on");
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.errors_box.is_none());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

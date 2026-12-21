@@ -13,6 +13,7 @@ mod areas;
 mod ask;
 mod commands;
 mod copy;
+mod errors;
 mod keys;
 mod manager;
 pub(super) mod marker;
@@ -28,6 +29,7 @@ mod ui;
 
 use self::areas::Areas;
 use self::ask::Replace;
+use self::errors::ErrorsBox;
 use self::keys::Prompt;
 use self::manager::SourcesBox;
 use self::recall::Recall;
@@ -214,6 +216,8 @@ pub struct App {
     sources_box: Option<SourcesBox>,
     /// The log volume box (Ctrl+G, `:stats`), while it is open.
     stats_box: Option<StatsBox>,
+    /// The errors box (`E`), while it is open.
+    errors_box: Option<ErrorsBox>,
     /// How far the help screen is scrolled.
     help_scroll: usize,
     quit: bool,
@@ -255,6 +259,7 @@ impl App {
             show_help: false,
             sources_box: None,
             stats_box: None,
+            errors_box: None,
             drag_at: None,
             grid: Grid::default(),
             drag_steps: 0,

@@ -57,6 +57,11 @@ The first public version.
   costs in storage. It counts the error and warning lines too (a stack trace with its entry),
   and they are the red and orange start of each bar (none is a gray `0`). The box is as wide as its longest name
   needs.
+- `E` / `:errors [24h]`: the error entries of the source (every source on the overview) by
+  kind, the most frequent first, with how many and the first and last time. Ids, counts and
+  other words with a digit are read as `#`, so `Payment failed for order 10501` and `...10502`
+  are one kind; the exception under an entry is part of its kind. Same windows as `:stats`;
+  Enter opens a filter tile for the kind.
 - `:marker deploy` sets a named moment, such as a phase of a rollout (`:marker deploy 08:16` at
   a time of the log; a bare `:marker` is called `marker`). Written `#deploy`, it stands where a
   time could: `:goto #deploy`, `:stats #deploy`, and for a phase `:stats #deploy..#verify` and

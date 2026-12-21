@@ -6,6 +6,8 @@
 
 mod content;
 mod entry;
+mod errors;
+pub use errors::{ErrorKind, ErrorSummary, Stamp, filter_text};
 mod frozen;
 mod login;
 mod rows;
