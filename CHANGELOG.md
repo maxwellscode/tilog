@@ -86,7 +86,8 @@ The first public version.
 - `:edit` on the merged timeline starts from its tabs (`1 3`) and builds it again from the tabs
   given, with its filters.
 - The errors box scrolls like a tile: `Space`/`b` a page, `d`/`u` half of one, the wheel, and a
-  click to choose a kind (a second click filters for it).
+  click to choose a kind (a second click filters for it); `h`/`l` scroll a long kind sideways.
+- `:save` picked from the menu starts from the name of the session that is open.
 - `#` lists the markers in `:errors` and `:report` too. What each command takes is part of the
   command table, so a new command that takes a time gets the list without being added to it.
 - `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its

@@ -596,6 +596,12 @@ fn a_merged_timeline_is_named_with_the_tabs_it_is_made_of() {
         "the tab says it too"
     );
 
+    // Moved with J/K, a source takes its tab number into the name; the timeline keeps it.
+    app.move_source(0, true);
+    assert_eq!(app.name_of(&app.sources[timeline]), "merged[2,3]");
+    app.move_source(1, false);
+    assert_eq!(app.name_of(&app.sources[timeline]), "merged[1,3]");
+
     // Closing the first source moves the numbers along.
     app.tab = 0;
     app.selected = 0;

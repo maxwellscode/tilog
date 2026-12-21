@@ -39,6 +39,9 @@ pub(in crate::app) struct ErrorsView {
     /// The first kind in view, and how many fit.
     pub top: usize,
     pub visible: usize,
+    /// How far the kinds are scrolled sideways, and the farthest they go.
+    pub shift: usize,
+    pub max_shift: usize,
 }
 
 impl App {
@@ -143,9 +146,14 @@ impl App {
         let kind_w = widest(4, "kind")
             .min(max_inner.saturating_sub(fixed))
             .max(MIN_KIND.min(max_inner.saturating_sub(fixed)));
+        // A kind too long for its column scrolls sideways, as a line in a tile does.
+        let max_shift = widest(4, "kind").saturating_sub(kind_w);
+        let shift = errors_box.shift.min(max_shift);
         // With nothing listed, nothing to filter for and no columns to name.
         let keys = if rows.is_empty() {
             " r re-evaluate · q close "
+        } else if max_shift > 0 {
+            " ↑/↓ select · ←/→ sideways · Enter filter · r re-evaluate · q close "
         } else {
             " ↑/↓ select · Enter filter · r re-evaluate · q close "
         };
@@ -184,8 +192,14 @@ impl App {
             .top
             .min(selected)
             .max((selected + 1).saturating_sub(visible));
-        let cells = |row: [&str; 5]| {
+        let cells = |row: [&str; 5], shift: usize| {
             let [count, first, last, source, kind] = row;
+            // Scrolled sideways, a `…` at the start says there is more to the left.
+            let kind = if shift == 0 {
+                kind.to_string()
+            } else {
+                format!("…{}", kind.chars().skip(shift + 1).collect::<String>())
+            };
             let source = if overview {
                 format!("{source:<width$}", width = source_w)
             } else {
@@ -193,15 +207,16 @@ impl App {
             };
             format!(
                 "{count:>count_w$}  {first:<first_w$}  {last:<last_w$}  {source}{}",
-                ellipsize_end(kind, kind_w)
+                ellipsize_end(&kind, kind_w)
             )
         };
         let mut text = Vec::new();
         if !rows.is_empty() {
-            text.push(Line::from(cells(["count", "first", "last", "source", "kind"])).dark_gray());
+            let header = cells(["count", "first", "last", "source", "kind"], 0);
+            text.push(Line::from(header).dark_gray());
         }
         for (index, row) in rows.iter().enumerate().skip(top).take(visible) {
-            let line = Line::from(cells(row.each_ref().map(String::as_str)));
+            let line = Line::from(cells(row.each_ref().map(String::as_str), shift));
             text.push(if index == selected {
                 line.style(style::SELECTED_ROW)
             } else {
@@ -219,6 +234,8 @@ impl App {
             first_row: area.y + 1 + header_rows,
             top,
             visible,
+            shift,
+            max_shift,
         })
     }
 }

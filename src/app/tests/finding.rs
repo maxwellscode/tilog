@@ -499,7 +499,12 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
         "cobalt", "dune", "ember", "fjord", "garnet", "harbor", "indigo", "jasper", "krypton",
         "lagoon", "marble", "nickel",
     ];
-    let mut content = String::new();
+    // One more, far too long for its column.
+    let long = format!(
+        "ERROR {} end of the long one",
+        "very long message ".repeat(8)
+    );
+    let mut content = format!("2026-10-03 08:01:00 {long}\n");
     for (i, word) in words.iter().enumerate() {
         let times = if i == 0 { 3 } else { 1 };
         for _ in 0..times {
@@ -511,7 +516,7 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
     app.add_path(path.to_str().unwrap()).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 42) {
+    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 43) {
         assert!(
             std::time::Instant::now() < deadline,
             "the lines never arrived"
@@ -537,8 +542,21 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
 
     press(&mut app, KeyCode::Char('E'));
     let view = app.errors_view(screen).unwrap();
-    assert_eq!(app.errors_box.as_ref().unwrap().summary.kinds.len(), 40);
-    assert!(view.visible < 40, "more kinds than fit");
+    assert_eq!(app.errors_box.as_ref().unwrap().summary.kinds.len(), 41);
+    assert!(view.visible < 41, "more kinds than fit");
+
+    // l and h scroll the kinds sideways, as far as the long one goes, and back.
+    assert!(view.max_shift > 0);
+    press(&mut app, KeyCode::Char('l'));
+    assert_eq!(app.errors_view(screen).unwrap().shift, 8);
+    for _ in 0..50 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    assert_eq!(app.errors_view(screen).unwrap().shift, view.max_shift);
+    for _ in 0..50 {
+        press(&mut app, KeyCode::Char('h'));
+    }
+    assert_eq!(app.errors_view(screen).unwrap().shift, 0);
 
     // Space: a page on; b: back. G and g: the ends.
     press(&mut app, KeyCode::Char(' '));
@@ -546,8 +564,8 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
     press(&mut app, KeyCode::Char('b'));
     assert_eq!(selected(&app), 0);
     press(&mut app, KeyCode::Char('G'));
-    assert_eq!(selected(&app), 39);
-    assert_eq!(app.errors_view(screen).unwrap().top, 40 - view.visible);
+    assert_eq!(selected(&app), 40);
+    assert_eq!(app.errors_view(screen).unwrap().top, 41 - view.visible);
     press(&mut app, KeyCode::Char('g'));
     assert_eq!(selected(&app), 0);
 

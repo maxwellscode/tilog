@@ -13,6 +13,9 @@ use crate::command::{Command, StatsWindow};
 use crate::filter::FilterSpec;
 use crate::kinds::{ErrorSummary, filter_text};
 
+/// How many characters `h`/`l` scroll the kinds sideways.
+const SIDEWAYS: usize = 8;
+
 /// The errors box, while it is open.
 pub(super) struct ErrorsBox {
     /// Which lines were read: `:errors`, `:errors 24h`, `:errors #deploy..`.
@@ -24,6 +27,8 @@ pub(super) struct ErrorsBox {
     pub selected: usize,
     /// The first kind in view: the list scrolls only to keep the highlighted one in view.
     pub top: usize,
+    /// How many characters the kinds are scrolled sideways.
+    pub shift: usize,
 }
 
 impl App {
@@ -76,12 +81,13 @@ impl App {
             summary,
             selected,
             top: 0,
+            shift: 0,
         });
     }
 
     /// Keys while the box is open: `j`/`k` and the arrows choose, Space and `b` (or the page
-    /// keys) a page at a time, `d`/`u` half of one, Enter filters for the kind, `r` reads again,
-    /// `q`, Esc and `E` close it. As in a tile.
+    /// keys) a page at a time, `d`/`u` half of one, `h`/`l` and the arrows sideways, Enter
+    /// filters for the kind, `r` reads again, `q`, Esc and `E` close it. As in a tile.
     pub(super) fn on_errors_box_key(&mut self, key: KeyEvent, areas: &Areas) {
         let Some(open) = self.errors_box.as_ref() else {
             return;
@@ -100,6 +106,8 @@ impl App {
             }
             KeyCode::Char('d') => self.highlight_kind(row + half, areas),
             KeyCode::Char('u') => self.highlight_kind(row.saturating_sub(half), areas),
+            KeyCode::Char('h') | KeyCode::Left => self.shift_kinds(false, areas),
+            KeyCode::Char('l') | KeyCode::Right => self.shift_kinds(true, areas),
             KeyCode::Char('g') | KeyCode::Home => self.highlight_kind(0, areas),
             KeyCode::Char('G') | KeyCode::End => self.highlight_kind(usize::MAX, areas),
             KeyCode::Char('r') => {
@@ -121,6 +129,8 @@ impl App {
         match mouse.kind {
             MouseEventKind::ScrollDown => self.highlight_kind(row + 1, areas),
             MouseEventKind::ScrollUp => self.highlight_kind(row.saturating_sub(1), areas),
+            MouseEventKind::ScrollLeft => self.shift_kinds(false, areas),
+            MouseEventKind::ScrollRight => self.shift_kinds(true, areas),
             MouseEventKind::Down(MouseButton::Left) => {
                 let at = Position::new(mouse.column, mouse.row);
                 let in_list = view.area.contains(at)
@@ -138,6 +148,21 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Scrolls the kinds sideways by a few characters, as far as the longest one goes.
+    fn shift_kinds(&mut self, right: bool, areas: &Areas) {
+        let Some(view) = self.errors_view(areas.screen) else {
+            return;
+        };
+        let shift = if right {
+            (view.shift + SIDEWAYS).min(view.max_shift)
+        } else {
+            view.shift.saturating_sub(SIDEWAYS)
+        };
+        if let Some(open) = self.errors_box.as_mut() {
+            open.shift = shift;
         }
     }
 

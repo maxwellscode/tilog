@@ -341,7 +341,7 @@ refused connection are two kinds. It takes the same windows as \fB:stats\fR:
 \fB:errors 24h\fR, \fB:errors #deploy..\fR. On the overview a column says which sources
 (by tab number) each kind is in. \fBj\fR and \fBk\fR choose a kind, \fBSpace\fR and \fBb\fR
 a page at a time, \fBg\fR and \fBG\fR the first and the last; the wheel and a click choose
-too. \fBEnter\fR (or a second click) opens a filter tile for it, on the sources it is in, to
+too. \fBh\fR and \fBl\fR scroll a kind too long for the box sideways. \fBEnter\fR (or a second click) opens a filter tile for it, on the sources it is in, to
 read its entries; \fBr\fR re-evaluates and \fBq\fR closes the box. Over ssh, docker and kube, the errors are
 those of the lines held (the newest 32 MiB); the title then says \fBloaded part\fR, as the
 log volume box does.
@@ -382,7 +382,8 @@ An ssh login that asks for a password works with \fBtilog \-\-report\fR in a ter
 Save and restore sessions: which sources are open, their filters, the sizes of their tiles, and
 the tab. Tab after \fB:load \fR lists the saved ones. \fB:new\fR closes everything and starts
 an unnamed session; \fB:new deploy\-0322\fR starts one named so, which \fB:save\fR then
-keeps under that name. The status line says which session is open. Before
+keeps under that name. Picked from the menu, \fB:save\fR starts from the name of the session
+that is open; another name saves a copy. The status line says which session is open. Before
 \fB:new\fR or \fB:load\fR replaces what is open, tilog asks
 \fBsave current session? (y/n, Esc cancels)\fR if that has changes no session holds.
 .TP

@@ -49,6 +49,19 @@ fn new_with_a_name_starts_a_session_of_that_name() {
     assert_eq!(app.session_name.as_deref(), Some(name.as_str()));
     assert!(app.stats_text().starts_with(&format!("{name} · ")));
 
+    // :save picked from the menu starts from it: Enter again saves there.
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    for code in [
+        KeyCode::Char(':'),
+        KeyCode::Char('s'),
+        KeyCode::Char('a'),
+        KeyCode::Tab,
+    ] {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    }
+    assert_eq!(app.prompt.input.text(), format!("save {name}"));
+    app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
+
     // A name that can't be a file is said at once.
     app.run_command_line("new a/b");
     assert_eq!(

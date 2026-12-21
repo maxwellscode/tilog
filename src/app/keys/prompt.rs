@@ -151,10 +151,12 @@ impl App {
     pub(super) fn complete(&mut self, spec: &Spec) {
         let space = if spec.takes_args() { " " } else { "" };
         // `edit` starts from the path it changes: a new path is usually a small change to it.
-        // `write` starts from a name made of the source, the filter and the time.
+        // `write` starts from a name made of the source, the filter and the time. `save` from
+        // the session that is loaded, where it saves: another name saves a copy.
         let path = match spec.name() {
             "edit" => self.edit_text(self.managed_index()).unwrap_or_default(),
             "write" => self.suggested_file(),
+            "save" => self.session_name.clone().unwrap_or_default(),
             _ => String::new(),
         };
         self.prompt

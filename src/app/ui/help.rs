@@ -112,7 +112,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "E",
-                "errors box: the error entries of the source by kind, the most frequent first, with the first and last time. :errors 24h or :errors #deploy.. for part of the log; Enter filters for a kind, r re-evaluates",
+                "errors box: the error entries of the source by kind, the most frequent first, with the first and last time. :errors 24h or :errors #deploy.. for part of the log; Enter filters for a kind, h l scroll a long one sideways, r re-evaluates",
             ),
         ],
     ),
