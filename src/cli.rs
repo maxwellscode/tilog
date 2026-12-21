@@ -14,6 +14,8 @@ pub enum Cli {
         /// `--continue`: start with what was open when tilog last quit.
         resume: bool,
         paths: Vec<String>,
+        /// `--rotated N`: each of `paths` reads that many of its rotated files first.
+        rotated: Option<u32>,
     },
     /// `--report SOURCE`: a summary of the whole log, printed instead of a screen.
     Report(ReportArgs),
@@ -54,7 +56,7 @@ pub fn usage() -> String {
          --continue            Start with what was open when {NAME} last quit\n    \
          -c, --command <CMD>   Follow the output of a command (same as cmd:CMD)\n    \
          --report <SOURCE>     Print a summary of the whole log: lines, warnings, errors by kind\n    \
-         --rotated <N>         With --report, read the N older rotated files first (app.log.1, .2.gz, ...)\n    \
+         --rotated <N>         Read the N older rotated files first (app.log.1, .2.gz, ...)\n    \
          --since, --until <T>  With --report, only that part: 7d, 24h, 2026-12-14, 2026-12-14T06:00\n    \
          -o, --output <FILE>   With --report, write it to FILE\n    \
          -h, --help            Print this help\n    \
@@ -125,8 +127,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
         }
         return Ok(Cli::Report(report));
     }
+    let rotated = report.rotated.take();
     if report != ReportArgs::default() {
-        bail!("--rotated, --since, --until and -o go with --report SOURCE");
+        bail!("--since, --until and -o go with --report SOURCE");
     }
     if resume && session.is_some() {
         bail!("--continue and --session both say what to start with: use one");
@@ -135,6 +138,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli> {
         session,
         resume,
         paths,
+        rotated,
     })
 }
 
@@ -153,7 +157,8 @@ mod tests {
             Cli::Run {
                 session: Some("work".into()),
                 resume: false,
-                paths: vec!["a.log".into(), "b.log".into()]
+                paths: vec!["a.log".into(), "b.log".into()],
+                rotated: None
             }
         );
         assert_eq!(
@@ -161,7 +166,8 @@ mod tests {
             Cli::Run {
                 session: Some("prod".into()),
                 resume: false,
-                paths: vec![]
+                paths: vec![],
+                rotated: None
             }
         );
         assert_eq!(
@@ -169,7 +175,8 @@ mod tests {
             Cli::Run {
                 session: None,
                 resume: false,
-                paths: vec![]
+                paths: vec![],
+                rotated: None
             }
         );
     }
@@ -181,7 +188,8 @@ mod tests {
             Cli::Run {
                 session: None,
                 resume: true,
-                paths: vec!["a.log".into()]
+                paths: vec!["a.log".into()],
+                rotated: None
             }
         );
         assert!(parse_strs(&["--continue", "-s", "work"]).is_err());
@@ -198,7 +206,8 @@ mod tests {
                     "cmd:journalctl -fu app".into(),
                     "ssh:h:/x".into(),
                     "a.log".into()
-                ]
+                ],
+                rotated: None
             }
         );
         assert!(parse_strs(&["-c"]).is_err());

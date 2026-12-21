@@ -220,7 +220,9 @@ pub fn from_command_line(args: &ReportArgs) -> Result<()> {
         .find(|named| named.name == args.source);
     let text = named.map_or(args.source.as_str(), |named| named.spec.as_str());
     let spec = SourceSpec::parse(text)?;
-    let rotated = args.rotated.unwrap_or(0);
+    let rotated = args
+        .rotated
+        .unwrap_or_else(|| named.map_or(0, |named| named.rotated));
     let now = timestamp::now_ms();
     let moment = |text: &Option<String>, option: &str| -> Result<Option<i64>> {
         text.as_deref()

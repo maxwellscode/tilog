@@ -77,6 +77,8 @@ pub enum Command {
     /// How much log the tiles' lines make: all of them, the last ones, or those since the
     /// marker.
     Stats(StatsWindow),
+    /// `:rotated 7`: the source reads that many of its log's rotated files first.
+    Rotated(u32),
     /// `:errors`, `E`: the error entries by kind, in the same windows as `:stats`.
     Errors(StatsWindow),
     /// Set a marker, by default named `marker`: now, or at a time of the log.
@@ -160,6 +162,16 @@ pub static SPECS: &[Spec] = &[
         usage: ":edit <source>",
         help: "change a source's path; its filters stay. e.g. kube:prod/api-7f9c2",
         build: |args| (!args.is_empty()).then(|| Command::Edit(args.join(" "))),
+    },
+    Spec {
+        names: &["rotated"],
+        usage: ":rotated [n]",
+        help: "read the n older files of a rotated log first, then follow it: 7 if not given, 0 for the log alone. e.g. 1 · 7 · 0",
+        build: |args| match args {
+            [] => Some(Command::Rotated(7)),
+            [count] => count.parse().ok().map(Command::Rotated),
+            _ => None,
+        },
     },
     Spec {
         names: &["close"],
@@ -615,10 +627,10 @@ mod tests {
         assert_eq!(
             names(""),
             [
-                "add", "edit", "close", "sources", "overview", "filter", "search", "goto",
-                "follow", "pause", "clear", "group", "marker", "markers", "stats", "errors",
-                "sync", "offset", "merge", "copy", "write", "save", "load", "new", "reload",
-                "help", "quit",
+                "add", "edit", "rotated", "close", "sources", "overview", "filter", "search",
+                "goto", "follow", "pause", "clear", "group", "marker", "markers", "stats",
+                "errors", "sync", "offset", "merge", "copy", "write", "save", "load", "new",
+                "reload", "help", "quit",
             ]
         );
         assert_eq!(names("f"), ["filter", "follow"]);

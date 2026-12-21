@@ -41,6 +41,10 @@ pub struct NamedSource {
     pub name: String,
     /// Where it comes from: a path, `ssh:host:/path`, `docker:name`, `kube:pod`, `cmd:...`.
     pub spec: String,
+    /// How many of the log's rotated files to read first (`app.log.1`, `app.log.2.gz`, ...),
+    /// for a file or an `ssh:` file: in the screen as `:rotated` does, and in `--report`.
+    #[serde(default)]
+    pub rotated: u32,
 }
 
 #[derive(Debug, Deserialize)]

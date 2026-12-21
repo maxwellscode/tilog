@@ -68,6 +68,9 @@ The first public version.
   reads the older logrotate files first (`app.log.7.gz` ... `app.log.1`), `--since 7d` and
   `--until` take part of it, `-o FILE` writes it to a file. Over ssh it runs `cat` and
   `gzip -dcf` on the host.
+- `:rotated [7]` (and `--rotated 7`, or `rotated = 7` on a named source in the config): a file
+  or an `ssh:` file reads the end of its rotated files first, then follows the log, so just
+  after a rotation the end of yesterday is still there. Sessions keep it.
 - `:marker deploy` sets a named moment, such as a phase of a rollout (`:marker deploy 08:16` at
   a time of the log; a bare `:marker` is called `marker`). Written `#deploy`, it stands where a
   time could: `:goto #deploy`, `:stats #deploy`, and for a phase `:stats #deploy..#verify` and

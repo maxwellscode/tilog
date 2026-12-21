@@ -19,11 +19,18 @@ impl App {
     ///
     /// A log that is already open is not opened again: that one is selected instead.
     pub fn add_path(&mut self, text: &str) -> Result<Added> {
+        self.add_path_with(text, None)
+    }
+
+    /// Like `add_path`, with `rotated` of the log's rotated files read first (`--rotated`);
+    /// `None` takes the number from the configuration, if it names the source.
+    pub fn add_path_with(&mut self, text: &str, rotated: Option<u32>) -> Result<Added> {
         let named = self.named_sources.iter().find(|source| source.name == text);
         let (spec, name) = match named {
             Some(named) => (named.spec.as_str(), Some(named.name.as_str())),
             None => (text, None),
         };
+        let rotated = rotated.unwrap_or_else(|| named.map_or(0, |named| named.rotated));
 
         // Before the limit is checked: asking for something that is open is fine when full.
         let identity = Source::identity_of(spec)?;
@@ -41,7 +48,7 @@ impl App {
             );
         }
 
-        self.sources.push(Source::open_named(spec, name)?);
+        self.sources.push(Source::open_with(spec, name, rotated)?);
         self.selected = self.sources.len() - 1;
         Ok(Added::New)
     }

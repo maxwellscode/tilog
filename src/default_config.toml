@@ -185,6 +185,7 @@ italic = true
 # [[source]]
 # name = "prod-api"
 # spec = "ssh:deploy@prod-1:/var/log/tomcat/catalina.out"
+# rotated = 7          # also read catalina.out.1 ... .7.gz first (logrotate); see --report
 #
 # [[source]]
 # name = "api-pod"

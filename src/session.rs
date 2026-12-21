@@ -48,6 +48,10 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct SourceState {
     /// A file path, or `ssh:host:/path`, `docker:name`, `kube:pod`, `cmd:...`.
@@ -55,6 +59,9 @@ pub struct SourceState {
     /// A label chosen in the configuration, if any.
     #[serde(default)]
     pub name: Option<String>,
+    /// How many of the log's rotated files are read first (`:rotated`); 0 writes nothing.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotated: u32,
     /// Clock offset in milliseconds, for merging with other sources.
     #[serde(default)]
     pub offset_ms: i64,
@@ -186,6 +193,7 @@ mod tests {
                 SourceState {
                     path: "/var/log/tomcat/catalina.out".into(),
                     name: None,
+                    rotated: 0,
                     offset_ms: 7_200_000,
                     focus: 2,
                     group: r"^\d{2}-\w{3}-\d{4}".into(),
@@ -222,6 +230,7 @@ mod tests {
                 SourceState {
                     path: "ssh:prod-2:/var/log/nginx/access.log".into(),
                     name: Some("edge".into()),
+                    rotated: 7,
                     offset_ms: 0,
                     focus: 0,
                     group: "off".into(),

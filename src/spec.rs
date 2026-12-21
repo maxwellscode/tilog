@@ -61,6 +61,14 @@ enum Kind {
     Gzip {
         path: String,
     },
+    /// A log rotated by logrotate, with `older` of its older files read first (`app.log.1`,
+    /// `app.log.2.gz`, ...), here or over ssh on `host`. Only as many lines as the tile keeps
+    /// are read from them: just after a rotation, the end of yesterday is still there.
+    Rotated {
+        host: Option<String>,
+        path: String,
+        older: u32,
+    },
 }
 
 /// When a command that ended is started again.
@@ -95,6 +103,54 @@ impl SourceSpec {
             return Ok(Self::Command(CommandSpec { kind }));
         }
         Ok(file_or_gzip(text))
+    }
+
+    /// This log with `older` of its rotated files read first; `0` for the log alone. Only a
+    /// file and an `ssh:` file have rotated files.
+    pub fn with_rotated(self, older: u32) -> Result<Self> {
+        if older == 0 && self.rotated() == 0 {
+            return Ok(self);
+        }
+        let (host, path) = match self {
+            Self::File(path) => (None, path),
+            Self::Command(CommandSpec {
+                kind:
+                    Kind::Ssh { host, path }
+                    | Kind::Rotated {
+                        host: Some(host),
+                        path,
+                        ..
+                    },
+            }) => (Some(host), path),
+            Self::Command(CommandSpec {
+                kind: Kind::Rotated {
+                    host: None, path, ..
+                },
+            }) => (None, path),
+            other => bail!(
+                "rotated files are read for a file or an ssh: file, not {}",
+                other.describe()
+            ),
+        };
+        Ok(match (older, host) {
+            (0, None) => Self::File(path),
+            (0, Some(host)) => Self::Command(CommandSpec {
+                kind: Kind::Ssh { host, path },
+            }),
+            (older, host) => Self::Command(CommandSpec {
+                kind: Kind::Rotated { host, path, older },
+            }),
+        })
+    }
+
+    /// How many rotated files are read first (see `with_rotated`).
+    pub fn rotated(&self) -> u32 {
+        match self {
+            Self::Command(CommandSpec {
+                kind: Kind::Rotated { older, .. },
+            }) => *older,
+            _ => 0,
+        }
     }
 
     /// The text `parse` turns back into this spec.
@@ -231,9 +287,22 @@ impl CommandSpec {
                 .unwrap_or("command")
                 .to_string(),
             Kind::Gzip { path } => path.rsplit('/').next().unwrap_or(path).to_string(),
+            Kind::Rotated { host, path, .. } => {
+                let file = path
+                    .rsplit('/')
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(path);
+                match host {
+                    Some(host) => format!("{host}:{file}"),
+                    None => file.to_string(),
+                }
+            }
         }
     }
 
+    /// The text of the log itself, without its rotated files (they are kept apart, as the
+    /// number of them is in a session).
     pub fn describe(&self) -> String {
         match &self.kind {
             Kind::Ssh { host, path } => format!("ssh:{host}:{path}"),
@@ -257,6 +326,24 @@ impl CommandSpec {
             }
             Kind::Raw { command, .. } => format!("cmd:{command}"),
             Kind::Gzip { path } => path.clone(),
+            Kind::Rotated {
+                host: Some(host),
+                path,
+                ..
+            } => format!("ssh:{host}:{path}"),
+            Kind::Rotated {
+                host: None, path, ..
+            } => path.clone(),
+        }
+    }
+
+    /// The local file a rotated log follows, to tell whether it is open already.
+    pub fn local_path(&self) -> Option<&str> {
+        match &self.kind {
+            Kind::Rotated {
+                host: None, path, ..
+            } => Some(path),
+            _ => None,
         }
     }
 
@@ -326,6 +413,33 @@ impl CommandSpec {
             }
             Kind::Raw { command, .. } => words(&["sh", "-c", command]),
             Kind::Gzip { path } => words(&["gzip", "-dc", "--", path]),
+            // After a reconnect, only what is new: the older files were read the first time.
+            Kind::Rotated {
+                host: Some(host),
+                path,
+                older,
+            } => {
+                let command = match since {
+                    Some(_) => remote_tail_command(path, 0),
+                    None => remote_rotated_command(path, *older, initial_lines),
+                };
+                ssh_argv(host, asking, command)
+            }
+            Kind::Rotated {
+                host: None,
+                path,
+                older,
+            } => match since {
+                Some(_) => words(&["tail", "-n", "0", "-F", "--", path]),
+                None => {
+                    let script = format!(
+                        "{} exec tail -n {initial_lines} -F -- {}",
+                        older_lines_script(path, *older, initial_lines),
+                        shell_quote(path)
+                    );
+                    words(&["sh", "-c", &script])
+                }
+            },
         }
     }
 
@@ -368,6 +482,15 @@ impl CommandSpec {
                 argv
             }
             Kind::Gzip { path } => words(&["gzip", "-dc", "--", path]),
+            Kind::Rotated { host, path, older } => {
+                let rotated = if rotated > 0 { rotated } else { *older };
+                let script =
+                    rotated_script(path, rotated, &format!("cat -- {}", shell_quote(path)));
+                match host {
+                    Some(host) => ssh_argv(host, true, format!("sh -c {}", shell_quote(&script))),
+                    None => words(&["sh", "-c", &script]),
+                }
+            }
             Kind::Raw { .. } => return None,
         })
     }
@@ -392,6 +515,7 @@ impl CommandSpec {
     pub fn ssh_host(&self) -> Option<&str> {
         match &self.kind {
             Kind::Ssh { host, .. } | Kind::Remote { host, .. } => Some(host),
+            Kind::Rotated { host, .. } => host.as_deref(),
             _ => None,
         }
     }
@@ -406,7 +530,10 @@ impl CommandSpec {
 
     /// Keep the command's stdin open (and empty) while it runs. See `remote_tail_command`.
     pub fn keeps_stdin_open(&self) -> bool {
-        matches!(self.kind, Kind::Ssh { .. } | Kind::Remote { .. })
+        matches!(
+            self.kind,
+            Kind::Ssh { .. } | Kind::Remote { .. } | Kind::Rotated { host: Some(_), .. }
+        )
     }
 
     /// Whether a restart replays what was missed (`--since`, see `argv`), so that its first
@@ -507,6 +634,29 @@ fn remote_tail_command(path: &str, lines: usize) -> String {
     format!("sh -c {}", shell_quote(&script))
 }
 
+/// The first part of following a rotated log: if the log has fewer than `lines` lines, the
+/// last lines of its older files make up the rest. Ends with `;`, for what follows it.
+fn older_lines_script(path: &str, older: u32, lines: usize) -> String {
+    let quoted = shell_quote(path);
+    format!(
+        "c=$( (wc -l < {quoted}) 2>/dev/null | tr -d ' '); c=${{c:-0}}; \
+         if [ \"$c\" -lt {lines} ]; then {{ {}; }} | tail -n $(({lines} - c)); fi;",
+        rotated_loop(path, older)
+    )
+}
+
+/// On the remote host, for a rotated log: the end of its older files (see
+/// `older_lines_script`), then `tail -F` as `remote_tail_command` runs it, stopped when the
+/// connection goes.
+fn remote_rotated_command(path: &str, older: u32, lines: usize) -> String {
+    let script = format!(
+        "{} tail -n {lines} -F {} & p=$!; cat >/dev/null; kill $p",
+        older_lines_script(path, older, lines),
+        shell_quote(path)
+    );
+    format!("sh -c {}", shell_quote(&script))
+}
+
 /// A shell script that prints the `rotated` older files of a log rotated by logrotate, the
 /// oldest first (`app.log.7.gz` ... `app.log.1`, each plain or compressed: `gzip -dcf` passes
 /// plain text through), then runs `then` for the log itself. Files that aren't there are
@@ -515,9 +665,14 @@ pub fn rotated_script(path: &str, rotated: u32, then: &str) -> String {
     if rotated == 0 {
         return then.to_string();
     }
+    format!("{}; {then}", rotated_loop(path, rotated))
+}
+
+/// The loop that prints the `older` rotated files of `path`, the oldest first.
+fn rotated_loop(path: &str, older: u32) -> String {
     format!(
-        "p={}; n={rotated}; while [ \"$n\" -gt 0 ]; do for f in \"$p.$n\" \"$p.$n.gz\"; do \
-         if [ -f \"$f\" ]; then gzip -dcf -- \"$f\"; fi; done; n=$((n-1)); done; {then}",
+        "p={}; n={older}; while [ \"$n\" -gt 0 ]; do for f in \"$p.$n\" \"$p.$n.gz\"; do \
+         if [ -f \"$f\" ]; then gzip -dcf -- \"$f\"; fi; done; n=$((n-1)); done",
         shell_quote(path)
     )
 }
@@ -595,6 +750,61 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&output.stdout), "old\nnew\n");
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(rotated_script("/x", 0, "cat -- '/x'"), "cat -- '/x'");
+    }
+
+    #[test]
+    fn a_rotated_log_starts_with_the_end_of_its_older_files() {
+        let dir = std::env::temp_dir().join(format!("tilog-spec-older-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app.log");
+        std::fs::write(dir.join("app.log.2"), "a\nb\n").unwrap();
+        std::fs::write(dir.join("app.log.1"), "c\nd\n").unwrap();
+        std::fs::write(&path, "e\n").unwrap();
+        let path = path.to_string_lossy().into_owned();
+        let run = |lines: usize| {
+            let script = format!(
+                "{} cat -- {}",
+                older_lines_script(&path, 3, lines),
+                shell_quote(&path)
+            );
+            let output = std::process::Command::new("sh")
+                .args(["-c", &script])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&output.stdout).into_owned()
+        };
+        assert_eq!(
+            run(4),
+            "b\nc\nd\ne\n",
+            "3 older lines make 4 with the log's one"
+        );
+        assert_eq!(run(10), "a\nb\nc\nd\ne\n", "all there is");
+        assert_eq!(run(1), "e\n", "the log alone is enough");
+
+        // In a session, the log is kept apart from how many rotated files go with it.
+        let spec = SourceSpec::parse(&path).unwrap().with_rotated(3).unwrap();
+        assert_eq!((spec.describe(), spec.rotated()), (path.clone(), 3));
+        assert_eq!(
+            spec.with_rotated(0).unwrap(),
+            SourceSpec::File(path.clone())
+        );
+        let ssh = SourceSpec::parse("ssh:prod:/var/log/app.log").unwrap();
+        let rotated = ssh.clone().with_rotated(7).unwrap();
+        assert_eq!(rotated.describe(), "ssh:prod:/var/log/app.log");
+        assert_eq!(rotated.with_rotated(0).unwrap(), ssh);
+        assert!(
+            SourceSpec::parse("docker:api")
+                .unwrap()
+                .with_rotated(2)
+                .is_err()
+        );
+        let docker = SourceSpec::parse("docker:api").unwrap();
+        assert_eq!(
+            docker.clone().with_rotated(0).unwrap(),
+            docker,
+            "0 changes nothing"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

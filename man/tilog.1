@@ -87,9 +87,10 @@ is read to the end with little memory. \fISOURCE\fR is a file, a \fB.gz\fR file,
 \fBgzip \-dcf\fR for rotated files) on the host, and ssh may ask for a password as usual.
 .TP
 \fB\-\-rotated\fR \fIN\fR
-With \fB\-\-report\fR: read the \fIN\fR older files of a log rotated by logrotate first, the
+Read the \fIN\fR older files of a log rotated by logrotate first, the
 oldest first: \fBapp.log.\fIN\fR or \fBapp.log.\fIN\fB.gz\fR down to \fBapp.log.1\fR, then
-\fBapp.log\fR. Files that are not there are skipped.
+\fBapp.log\fR. Files that are not there are skipped. On the screen, each source given
+reads them as \fB:rotated\fR does; with \fB\-\-report\fR, all of them are read.
 .TP
 \fB\-\-since\fR, \fB\-\-until\fR \fITIME\fR
 With \fB\-\-report\fR: only the entries from \fITIME\fR on, or before it. A duration counts
@@ -238,6 +239,15 @@ file name adds every file that matches, as the shell would: \fB:add /var/log/ngi
 Point the selected source somewhere else, for example the new pod after a deploy. Its filters,
 sizes and offset stay, and so does its tab number. If the new path can't be opened, nothing
 changes.
+.TP
+\fB:rotated\fR [\fIn\fR]
+The selected source, a file or an \fBssh:\fR file rotated by logrotate, reads its \fIn\fR older
+files first (\fB7\fR if not given), then follows the log as before: \fBapp.log.7.gz\fR ...
+\fBapp.log.1\fR, then \fBapp.log\fR. Only as many lines as a tile keeps are read from them,
+so just after a rotation the end of yesterday is still there; for the whole week, see
+\fB\-\-report\fR. \fB:rotated 0\fR reads the log alone. Sessions keep it, and a named source
+in the config can say it: \fBrotated = 7\fR. Over ssh it runs \fBgzip \-dcf\fR and \fBtail\fR on
+the host.
 .TP
 \fB:close\fR [\fIsource\fR|\fBfilters\fR]
 Close the focused tile (a main tile closes its source), the source given by its tab number or

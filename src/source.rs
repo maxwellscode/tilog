@@ -72,15 +72,16 @@ pub struct Source {
 
 impl Source {
     /// Opens a file, or a command such as `ssh:host:/path`, `docker:name`, `kube:pod`.
-    /// (The app goes through `open_named`, which also takes a name from the configuration.)
+    /// (The app goes through `open_with`, which also takes a name from the configuration.)
     #[cfg(test)]
     pub fn open(text: &str) -> Result<Self> {
-        Self::open_named(text, None)
+        Self::open_with(text, None, 0)
     }
 
-    /// Like `open`, with a chosen label for the tab (from a named source in the config).
-    pub fn open_named(text: &str, name: Option<&str>) -> Result<Self> {
-        let spec = SourceSpec::parse(text)?;
+    /// Like `open`, with a chosen label for the tab (from a named source in the config), and
+    /// `rotated` of the log's rotated files read first.
+    pub fn open_with(text: &str, name: Option<&str>, rotated: u32) -> Result<Self> {
+        let spec = SourceSpec::parse(text)?.with_rotated(rotated)?;
         let (main, derived_name) = match &spec {
             SourceSpec::File(path) => {
                 let name = Path::new(path)
@@ -90,7 +91,7 @@ impl Source {
             }
             SourceSpec::Command(command) => {
                 // A missing compressed file is reported now, like a missing plain one.
-                if let Some(path) = command.gzip_path() {
+                if let Some(path) = command.gzip_path().or(command.local_path()) {
                     fs::metadata(path).with_context(|| format!("cannot open {path}"))?;
                 }
                 (Tile::stream(command.clone(), MAX_LINES), command.name())
@@ -173,6 +174,11 @@ impl Source {
         Ok(identity_of_spec(&SourceSpec::parse(text)?, 0))
     }
 
+    /// How many of the log's rotated files were read first (`:rotated`).
+    pub fn rotated(&self) -> u32 {
+        self.spec.rotated()
+    }
+
     /// Is a question from `ssh` waiting for an answer in this source's tile?
     pub fn is_asking(&self) -> bool {
         self.tiles[0].is_asking()
@@ -206,7 +212,7 @@ impl Source {
 
     /// Rebuilds a source from a saved session: reopens the file and recreates its filter tiles.
     pub fn from_state(state: &SourceState) -> Result<Self> {
-        let mut source = Self::open_named(&state.path, state.name.as_deref())?;
+        let mut source = Self::open_with(&state.path, state.name.as_deref(), state.rotated)?;
         source.group = GroupRule::parse(&state.group)?;
         source.clock_offset_ms = state.offset_ms;
         for tile in &state.filters {
@@ -244,6 +250,7 @@ impl Source {
         SourceState {
             path,
             name: self.custom_name.clone(),
+            rotated: self.spec.rotated(),
             offset_ms: self.clock_offset_ms,
             focus: self.focus,
             group: self.group.describe(),
@@ -453,7 +460,11 @@ fn identity_of_spec(spec: &SourceSpec, id: u64) -> String {
             |_| path.clone(),
             |absolute| absolute.to_string_lossy().into_owned(),
         ),
-        SourceSpec::Command(command) => command.describe(),
+        // A rotated log here is the file it follows.
+        SourceSpec::Command(command) => match command.local_path() {
+            Some(path) => identity_of_spec(&SourceSpec::File(path.to_string()), id),
+            None => command.describe(),
+        },
         SourceSpec::Stdin => "stdin:".to_string(),
         SourceSpec::Merged => format!("merge:{id}"),
     }

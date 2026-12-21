@@ -93,13 +93,21 @@ impl App {
     fn render_source(&self, frame: &mut Frame, source: &Source, areas: &Areas) {
         // The main tile is titled with where the source comes from (the tab already shows the
         // short name). A merged timeline has no single location.
-        let location = if source.is_merged() {
-            source.name()
-        } else {
-            source.path()
+        let location = match (source.is_merged(), source.rotated()) {
+            (true, _) => source.name().to_string(),
+            (false, 0) => source.path().to_string(),
+            (false, 1) => format!("{} + 1 rotated", source.path()),
+            (false, older) => format!("{} + {older} rotated", source.path()),
         };
         for (index, (tile, rect)) in source.tiles().iter().zip(&areas.tiles).enumerate() {
-            self.render_tile(frame, index, tile, location, *rect, index == source.focus());
+            self.render_tile(
+                frame,
+                index,
+                tile,
+                &location,
+                *rect,
+                index == source.focus(),
+            );
         }
     }
 }

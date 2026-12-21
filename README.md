@@ -79,6 +79,7 @@ For a whole week, rotated files included, a report reads everything once and pri
 
 ```sh
 tilog --report ssh:prod:/var/log/app.log --rotated 7 --since 7d -o weekly.txt
+tilog --report prod --since 7d -o weekly.txt   # a named source with rotated = 7 in the config
 ```
 
 ```text

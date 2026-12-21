@@ -78,6 +78,7 @@ fn a_named_source_is_the_same_as_its_spec() {
     app.named_sources.push(NamedSource {
         name: "api".into(),
         spec: "docker:api-container".into(),
+        rotated: 0,
     });
     assert_eq!(app.add_path("docker:api-container").unwrap(), Added::New);
     assert_eq!(app.add_path("api").unwrap(), Added::Existing(0));
@@ -442,4 +443,69 @@ fn offset_rebuilds_the_merged_timeline_at_once_and_keeps_its_filters() {
         "clock offset of log0.log: -90s (:merge and :sync use it)"
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn rotated_reads_the_older_files_first_and_a_session_keeps_it() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-rotated-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("app.log.1"),
+        "2026-12-20 23:59:00 ERROR yesterday\n",
+    )
+    .unwrap();
+    let path = dir.join("app.log");
+    std::fs::write(&path, "2026-12-21 06:25:00 INFO today\n").unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let wait_for = |app: &mut App, lines: u64| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while app
+            .tile_ref(0)
+            .is_none_or(|tile| tile.total_lines() < lines)
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the lines never arrived"
+            );
+            app.pump_sources();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    wait_for(&mut app, 1);
+
+    app.run_command_line("rotated 1");
+    assert_eq!(
+        info_text(&app),
+        "app.log reads 1 rotated file first (:rotated 0 goes back)"
+    );
+    wait_for(&mut app, 2);
+    let lines = app.tile_ref(0).unwrap().snapshot();
+    assert_eq!(
+        lines,
+        [
+            "2026-12-20 23:59:00 ERROR yesterday",
+            "2026-12-21 06:25:00 INFO today"
+        ]
+    );
+    let state = app.snapshot();
+    assert_eq!(
+        (
+            state.sources[0].rotated,
+            state.sources[0].path.ends_with("app.log")
+        ),
+        (1, true),
+        "the log and the number of rotated files, apart"
+    );
+
+    app.run_command_line("rotated 1");
+    assert_eq!(info_text(&app), "app.log reads 1 rotated file already");
+    app.run_command_line("rotated 0");
+    assert_eq!(
+        info_text(&app),
+        "app.log reads its log alone (:rotated 7 reads older files too)"
+    );
+    assert_eq!(app.sources[0].rotated(), 0);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

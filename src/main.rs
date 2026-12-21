@@ -88,6 +88,7 @@ fn main() -> Result<()> {
             session,
             resume,
             paths,
+            rotated,
         } => {
             // A screen can only be drawn on a terminal. Said plainly, instead of failing deep in
             // the terminal setup (and writing its escape codes into a pipe).
@@ -127,7 +128,7 @@ fn main() -> Result<()> {
                     skipped += 1;
                     continue;
                 }
-                if app.add_path(path)? != Added::New {
+                if app.add_path_with(path, rotated)? != Added::New {
                     repeated += 1;
                 }
             }

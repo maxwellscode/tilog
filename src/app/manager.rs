@@ -91,6 +91,39 @@ impl App {
         Ok(message)
     }
 
+    /// `:rotated 7`: the source reads that many of its log's rotated files first, built again
+    /// in its place with its filters, sizes and clock offset. `0` reads the log alone.
+    pub(super) fn set_rotated(&mut self, older: u32) -> Result<String> {
+        let index = self.managed_index();
+        let Some(source) = self.sources.get(index) else {
+            bail!("{NO_SOURCE}");
+        };
+        if source.is_stdin() || source.is_merged() {
+            bail!(
+                "rotated files are read for a file or an ssh: file, not {}",
+                source.name()
+            );
+        }
+        let name = source.name().to_string();
+        if source.rotated() == older {
+            return Ok(format!("{name} reads {} already", files(older)));
+        }
+        let mut state = source.to_state();
+        state.rotated = older;
+        let old_id = source.id();
+        let rebuilt = Source::from_state(&state)?;
+        // Dropping the old source stops its command.
+        self.sources[index] = rebuilt;
+        let mut message = match older {
+            0 => format!("{name} reads its log alone (:rotated 7 reads older files too)"),
+            _ => format!("{name} reads {} first (:rotated 0 goes back)", files(older)),
+        };
+        if let Some(problem) = self.remerge_after_edit(old_id, self.sources[index].id()) {
+            message += &format!(" (the merged timeline kept the old one: {problem})");
+        }
+        Ok(message)
+    }
+
     /// The path `:edit` would change, to start the prompt from: `None` for standard input
     /// and the merged timeline, which have none.
     pub(super) fn editable_path(&self) -> Option<&str> {
@@ -169,5 +202,14 @@ impl App {
             self.tab = swapped(open) + 1;
         }
         Some(other)
+    }
+}
+
+/// `1 rotated file`, `7 rotated files`, `its log alone`.
+fn files(older: u32) -> String {
+    match older {
+        0 => "its log alone".to_string(),
+        1 => "1 rotated file".to_string(),
+        n => format!("{n} rotated files"),
     }
 }
