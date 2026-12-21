@@ -1,0 +1,119 @@
+//! The shell commands behind a source: `ssh` with our options, and the scripts run on a remote
+//! host (or locally) to follow a log, a container or a rotated log, and to stop when the
+//! connection goes.
+
+/// `ssh` with the options every source of ours uses, running `remote_command` on `host`.
+///
+/// `-T`: no terminal. `BatchMode`: never ask for a password or a passphrase on the terminal the
+/// screen is drawn on (with `asking`, the question goes to tilog instead: see `askpass`). The
+/// keepalives make a dead connection fail in about 45 s instead of hanging.
+pub(super) fn ssh_argv(host: &str, asking: bool, remote_command: String) -> Vec<String> {
+    let batch = if asking {
+        "BatchMode=no"
+    } else {
+        "BatchMode=yes"
+    };
+    let mut argv: Vec<String> = [
+        "ssh",
+        "-T",
+        "-o",
+        batch,
+        "-o",
+        "ConnectTimeout=10",
+        // Errors only: no "Permanently added ... to the list of known hosts" taken for the
+        // reason a connection ended. Refusals and host key problems are errors and still show.
+        "-o",
+        "LogLevel=ERROR",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+    ]
+    .iter()
+    .map(|word| (*word).to_string())
+    .collect();
+    argv.push(host.to_string());
+    argv.push(remote_command);
+    argv
+}
+
+/// The command run on the remote host for `docker logs -f` or `kubectl logs -f`: the command
+/// itself, with its errors in its output, and a watcher that stops it when the connection
+/// goes. (Without a terminal, nothing else tells a command on the other side that we left.)
+/// The shell ends when the command does, with its exit status.
+///
+/// The watcher's own output goes nowhere: if it kept the output of the shell open, the
+/// connection would stay up after the command had ended, and the failure would never be seen.
+///
+/// The watcher reads the connection through descriptor 3: a command started in the background
+/// by a shell without job control gets `/dev/null` as its standard input, which would make the
+/// watcher believe the connection was gone at once.
+pub(super) fn remote_run_command(command: &[String]) -> String {
+    let words: Vec<String> = command.iter().map(|word| shell_quote(word)).collect();
+    let script = format!(
+        "exec 3<&0; {} 2>&1 & p=$!; (cat <&3; kill $p 2>/dev/null) >/dev/null 2>&1 & wait $p",
+        words.join(" ")
+    );
+    format!("sh -c {}", shell_quote(&script))
+}
+
+/// The command run on the remote host. A bare `tail -F` would keep running there after the
+/// connection is gone (without a terminal nothing tells it to stop until it next writes).
+/// So `tail` is started in the background and a `cat` waits on stdin: when the connection
+/// closes, stdin ends, `cat` returns and the `tail` is killed.
+pub(super) fn remote_tail_command(path: &str, lines: usize) -> String {
+    let script = format!(
+        "tail -n {lines} -F {} & p=$!; cat >/dev/null; kill $p",
+        shell_quote(path)
+    );
+    format!("sh -c {}", shell_quote(&script))
+}
+
+/// The first part of following a rotated log: if the log has fewer than `lines` lines, the
+/// last lines of its older files make up the rest. Ends with `;`, for what follows it.
+pub(super) fn older_lines_script(path: &str, older: u32, lines: usize) -> String {
+    let quoted = shell_quote(path);
+    format!(
+        "c=$( (wc -l < {quoted}) 2>/dev/null | tr -d ' '); c=${{c:-0}}; \
+         if [ \"$c\" -lt {lines} ]; then {{ {}; }} | tail -n $(({lines} - c)); fi;",
+        rotated_loop(path, older)
+    )
+}
+
+/// On the remote host, for a rotated log: the end of its older files (see
+/// `older_lines_script`), then `tail -F` as `remote_tail_command` runs it, stopped when the
+/// connection goes.
+pub(super) fn remote_rotated_command(path: &str, older: u32, lines: usize) -> String {
+    let script = format!(
+        "{} tail -n {lines} -F {} & p=$!; cat >/dev/null; kill $p",
+        older_lines_script(path, older, lines),
+        shell_quote(path)
+    );
+    format!("sh -c {}", shell_quote(&script))
+}
+
+/// A shell script that prints the `rotated` older files of a log rotated by logrotate, the
+/// oldest first (`app.log.7.gz` ... `app.log.1`, each plain or compressed: `gzip -dcf` passes
+/// plain text through), then runs `then` for the log itself. Files that aren't there are
+/// skipped.
+pub fn rotated_script(path: &str, rotated: u32, then: &str) -> String {
+    if rotated == 0 {
+        return then.to_string();
+    }
+    format!("{}; {then}", rotated_loop(path, rotated))
+}
+
+/// The loop that prints the `older` rotated files of `path`, the oldest first.
+fn rotated_loop(path: &str, older: u32) -> String {
+    format!(
+        "p={}; n={older}; while [ \"$n\" -gt 0 ]; do for f in \"$p.$n\" \"$p.$n.gz\"; do \
+         if [ -f \"$f\" ]; then gzip -dcf -- \"$f\"; fi; done; n=$((n-1)); done",
+        shell_quote(path)
+    )
+}
+
+/// Quotes `text` for a POSIX shell: inside single quotes nothing is special, except the single
+/// quote itself, which is written as `'\''`.
+pub fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
