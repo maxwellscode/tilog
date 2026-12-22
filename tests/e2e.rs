@@ -213,11 +213,17 @@ fn an_ssh_password_is_asked_for_in_the_tile() {
     .unwrap();
     fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-    let mut tilog = Tilog::start_with(&scratch, &["ssh:web1:/var/log/app.log"], &[("PATH", &path)]);
-    tilog.wait_for("me@web1's password:");
-    tilog.keys("sesame\r");
-    tilog.wait_for("the log of web1");
-    assert!(!tilog.screen().contains("sesame"), "never shown");
+    for source in [
+        "ssh:web1:/var/log/app.log",
+        "ssh:web1:docker:api",
+        "ssh:web1:cmd:journalctl -f",
+    ] {
+        let mut tilog = Tilog::start_with(&scratch, &[source], &[("PATH", &path)]);
+        tilog.wait_for("me@web1's password:");
+        tilog.keys("sesame\r");
+        tilog.wait_for("the log of web1");
+        assert!(!tilog.screen().contains("sesame"), "never shown");
+    }
 }
 
 #[test]

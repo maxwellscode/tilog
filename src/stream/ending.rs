@@ -27,7 +27,8 @@ pub(super) fn ssh_refusal(why: &str, host: &str) -> Option<Refusal> {
     if !why.starts_with("exit 255") {
         return None;
     }
-    if why.contains("Permission denied") {
+    // With what it tried in brackets, as ssh writes it: a line of the log may say the rest.
+    if why.contains("Permission denied (") {
         return Some(Refusal {
             short: "login refused (wrong password or no key)".to_string(),
             explanation: vec![
@@ -97,9 +98,12 @@ pub(super) fn explain_exit(
         None => (false, "the command vanished".to_string()),
     };
     // Ended by a signal (or by a tool that exits 128 + the signal when it gets one, as docker
-    // does): it was stopped, and its last line of output is a log line, not the reason.
+    // does): it was stopped, and its last line of output is a log line, not the reason. 255 is
+    // no signal: it is how ssh ends when it can't log in or loses the connection.
     let signalled = match status {
-        Some(Ok(status)) => status.signal().is_some() || status.code().is_some_and(|c| c > 128),
+        Some(Ok(status)) => {
+            status.signal().is_some() || status.code().is_some_and(|c| c > 128 && c != 255)
+        }
         _ => false,
     };
     let why = if !last_stderr.is_empty() {

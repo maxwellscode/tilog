@@ -517,6 +517,12 @@ mod tests {
             explain_exit(exited(1 << 8), "", "Error: No such container: api"),
             (false, "exit 1: Error: No such container: api".to_string())
         );
+        // ssh can't log in: its reason is among the output, too, for a command on the host.
+        let refused = "me@web1: Permission denied (publickey).";
+        assert_eq!(
+            explain_exit(exited(255 << 8), "", refused),
+            (false, format!("exit 255: {refused}"))
+        );
         // docker exits 143 when it gets SIGTERM; killed by a signal is the same story.
         assert_eq!(
             explain_exit(exited(143 << 8), "", log_line),
