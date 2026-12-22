@@ -5,6 +5,7 @@
 //!
 //! Like the log volume box, it reads the lines held, once when it opens and again on `r`.
 
+use super::keys::list::ListKey;
 use super::ui::list_box::ListMouse;
 use crate::app::overlay::{BoxKind, Overlay};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
@@ -97,25 +98,29 @@ impl App {
             .errors_view(areas.screen)
             .map_or(1, |view| view.list.visible);
         let (row, half) = (open.selected, (page / 2).max(1));
-        match key.code {
-            KeyCode::Char('q' | 'E') | KeyCode::Esc => self.overlays.close(BoxKind::Errors),
-            KeyCode::Char('j') | KeyCode::Down => self.highlight_kind(row + 1, areas),
-            KeyCode::Char('k') | KeyCode::Up => self.highlight_kind(row.saturating_sub(1), areas),
-            KeyCode::Char(' ' | 'f') | KeyCode::PageDown => self.highlight_kind(row + page, areas),
-            KeyCode::Char('b') | KeyCode::PageUp => {
-                self.highlight_kind(row.saturating_sub(page), areas);
+        let rows = open.summary.kinds.len();
+        match ListKey::of(&key) {
+            Some(ListKey::Move(step)) => {
+                return self.highlight_kind(step.from(row, rows, page), areas);
             }
+            Some(ListKey::Close) => return self.overlays.close(BoxKind::Errors),
+            Some(ListKey::Help) => return self.open_help(),
+            Some(ListKey::Choose) => return self.filter_for_kind(),
+            None => {}
+        }
+        match key.code {
+            // The key that opened the box closes it.
+            KeyCode::Char('E') => self.overlays.close(BoxKind::Errors),
+            // As in a tile: `f` a page too, `d`/`u` half of one, `h`/`l` sideways.
+            KeyCode::Char('f') => self.highlight_kind(row + page, areas),
             KeyCode::Char('d') => self.highlight_kind(row + half, areas),
             KeyCode::Char('u') => self.highlight_kind(row.saturating_sub(half), areas),
             KeyCode::Char('h') | KeyCode::Left => self.shift_kinds(false, areas),
             KeyCode::Char('l') | KeyCode::Right => self.shift_kinds(true, areas),
-            KeyCode::Char('g') | KeyCode::Home => self.highlight_kind(0, areas),
-            KeyCode::Char('G') | KeyCode::End => self.highlight_kind(usize::MAX, areas),
             KeyCode::Char('r') => {
                 let window = open.window.clone();
                 self.errors(window);
             }
-            KeyCode::Enter => self.filter_for_kind(),
             _ => {}
         }
     }

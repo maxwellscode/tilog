@@ -94,6 +94,9 @@ The first public version.
   looks for, its matches and whether it reads the whole log. As in the sources box: Enter focuses
   one in its tab, `a` adds one, `e` changes what it looks for in its place, `d d` closes it and `J`/`K` move
   it.
+- Every box moves as `less` does: `Space`/`b` page in the sources, filters and markers boxes
+  too, and `?` shows the help from any box. A box closes with the key that opened it, so `f`
+  closes the filters box as well.
 - The wheel with Shift scrolls the errors box sideways, as it does a tile; `?` and the man page
   say so.
 - Without color (`NO_COLOR`): the follow / paused label and the scrollbar of an unselected tile

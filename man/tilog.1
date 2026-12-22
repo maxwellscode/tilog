@@ -219,6 +219,12 @@ The sources box: every open source with its lines, the lines per second arriving
 \fBa\fR adds one, \fBe\fR changes its path (its filters stay), \fBd d\fR closes it, and
 \fBJ\fR / \fBK\fR move it down or up. \fBf\fR lists its filter tiles (see \fB:filters\fR).
 .TP
+in a box
+Every box moves as \fBless\fR does: \fBj\fR \fBk\fR and the arrows a row, \fBSpace\fR and
+\fBb\fR a page, \fBg\fR and \fBG\fR the first and the last, \fBEnter\fR chooses and
+\fB?\fR shows the help. \fBq\fR or Esc closes it, and so does the key that opened it
+(\fBS\fR, \fBf\fR, \fBE\fR, \fBCtrl+G\fR).
+.TP
 .B Esc
 Clear the search; then go back to the overview.
 .TP
@@ -227,7 +233,7 @@ Back to the overview; on the overview, quit. Ctrl+C twice in a row quits from an
 .TP
 mouse
 A click selects a tile or a tab, dragging selects text and copies it, a double click copies a
-line with its stack trace (see \fBc\fR), the wheel scrolls, and with Shift it scrolls sideways (in a tile and in the errors box).
+line with its stack trace (see \fBc\fR), the wheel scrolls, and with Shift it scrolls sideways (in a tile and in a box).
 Held past the edge of the tile, a drag scrolls on (faster the longer it is held), so a line
 wider than the tile or more lines than fit can be selected whole.
 Dragging the line between two tiles resizes them.

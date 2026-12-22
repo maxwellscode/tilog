@@ -3,7 +3,6 @@
 
 use super::ui::text::count;
 use super::{Added, App, NO_SOURCE, Replace};
-use crate::app::overlay::Overlay;
 use crate::command;
 use crate::command::Command;
 use crate::filter::FilterSpec;
@@ -31,10 +30,7 @@ impl App {
     /// adding a variant to `Command` will not compile until it is handled here.
     pub(super) fn execute(&mut self, cmd: Command) {
         match cmd {
-            Command::Help => {
-                self.overlays.open(Overlay::Help);
-                self.help_scroll = 0;
-            }
+            Command::Help => self.open_help(),
             Command::Quit => self.quit = true,
             Command::Overview => self.tab = 0,
             Command::Sources => self.open_sources_box(),

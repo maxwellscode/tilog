@@ -4,13 +4,14 @@
 //! * **Prompt**: opened by `/` (search), `&` (filter) or `:` (command). The status line becomes
 //!   a text box. `Enter` runs it, `Esc` cancels.
 
+pub(in crate::app) mod list;
 mod manager;
 mod markers;
 mod mouse;
 mod normal;
 mod prompt;
 
-use crate::app::overlay::BoxKind;
+use crate::app::overlay::{BoxKind, Overlay};
 use crate::app::{App, Areas, INFO_SECONDS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::time::{Duration, Instant};
@@ -100,9 +101,9 @@ impl App {
             match self.overlays.top() {
                 Some(BoxKind::Stats) => return self.on_stats_box_key(key),
                 Some(BoxKind::Errors) => return self.on_errors_box_key(key, areas),
-                Some(BoxKind::Filters) => return self.on_filters_box_key(key),
-                Some(BoxKind::Sources) => return self.on_sources_box_key(key),
-                Some(BoxKind::Markers) => return self.on_markers_box_key(key),
+                Some(BoxKind::Filters) => return self.on_filters_box_key(key, areas),
+                Some(BoxKind::Sources) => return self.on_sources_box_key(key, areas),
+                Some(BoxKind::Markers) => return self.on_markers_box_key(key, areas),
                 Some(BoxKind::Help) | None => {}
             }
         }
@@ -158,6 +159,12 @@ impl App {
         }
         self.quit_asked = Some(now);
         self.info("press Ctrl+C again to quit");
+    }
+
+    /// `?`: the help, from its top, over whatever is open.
+    pub(super) fn open_help(&mut self) {
+        self.overlays.open(Overlay::Help);
+        self.help_scroll = 0;
     }
 
     /// How many help lines fit on the screen, and how far the help can scroll.

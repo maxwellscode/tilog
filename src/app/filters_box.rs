@@ -2,6 +2,7 @@
 //! what each looks for and how much it found. As in the sources box: Enter focuses one in its
 //! tab, `a` adds one, `e` changes what it looks for, `d d` closes it and `J`/`K` move it.
 
+use super::keys::list::ListKey;
 use super::ui::list_box::ListMouse;
 use crate::app::overlay::{BoxKind, Overlay};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
@@ -65,7 +66,7 @@ impl App {
         }
     }
 
-    pub(super) fn on_filters_box_key(&mut self, key: KeyEvent) {
+    pub(super) fn on_filters_box_key(&mut self, key: KeyEvent, areas: &Areas) {
         let Some(open) = self.overlays.filters_box_mut() else {
             return;
         };
@@ -75,17 +76,20 @@ impl App {
         let count = self.filters_in_box();
         let tile = row + 1;
 
-        match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.overlays.close(BoxKind::Filters),
-            KeyCode::Char('?') => {
-                self.overlays.open(Overlay::Help);
-                self.help_scroll = 0;
+        match ListKey::of(&key) {
+            Some(ListKey::Move(step)) => {
+                let page = self.filters_list(areas.screen).visible;
+                return self.highlight_filter(step.from(row, count, page));
             }
-            KeyCode::Char('j') | KeyCode::Down => self.highlight_filter(row + 1),
-            KeyCode::Char('k') | KeyCode::Up => self.highlight_filter(row.saturating_sub(1)),
-            KeyCode::Char('g') | KeyCode::Home => self.highlight_filter(0),
-            KeyCode::Char('G') | KeyCode::End => self.highlight_filter(usize::MAX),
-            KeyCode::Enter if row < count => self.open_filter_tile(source, tile),
+            Some(ListKey::Close) => return self.overlays.close(BoxKind::Filters),
+            Some(ListKey::Help) => return self.open_help(),
+            Some(ListKey::Choose) if row < count => return self.open_filter_tile(source, tile),
+            Some(ListKey::Choose) => return,
+            None => {}
+        }
+        match key.code {
+            // The key that opened the box (in the sources box) closes it.
+            KeyCode::Char('f') => self.overlays.close(BoxKind::Filters),
             // The prompts keep the box open underneath: Enter or Esc comes back to it.
             KeyCode::Char('a') => self.prompt_from_filters_box(PromptFor::Adding, ""),
             KeyCode::Char('e') if row < count => {

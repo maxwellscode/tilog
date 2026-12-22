@@ -1,35 +1,41 @@
 //! Keys and mouse in the sources box: move the highlight, open, add, edit, close, reorder.
 
 use super::Prompt;
-use crate::app::overlay::Overlay;
+use super::list::ListKey;
 use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 impl App {
-    pub(in crate::app) fn on_sources_box_key(&mut self, key: KeyEvent) {
+    pub(in crate::app) fn on_sources_box_key(&mut self, key: KeyEvent, areas: &Areas) {
         let Some(sources_box) = self.overlays.sources_box_mut() else {
             return;
         };
         let row = sources_box.highlighted;
         // A `d` waits for a second `d`; any other key forgets it.
         let closing = sources_box.closing.take();
-        let last = self.sources.len().saturating_sub(1);
+        let rows = self.sources.len();
 
+        match ListKey::of(&key) {
+            Some(ListKey::Move(step)) => {
+                let page = self.sources_list(areas.screen).visible;
+                self.highlight_row(step.from(row, rows, page));
+                return;
+            }
+            Some(ListKey::Close) => return self.close_sources_box(),
+            Some(ListKey::Help) => return self.open_help(),
+            Some(ListKey::Choose) => {
+                if row < rows {
+                    self.close_sources_box();
+                    self.tab = row + 1;
+                }
+                return;
+            }
+            None => {}
+        }
         match key.code {
-            KeyCode::Char('q' | 'S') | KeyCode::Esc => self.close_sources_box(),
-            KeyCode::Char('?') => {
-                self.overlays.open(Overlay::Help);
-                self.help_scroll = 0;
-            }
-            KeyCode::Char('j') | KeyCode::Down => self.highlight_row(row + 1),
-            KeyCode::Char('k') | KeyCode::Up => self.highlight_row(row.saturating_sub(1)),
-            KeyCode::Char('g') | KeyCode::Home => self.highlight_row(0),
-            KeyCode::Char('G') | KeyCode::End => self.highlight_row(last),
-            KeyCode::Enter if row < self.sources.len() => {
-                self.close_sources_box();
-                self.tab = row + 1;
-            }
+            // The key that opened the box closes it.
+            KeyCode::Char('S') => self.close_sources_box(),
             // The prompts keep the box open underneath: Enter or Esc comes back to it.
             KeyCode::Char('a') => {
                 self.open_prompt(Prompt::Command);

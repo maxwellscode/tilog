@@ -2,33 +2,36 @@
 //! from one, remove one or all. Rows are in the box's order (`App::markers_in_box_order`).
 
 use super::Prompt;
+use super::list::ListKey;
 use crate::app::marker::Removing;
-use crate::app::overlay::{BoxKind, Overlay};
+use crate::app::overlay::BoxKind;
 use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
 
 impl App {
-    pub(in crate::app) fn on_markers_box_key(&mut self, key: KeyEvent) {
+    pub(in crate::app) fn on_markers_box_key(&mut self, key: KeyEvent, areas: &Areas) {
         let Some(markers_box) = self.overlays.markers_box_mut() else {
             return;
         };
         let row = markers_box.highlighted;
         // A `d` or `D` waits for a second one; any other key forgets it.
         let removing = markers_box.removing.take();
-        let last = self.markers.len().saturating_sub(1);
+        let rows = self.markers.len();
 
-        match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.overlays.close(BoxKind::Markers),
-            KeyCode::Char('?') => {
-                self.overlays.open(Overlay::Help);
-                self.help_scroll = 0;
+        match ListKey::of(&key) {
+            Some(ListKey::Move(step)) => {
+                // A marker takes two lines of the box: its own and the time to the next one.
+                let lines = self.markers_box_lines();
+                let page = self.markers_list(areas.screen, &lines).visible / 2;
+                return self.highlight_marker(step.from(row, rows, page));
             }
-            KeyCode::Char('j') | KeyCode::Down => self.highlight_marker(row + 1),
-            KeyCode::Char('k') | KeyCode::Up => self.highlight_marker(row.saturating_sub(1)),
-            KeyCode::Char('g') | KeyCode::Home => self.highlight_marker(0),
-            KeyCode::Char('G') | KeyCode::End => self.highlight_marker(last),
-            KeyCode::Enter => self.jump_to_marker(row),
+            Some(ListKey::Close) => return self.overlays.close(BoxKind::Markers),
+            Some(ListKey::Help) => return self.open_help(),
+            Some(ListKey::Choose) => return self.jump_to_marker(row),
+            None => {}
+        }
+        match key.code {
             // The prompt opens over the box; after it, the box shows the new marker.
             KeyCode::Char('a') => {
                 self.open_prompt(Prompt::Command);

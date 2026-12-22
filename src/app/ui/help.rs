@@ -154,6 +154,10 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
                 "S",
                 "the sources box: every open source with its lines, lines per second right now and state. Enter opens one, a adds one, e changes its path (filters stay), d d closes it, J / K move it, f lists its filter tiles (:filters)",
             ),
+            (
+                "in a box",
+                "every box moves as less does: j k ↑ ↓ a row, Space b a page, g G the first and the last, Enter chooses, ? this help; q or Esc closes it, and so does the key that opened it (S, f, E, Ctrl+G)",
+            ),
             ("Esc", "clear the search; then go back to the overview"),
             (
                 "q",

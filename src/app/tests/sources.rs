@@ -744,5 +744,16 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
     assert_eq!(app.filters_in_box(), 0);
     key(&mut app, KeyCode::Char('q'));
     assert!(!app.overlays.is_open(BoxKind::Filters) && app.overlays.is_open(BoxKind::Sources));
+
+    // The key that opened a box closes it too; the box under it is on top again.
+    key(&mut app, KeyCode::Char('f'));
+    key(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.overlays.top(), Some(BoxKind::Sources));
+    // The shared keys of a list: G the last row, Space a page (here the last), g the first.
+    key(&mut app, KeyCode::Char('g'));
+    key(&mut app, KeyCode::Char(' '));
+    assert_eq!(app.overlays.sources_box().unwrap().highlighted, 1);
+    key(&mut app, KeyCode::Char('S'));
+    assert_eq!(app.overlays.top(), None);
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -138,6 +138,7 @@ impl App {
         match key.code {
             KeyCode::Char('g') if ctrl => self.overlays.close(BoxKind::Stats),
             KeyCode::Char('q') | KeyCode::Esc => self.overlays.close(BoxKind::Stats),
+            KeyCode::Char('?') => self.open_help(),
             KeyCode::Char('r') => self.recount(),
             KeyCode::Char('f') => {
                 let Some(open) = self.overlays.stats_box_mut() else {
