@@ -139,6 +139,10 @@ pub fn parse(line: &str, now_ms: i64) -> Option<i64> {
             Some(this_year)
         };
     }
+    // A JSON line has a `{` before its fields: without one, neither pattern is worth trying.
+    if !head.contains('{') {
+        return None;
+    }
     if let Some(c) = formats.json.captures(head) {
         let zone = c.get(8).map_or(Some(0), |z| zone_ms(z.as_str()))?;
         return build(
@@ -417,7 +421,9 @@ pub fn locate(line: &str) -> Option<Stamp> {
         });
     }
     // `"time":"2026-10-03T08:16:50.003Z"`: the value, without its quotes.
-    if let Some(c) = formats.json.captures(head) {
+    if head.contains('{')
+        && let Some(c) = formats.json.captures(head)
+    {
         return Some(Stamp {
             range: c.get(1)?.start()..c.get(0)?.end() - 1,
             date: format!("{}-{}-{}", &c[1], &c[2], &c[3]),
