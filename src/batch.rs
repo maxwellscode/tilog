@@ -16,8 +16,10 @@ pub const BATCH_BYTES: usize = 64 * 1024;
 pub const BATCH_LINES: usize = 1024;
 
 /// How many messages may wait in the channel. With batches of at most `BATCH_BYTES` (plus one
-/// line of at most 64 KiB), what waits for the screen stays under 4 MiB whatever the input.
-pub const CHANNEL_BOUND: usize = 32;
+/// line of at most 64 KiB), what waits for the screen stays under 2 MiB whatever the input.
+/// (Measured on 5M lines piped in: 4 batches took 3.75 s, 16 took 2.1 s, 32 took 1.8 s but
+/// kept 1 MB more.)
+pub const CHANNEL_BOUND: usize = 16;
 
 /// The channel a reading thread sends a source's lines on.
 pub fn channel() -> (SyncSender<TailMsg>, Receiver<TailMsg>) {

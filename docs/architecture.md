@@ -99,6 +99,22 @@ classDiagram
 `Spec` (the `SPECS` table) is the one place a command is described: parsing, the `:` menu, `?`,
 the man page and Tab completion all read it.
 
+### How lines get to the screen, and what that costs
+
+- **Readers send batches.** The file, pipe and command readers hand their lines to a `Batcher`
+  (`batch.rs`): up to 64 KiB or 1024 lines go as one `TailMsg::Lines`, and whatever is collected
+  goes out as soon as the reader has nothing more buffered (a quiet log is not delayed). A channel
+  holds at most 16 batches, so what waits for the screen is under 2 MiB a source.
+- **The loop paces itself** (`app/pace.rs`). New lines are drawn at most every 33 ms, input at
+  once. While lines arrive pump after pump (a rush) the loop waits 1 ms for input, otherwise
+  100 ms, so idle stays near zero.
+- **A frame is one write**: the screen is drawn through a 256 KiB buffer (`app::screen`).
+- **A file filter keeps about 10 bytes a match** (`entry_index.rs`): the offset and a 16-bit line
+  count, with a running row sum every 64 entries; the first row of an entry is worked out from
+  those.
+- **Readers of whole files use 64 KiB buffers** (`line::reader`), and line ends are found with
+  `memchr`.
+
 ## 2. The app layer: boxes, keys, questions
 
 Everything a key or a click can open over the tiles is one stack, `App::overlays`: keys and
