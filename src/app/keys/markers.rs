@@ -3,9 +3,9 @@
 
 use super::Prompt;
 use crate::app::marker::Removing;
+use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
-use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use ratatui::layout::Position;
+use crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
 
 impl App {
     pub(in crate::app) fn on_markers_box_key(&mut self, key: KeyEvent) {
@@ -98,22 +98,18 @@ impl App {
         {
             markers_box.removing = None;
         }
-        match mouse.kind {
-            MouseEventKind::ScrollDown => self.highlight_marker(row + 1),
-            MouseEventKind::ScrollUp => self.highlight_marker(row.saturating_sub(1)),
-            MouseEventKind::Down(MouseButton::Left) => {
-                let at = Position::new(mouse.column, mouse.row);
-                match self.markers_box_row_at(areas.screen, at) {
-                    Some(clicked) if clicked == row => self.jump_to_marker(row),
-                    Some(clicked) => self.highlight_marker(clicked),
-                    // A click outside the box closes it.
-                    None if !self.markers_box_area(areas.screen).contains(at) => {
-                        self.markers_box = None;
-                    }
-                    None => {}
-                }
-            }
-            _ => {}
+        let lines = self.markers_box_lines();
+        match self.markers_list(areas.screen, &lines).mouse(mouse) {
+            ListMouse::Down => self.highlight_marker(row + 1),
+            ListMouse::Up => self.highlight_marker(row.saturating_sub(1)),
+            // A click on a line between markers picks nothing.
+            ListMouse::Click(line) => match lines[line].0 {
+                Some(clicked) if clicked == row => self.jump_to_marker(row),
+                Some(clicked) => self.highlight_marker(clicked),
+                None => {}
+            },
+            ListMouse::Outside => self.markers_box = None,
+            ListMouse::Left | ListMouse::Right | ListMouse::Nothing => {}
         }
     }
 }

@@ -3,6 +3,7 @@
 mod errors_box;
 mod filters_box;
 mod help;
+pub(in crate::app) mod list_box;
 mod manager;
 mod marker_labels;
 mod markers_box;

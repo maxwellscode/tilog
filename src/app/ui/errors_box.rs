@@ -11,7 +11,7 @@
 //!
 //! On the overview a column says which sources each kind is in, by tab number.
 
-use super::style;
+use super::list_box::{self, ListBox};
 use super::text::{ellipsize_end, thousands};
 use crate::app::{App, BORDER_ROWS};
 use crate::command::StatsWindow;
@@ -19,9 +19,8 @@ use crate::kinds::{ErrorKind, Stamp};
 use crate::tile::span_text;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Style, Stylize};
+use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::widgets::{Block, Clear, Paragraph};
 
 /// Rows that are not kinds: the column names.
 const HEADER_ROWS: u16 = 1;
@@ -30,15 +29,12 @@ const MIN_KIND: usize = 30;
 
 /// The errors box as it is drawn on a screen: where, what, and which kinds are in view.
 pub(in crate::app) struct ErrorsView {
-    pub area: Rect,
+    /// The kinds, then the lines about the others.
+    pub list: ListBox,
     title: String,
     keys: &'static str,
-    text: Vec<Line<'static>>,
-    /// The screen row of the first kind listed.
-    pub first_row: u16,
-    /// The first kind in view, and how many fit.
-    pub top: usize,
-    pub visible: usize,
+    header: Vec<Line<'static>>,
+    lines: Vec<Line<'static>>,
     /// How far the kinds are scrolled sideways, and the farthest they go.
     pub shift: usize,
     pub max_shift: usize,
@@ -49,24 +45,13 @@ impl App {
         let Some(view) = self.errors_view(frame.area()) else {
             return;
         };
-        let block = Block::bordered()
-            .title(view.title)
-            .title_bottom(Line::from(view.keys).dark_gray())
-            .border_style(Style::new().cyan());
-        frame.render_widget(Clear, view.area);
-        frame.render_widget(Paragraph::new(view.text).block(block), view.area);
+        view.list
+            .render(frame, view.title, view.keys, view.header, view.lines);
     }
 
     /// The errors box laid out on `screen`, if it is open.
     pub(in crate::app) fn errors_view(&self, screen: Rect) -> Option<ErrorsView> {
         let errors_box = self.errors_box.as_ref()?;
-        // Centered over the tiles; the tab bar and the status line stay uncovered.
-        let room = Rect::new(
-            screen.x,
-            screen.y + 1,
-            screen.width,
-            screen.height.saturating_sub(2),
-        );
         let summary = &errors_box.summary;
         let window = match &errors_box.window {
             StatsWindow::All => "all lines".to_string(),
@@ -142,7 +127,7 @@ impl App {
         // The source column, only on the overview: with its gap after it.
         let source_w = if overview { widest(3, "source") + 2 } else { 0 };
         let fixed = count_w + first_w + last_w + source_w + 6;
-        let max_inner = usize::from(room.width.saturating_sub(4 + BORDER_ROWS));
+        let max_inner = usize::from(screen.width.saturating_sub(4 + BORDER_ROWS));
         let kind_w = widest(4, "kind")
             .min(max_inner.saturating_sub(fixed))
             .max(MIN_KIND.min(max_inner.saturating_sub(fixed)));
@@ -163,8 +148,7 @@ impl App {
             .max(keys.chars().count() + 2);
         let width = u16::try_from(inner)
             .unwrap_or(u16::MAX)
-            .saturating_add(BORDER_ROWS)
-            .min(room.width);
+            .saturating_add(BORDER_ROWS);
 
         // The kinds, then a line for the ones beyond the limit; a line if there are none.
         let mut extra: Vec<String> = Vec::new();
@@ -174,24 +158,17 @@ impl App {
         if summary.others > 0 {
             extra.push(format!("{} more of other kinds", thousands(summary.others)));
         }
-        let wanted = rows.len() + extra.len();
-        let wanted = u16::try_from(wanted).unwrap_or(u16::MAX);
-        let height = (wanted + header_rows + BORDER_ROWS).min(room.height);
-        let area = Rect::new(
-            room.x + (room.width - width) / 2,
-            room.y + (room.height - height) / 2,
-            width,
-            height,
-        );
-
         // The list stays where it was scrolled to, and moves only to keep the highlighted kind
         // in view.
-        let visible = usize::from(height.saturating_sub(header_rows + BORDER_ROWS));
         let selected = errors_box.selected.min(rows.len().saturating_sub(1));
-        let top = errors_box
-            .top
-            .min(selected)
-            .max((selected + 1).saturating_sub(visible));
+        let list = ListBox::place(
+            screen,
+            width,
+            header_rows,
+            rows.len() + extra.len(),
+            selected,
+            errors_box.top,
+        );
         let cells = |row: [&str; 5], shift: usize| {
             let [count, first, last, source, kind] = row;
             // Scrolled sideways, a `…` at the start says there is more to the left.
@@ -210,30 +187,25 @@ impl App {
                 ellipsize_end(&kind, kind_w)
             )
         };
-        let mut text = Vec::new();
+        let mut header = Vec::new();
         if !rows.is_empty() {
-            let header = cells(["count", "first", "last", "source", "kind"], 0);
-            text.push(Line::from(header).dark_gray());
+            let names = cells(["count", "first", "last", "source", "kind"], 0);
+            header.push(Line::from(names).dark_gray());
         }
-        for (index, row) in rows.iter().enumerate().skip(top).take(visible) {
+        let mut lines = Vec::new();
+        for (index, row) in rows.iter().enumerate() {
             let line = Line::from(cells(row.each_ref().map(String::as_str), shift));
-            text.push(if index == selected {
-                line.style(style::SELECTED_ROW)
-            } else {
-                line
-            });
+            lines.push(list_box::row(line, index == selected, false));
         }
         for line in extra {
-            text.push(Line::from(line).dark_gray());
+            lines.push(Line::from(line).dark_gray());
         }
         Some(ErrorsView {
-            area,
+            list,
             title,
             keys,
-            text,
-            first_row: area.y + 1 + header_rows,
-            top,
-            visible,
+            header,
+            lines,
             shift,
             max_shift,
         })

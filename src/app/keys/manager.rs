@@ -1,9 +1,9 @@
 //! Keys and mouse in the sources box: move the highlight, open, add, edit, close, reorder.
 
 use super::Prompt;
+use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
-use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use ratatui::layout::Position;
+use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 impl App {
     pub(in crate::app) fn on_sources_box_key(&mut self, key: KeyEvent) {
@@ -83,25 +83,16 @@ impl App {
             return;
         };
         let row = sources_box.highlighted;
-        match mouse.kind {
-            MouseEventKind::ScrollDown => self.highlight_row(row + 1),
-            MouseEventKind::ScrollUp => self.highlight_row(row.saturating_sub(1)),
-            MouseEventKind::Down(MouseButton::Left) => {
-                let at = Position::new(mouse.column, mouse.row);
-                match self.sources_box_row_at(areas.screen, at) {
-                    Some(clicked) if clicked == row => {
-                        self.close_sources_box();
-                        self.tab = row + 1;
-                    }
-                    Some(clicked) => self.highlight_row(clicked),
-                    // A click outside the box closes it.
-                    None if !self.sources_box_area(areas.screen).contains(at) => {
-                        self.close_sources_box();
-                    }
-                    None => {}
-                }
+        match self.sources_list(areas.screen).mouse(mouse) {
+            ListMouse::Down => self.highlight_row(row + 1),
+            ListMouse::Up => self.highlight_row(row.saturating_sub(1)),
+            ListMouse::Click(clicked) if clicked == row => {
+                self.close_sources_box();
+                self.tab = row + 1;
             }
-            _ => {}
+            ListMouse::Click(clicked) => self.highlight_row(clicked),
+            ListMouse::Outside => self.close_sources_box(),
+            ListMouse::Left | ListMouse::Right | ListMouse::Nothing => {}
         }
     }
 }

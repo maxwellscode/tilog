@@ -5,8 +5,8 @@
 //!
 //! Like the log volume box, it reads the lines held, once when it opens and again on `r`.
 
-use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use ratatui::layout::Position;
+use super::ui::list_box::ListMouse;
+use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::{App, Areas, NO_SOURCE};
 use crate::command::{Command, StatsWindow};
@@ -94,7 +94,7 @@ impl App {
         };
         let page = self
             .errors_view(areas.screen)
-            .map_or(1, |view| view.visible.max(1));
+            .map_or(1, |view| view.list.visible);
         let (row, half) = (open.selected, (page / 2).max(1));
         match key.code {
             KeyCode::Char('q' | 'E') | KeyCode::Esc => self.errors_box = None,
@@ -126,28 +126,18 @@ impl App {
             return;
         };
         let row = open.selected;
-        match mouse.kind {
-            MouseEventKind::ScrollDown => self.highlight_kind(row + 1, areas),
-            MouseEventKind::ScrollUp => self.highlight_kind(row.saturating_sub(1), areas),
-            MouseEventKind::ScrollLeft => self.shift_kinds(false, areas),
-            MouseEventKind::ScrollRight => self.shift_kinds(true, areas),
-            MouseEventKind::Down(MouseButton::Left) => {
-                let at = Position::new(mouse.column, mouse.row);
-                let in_list = view.area.contains(at)
-                    && at.y >= view.first_row
-                    && usize::from(at.y - view.first_row) < view.visible;
-                let clicked = view.top + usize::from(at.y.saturating_sub(view.first_row));
-                if !view.area.contains(at) {
-                    self.errors_box = None;
-                } else if in_list && clicked < open.summary.kinds.len() {
-                    if clicked == row {
-                        self.filter_for_kind();
-                    } else {
-                        self.highlight_kind(clicked, areas);
-                    }
-                }
+        match view.list.mouse(mouse) {
+            ListMouse::Down => self.highlight_kind(row + 1, areas),
+            ListMouse::Up => self.highlight_kind(row.saturating_sub(1), areas),
+            ListMouse::Left => self.shift_kinds(false, areas),
+            ListMouse::Right => self.shift_kinds(true, areas),
+            ListMouse::Click(clicked) if clicked == row => self.filter_for_kind(),
+            // Below the kinds, the lines about the others pick nothing.
+            ListMouse::Click(clicked) if clicked < open.summary.kinds.len() => {
+                self.highlight_kind(clicked, areas);
             }
-            _ => {}
+            ListMouse::Outside => self.errors_box = None,
+            ListMouse::Click(_) | ListMouse::Nothing => {}
         }
     }
 
@@ -177,7 +167,7 @@ impl App {
         if let Some(view) = self.errors_view(areas.screen)
             && let Some(open) = self.errors_box.as_mut()
         {
-            open.top = view.top;
+            open.top = view.list.top;
         }
     }
 

@@ -2,8 +2,8 @@
 //! what each looks for and how much it found. As in the sources box: Enter focuses one in its
 //! tab, `a` adds one, `e` changes what it looks for, `d d` closes it and `J`/`K` move it.
 
-use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use ratatui::layout::Position;
+use super::ui::list_box::ListMouse;
+use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::keys::Prompt;
 use super::{App, Areas, NO_SOURCE};
@@ -125,21 +125,13 @@ impl App {
             return;
         };
         let (source, row) = (open.source, open.highlighted);
-        match mouse.kind {
-            MouseEventKind::ScrollDown => self.highlight_filter(row + 1),
-            MouseEventKind::ScrollUp => self.highlight_filter(row.saturating_sub(1)),
-            MouseEventKind::Down(MouseButton::Left) => {
-                let at = Position::new(mouse.column, mouse.row);
-                match self.filters_box_row_at(areas.screen, at) {
-                    Some(clicked) if clicked == row => self.open_filter_tile(source, row + 1),
-                    Some(clicked) => self.highlight_filter(clicked),
-                    None if !self.filters_box_area(areas.screen).contains(at) => {
-                        self.filters_box = None;
-                    }
-                    None => {}
-                }
-            }
-            _ => {}
+        match self.filters_list(areas.screen).mouse(mouse) {
+            ListMouse::Down => self.highlight_filter(row + 1),
+            ListMouse::Up => self.highlight_filter(row.saturating_sub(1)),
+            ListMouse::Click(clicked) if clicked == row => self.open_filter_tile(source, row + 1),
+            ListMouse::Click(clicked) => self.highlight_filter(clicked),
+            ListMouse::Outside => self.filters_box = None,
+            ListMouse::Left | ListMouse::Right | ListMouse::Nothing => {}
         }
     }
 

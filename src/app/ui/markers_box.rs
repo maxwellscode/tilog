@@ -13,17 +13,16 @@
 //!  ○
 //! ```
 
-use super::style;
+use super::list_box::{self, ListBox};
 use super::text::ellipsize_end;
 use crate::app::marker::Removing;
 use crate::app::{App, BORDER_ROWS};
 use crate::tile::span_text;
 use crate::timestamp;
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect};
-use ratatui::style::{Style, Stylize};
+use ratatui::layout::Rect;
+use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::widgets::{Block, Clear, Paragraph};
 
 /// The keys, in the bottom border.
 const KEYS: &str = " Enter jump · a add · s stats · d d remove · D D remove all · q close ";
@@ -93,15 +92,13 @@ impl App {
         lines
     }
 
-    /// Where the box is: centered over the tiles, as wide as its rows and keys need.
-    pub(in crate::app) fn markers_box_area(&self, screen: Rect) -> Rect {
-        let room = Rect::new(
-            screen.x,
-            screen.y + 1,
-            screen.width,
-            screen.height.saturating_sub(2),
-        );
-        let lines = self.markers_box_lines();
+    /// The box laid out on `screen` for `lines` (from [`App::markers_box_lines`]): centered over
+    /// the tiles, as wide as its lines and keys need, scrolled to the highlighted marker.
+    pub(in crate::app) fn markers_list(
+        &self,
+        screen: Rect,
+        lines: &[(Option<usize>, String)],
+    ) -> ListBox {
         let widest = lines
             .iter()
             .map(|(_, line)| line.chars().count())
@@ -110,58 +107,24 @@ impl App {
             .unwrap_or(0);
         let width = u16::try_from(widest + 2)
             .unwrap_or(u16::MAX)
-            .saturating_add(BORDER_ROWS)
-            .min(room.width);
-        let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
-        let height = (rows + BORDER_ROWS).min(room.height);
-        Rect::new(
-            room.x + (room.width - width) / 2,
-            room.y + (room.height - height) / 2,
-            width,
-            height,
-        )
-    }
-
-    /// How many lines fit, and the first one shown: the list scrolls to keep the highlighted
-    /// marker visible.
-    fn markers_box_window(&self, area: Rect) -> (usize, usize) {
-        let visible = usize::from(area.height.saturating_sub(BORDER_ROWS)).max(1);
+            .saturating_add(BORDER_ROWS);
         let highlighted = self.markers_box.as_ref().map_or(0, |b| b.highlighted);
-        let line = self
-            .markers_box_lines()
+        let line = lines
             .iter()
             .position(|(row, _)| *row == Some(highlighted))
             .unwrap_or(0);
-        (visible, (line + 1).saturating_sub(visible))
-    }
-
-    /// The row of the marker at `at`, if a marker's line is there.
-    pub(in crate::app) fn markers_box_row_at(&self, screen: Rect, at: Position) -> Option<usize> {
-        let area = self.markers_box_area(screen);
-        let first = area.y + 1;
-        let inside = at.x > area.x && at.x + 1 < area.right();
-        if !inside || at.y < first || at.y + 1 >= area.bottom() {
-            return None;
-        }
-        let (_, offset) = self.markers_box_window(area);
-        let line = offset + usize::from(at.y - first);
-        self.markers_box_lines().get(line).and_then(|(row, _)| *row)
+        ListBox::place(screen, width, 0, lines.len(), line, 0)
     }
 
     pub(super) fn render_markers_box(&self, frame: &mut Frame) {
         let Some(markers_box) = &self.markers_box else {
             return;
         };
-        let area = self.markers_box_area(frame.area());
-        let width = usize::from(area.width.saturating_sub(BORDER_ROWS));
-        let (visible, offset) = self.markers_box_window(area);
+        let lines = self.markers_box_lines();
+        let list = self.markers_list(frame.area(), &lines);
+        let width = usize::from(list.area.width.saturating_sub(BORDER_ROWS));
         let mut text = Vec::new();
-        for (row, line) in self
-            .markers_box_lines()
-            .into_iter()
-            .skip(offset)
-            .take(visible)
-        {
+        for (row, line) in lines {
             let Some(row) = row else {
                 text.push(Line::from(format!(" {line}")).dark_gray());
                 continue;
@@ -172,19 +135,12 @@ impl App {
                 Some(Removing::One(removed)) => removed == row,
                 None => false,
             };
-            text.push(if removing {
-                line.style(style::CLOSING_ROW)
-            } else if row == markers_box.highlighted {
-                line.style(style::SELECTED_ROW)
-            } else {
-                line
-            });
+            text.push(list_box::row(
+                line,
+                row == markers_box.highlighted,
+                removing,
+            ));
         }
-        let block = Block::bordered()
-            .title(" Markers ")
-            .title_bottom(Line::from(KEYS).dark_gray())
-            .border_style(Style::new().cyan());
-        frame.render_widget(Clear, area);
-        frame.render_widget(Paragraph::new(text).block(block), area);
+        list.render(frame, " Markers ".to_string(), KEYS, Vec::new(), text);
     }
 }

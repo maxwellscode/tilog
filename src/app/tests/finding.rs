@@ -543,7 +543,7 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
     press(&mut app, KeyCode::Char('E'));
     let view = app.errors_view(screen).unwrap();
     assert_eq!(app.errors_box.as_ref().unwrap().summary.kinds.len(), 41);
-    assert!(view.visible < 41, "more kinds than fit");
+    assert!(view.list.visible < 41, "more kinds than fit");
 
     // l and h scroll the kinds sideways, as far as the long one goes, and back.
     assert!(view.max_shift > 0);
@@ -560,12 +560,15 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
 
     // Space: a page on; b: back. G and g: the ends.
     press(&mut app, KeyCode::Char(' '));
-    assert_eq!(selected(&app), view.visible);
+    assert_eq!(selected(&app), view.list.visible);
     press(&mut app, KeyCode::Char('b'));
     assert_eq!(selected(&app), 0);
     press(&mut app, KeyCode::Char('G'));
     assert_eq!(selected(&app), 40);
-    assert_eq!(app.errors_view(screen).unwrap().top, 41 - view.visible);
+    assert_eq!(
+        app.errors_view(screen).unwrap().list.top,
+        41 - view.list.visible
+    );
     press(&mut app, KeyCode::Char('g'));
     assert_eq!(selected(&app), 0);
 
@@ -573,14 +576,14 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
     mouse(&mut app, MouseEventKind::ScrollDown, 60, 15);
     mouse(&mut app, MouseEventKind::ScrollDown, 60, 15);
     assert_eq!(selected(&app), 2);
-    assert_eq!(app.errors_view(screen).unwrap().top, 0);
+    assert_eq!(app.errors_view(screen).unwrap().list.top, 0);
 
     // A click highlights a kind; a click on it again filters for it.
     let left = MouseEventKind::Down(MouseButton::Left);
-    let fifth = view.first_row + 4;
-    mouse(&mut app, left, view.area.x + 10, fifth);
+    let fifth = view.list.area.y + 2 + 4; // under the border and the column names
+    mouse(&mut app, left, view.list.area.x + 10, fifth);
     assert_eq!(selected(&app), 4);
-    mouse(&mut app, left, view.area.x + 10, fifth);
+    mouse(&mut app, left, view.list.area.x + 10, fifth);
     assert!(app.errors_box.is_none());
     assert_eq!(app.sources[0].tiles().len(), 2, "a filter tile for it");
 
