@@ -97,6 +97,15 @@ impl CappedLine {
     }
 }
 
+/// `bytes` as text, invalid UTF-8 becoming `�`: borrowed when they are valid. Like
+/// `String::from_utf8_lossy`, with the fast check first.
+pub fn as_text(bytes: &[u8]) -> Cow<'_, str> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Cow::Borrowed(text),
+        Err(_) => String::from_utf8_lossy(bytes),
+    }
+}
+
 /// `bytes` as a `String`, invalid UTF-8 becoming `�`. Checks the bytes first with the fast
 /// check, and takes the slower, careful way only when they are not valid.
 pub fn lossy(bytes: &[u8]) -> String {

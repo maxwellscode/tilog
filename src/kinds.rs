@@ -95,10 +95,21 @@ impl ErrorSummary {
 }
 
 /// Kinds being counted, one error entry at a time, in either direction.
+///
+/// Most entries are of a kind seen before, and all that changes is its count and its moving end
+/// (the last one, or with `newest_first` the first). So for each kind only the line of that
+/// end is kept, in a buffer that is reused; its time as written and its example are worked out
+/// once, in `finish`. And the kind of an entry is written into a reused buffer too: a big log
+/// has millions of error entries.
 #[derive(Default)]
 pub struct Tally {
     summary: ErrorSummary,
     index: HashMap<String, usize>,
+    /// For each kind, the line of its moving end, if one came after the kind was added.
+    moving: Vec<String>,
+    newest_first: bool,
+    /// The kind of the entry being added.
+    key: String,
 }
 
 impl From<ErrorSummary> for Tally {
@@ -109,7 +120,13 @@ impl From<ErrorSummary> for Tally {
             .enumerate()
             .map(|(at, kind)| (kind.message.clone(), at))
             .collect();
-        Self { summary, index }
+        let moving = vec![String::new(); summary.kinds.len()];
+        Self {
+            summary,
+            index,
+            moving,
+            ..Self::default()
+        }
     }
 }
 
@@ -117,29 +134,52 @@ impl Tally {
     /// An error entry: its first line, the line under it that says more, and its time. With
     /// `newest_first`, the entries come from the end of the log back (as the box reads).
     pub fn add(&mut self, line: &str, detail: Option<&str>, time: i64, newest_first: bool) {
-        let message = kind_of(line, detail);
-        let stamp = stamp_of(line);
-        match self.index.get(&message) {
+        self.newest_first = newest_first;
+        let mut key = std::mem::take(&mut self.key);
+        kind_into(line, detail, &mut key);
+        match self.index.get(key.as_str()) {
             Some(&at) => {
                 let kind = &mut self.summary.kinds[at];
                 kind.count += 1;
                 if newest_first {
-                    (kind.first_ms, kind.first) = (time, stamp);
+                    kind.first_ms = time;
                 } else {
-                    (kind.last_ms, kind.last) = (time, stamp);
-                    kind.example = message_of(line).to_string();
+                    kind.last_ms = time;
                 }
+                let moving = &mut self.moving[at];
+                moving.clear();
+                moving.push_str(line);
             }
-            None => self.push(ErrorKind {
-                message,
-                example: message_of(line).to_string(),
-                count: 1,
-                first_ms: time,
-                last_ms: time,
-                first: stamp.clone(),
-                last: stamp,
-                sources: Vec::new(),
-            }),
+            None => {
+                let stamp = stamp_of(line);
+                self.push(ErrorKind {
+                    message: key.clone(),
+                    example: message_of(line).to_string(),
+                    count: 1,
+                    first_ms: time,
+                    last_ms: time,
+                    first: stamp.clone(),
+                    last: stamp,
+                    sources: Vec::new(),
+                });
+            }
+        }
+        self.key = key;
+    }
+
+    /// The moving end of each kind as written: its time, and for the last one its example.
+    fn settle(&mut self) {
+        for (kind, line) in self.summary.kinds.iter_mut().zip(&mut self.moving) {
+            if line.is_empty() {
+                continue;
+            }
+            if self.newest_first {
+                kind.first = stamp_of(line);
+            } else {
+                kind.last = stamp_of(line);
+                kind.example = message_of(line).to_string();
+            }
+            line.clear();
         }
     }
 
@@ -170,6 +210,7 @@ impl Tally {
             self.index
                 .insert(kind.message.clone(), self.summary.kinds.len());
             self.summary.kinds.push(kind);
+            self.moving.push(String::new());
         } else {
             self.summary.others += kind.count;
         }
@@ -177,6 +218,7 @@ impl Tally {
 
     /// The kinds, the most frequent first; of two as frequent, the one seen last first.
     pub fn finish(mut self) -> ErrorSummary {
+        self.settle();
         self.summary
             .kinds
             .sort_by(|a, b| b.count.cmp(&a.count).then(b.last_ms.cmp(&a.last_ms)));
@@ -192,27 +234,30 @@ pub fn is_detail(line: &str) -> bool {
 }
 
 /// The kind of an entry, from its first line and the line that says more about it.
+#[cfg(test)]
 pub fn kind_of(line: &str, detail: Option<&str>) -> String {
-    let mut message = normalize(message_of(line));
+    let mut message = String::new();
+    kind_into(line, detail, &mut message);
+    message
+}
+
+/// The kind of an error entry, written into `message` (cleared first).
+fn kind_into(line: &str, detail: Option<&str>, message: &mut String) {
+    message.clear();
+    normalize_into(message_of(line), message);
     // A JSON line says more in fields of its own: the error's message, or the request.
-    let detail = match json_detail(line) {
-        Some(more) => Some(more),
-        None => detail.map(str::to_string),
-    };
-    if let Some(detail) = detail.as_deref() {
-        let detail = normalize(detail);
-        if !detail.is_empty() {
-            message.push_str(" · ");
-            message.push_str(&detail);
+    let json = json_detail(line);
+    if let Some(detail) = json.as_deref().or(detail) {
+        let before = message.len();
+        message.push_str(" · ");
+        normalize_into(detail, message);
+        if message.len() == before + " · ".len() {
+            message.truncate(before);
         }
     }
-    match message.char_indices().nth(MESSAGE_CHARS) {
-        Some((cut, _)) => {
-            message.truncate(cut);
-            message.push('…');
-            message
-        }
-        None => message,
+    if let Some((cut, _)) = message.char_indices().nth(MESSAGE_CHARS) {
+        message.truncate(cut);
+        message.push('…');
     }
 }
 
@@ -321,9 +366,41 @@ fn skip_prefix(mut text: &str) -> &str {
 }
 
 /// Every word with a digit as `#`, and runs of spaces as one.
-fn normalize(text: &str) -> String {
-    let replaced = VARYING.replace_all(text.trim(), "#");
-    replaced.split_whitespace().collect::<Vec<_>>().join(" ")
+///
+/// Written out by hand rather than with `VARYING` and a split, as it runs for every error entry
+/// of a big log: a word with a digit is a run of `[A-Za-z0-9_]` that has one, which is what
+/// `VARYING` matches.
+fn normalize_into(text: &str, out: &mut String) {
+    let start = out.len();
+    let mut space = false;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if c.is_whitespace() {
+            space = out.len() > start;
+            rest = &rest[c.len_utf8()..];
+            continue;
+        }
+        if space {
+            out.push(' ');
+            space = false;
+        }
+        let word = rest
+            .bytes()
+            .position(|b| !(b.is_ascii_alphanumeric() || b == b'_'))
+            .unwrap_or(rest.len());
+        if word == 0 {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        } else {
+            let (run, after) = rest.split_at(word);
+            if run.bytes().any(|b| b.is_ascii_digit()) {
+                out.push('#');
+            } else {
+                out.push_str(run);
+            }
+            rest = after;
+        }
+    }
 }
 
 /// The time of a line as written, for the box to show.
@@ -353,6 +430,60 @@ pub fn filter_text(example: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalizing_by_hand_is_the_same_as_with_the_pattern() {
+        let by_pattern = |text: &str| {
+            let replaced = VARYING.replace_all(text.trim(), "#");
+            replaced.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        for text in [
+            "",
+            "   ",
+            "Payment failed for order 10501",
+            "  r-5eb8 took 12ms\t(attempt 3/5)  ",
+            "user_42 and abc_def x1y 0x1F naïve2 é3 日本9語",
+            "trailing word9",
+            "a\u{a0}b\u{2003}c 1",
+            "under_score_ 9_ _9 __",
+            "café_1 1é",
+        ] {
+            let mut by_hand = String::from("kept:");
+            normalize_into(text, &mut by_hand);
+            assert_eq!(by_hand, format!("kept:{}", by_pattern(text)), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn the_moving_end_is_the_last_line_of_its_kind() {
+        let mut tally = Tally::default();
+        tally.add("2026-12-22 10:00:01 ERROR job 1 failed", None, 1, false);
+        tally.add("2026-12-22 10:00:02 ERROR job 2 failed", None, 2, false);
+        tally.add("2026-12-22 10:00:03 ERROR other", None, 3, false);
+        tally.add("2026-12-22 10:00:04 ERROR job 3 failed", None, 4, false);
+        let summary = tally.finish();
+        let job = &summary.kinds[0];
+        assert_eq!((job.count, job.first_ms, job.last_ms), (3, 1, 4));
+        assert_eq!(
+            (job.first.clock.as_str(), job.last.clock.as_str()),
+            ("10:00:01", "10:00:04")
+        );
+        assert_eq!(job.example, "job 3 failed");
+
+        // Newest first: the moving end is the first.
+        let mut tally = Tally::default();
+        tally.add("2026-12-22 10:00:04 ERROR job 3 failed", None, 4, true);
+        tally.add("2026-12-22 10:00:01 ERROR job 1 failed", None, 1, true);
+        let job = &tally.finish().kinds[0];
+        assert_eq!(
+            (job.first.clock.as_str(), job.last.clock.as_str()),
+            ("10:00:01", "10:00:04")
+        );
+        assert_eq!(
+            job.example, "job 3 failed",
+            "the newest, as the box shows it"
+        );
+    }
 
     #[test]
     fn the_message_is_found_in_the_common_formats() {

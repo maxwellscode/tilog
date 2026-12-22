@@ -296,7 +296,7 @@ pub fn run(
             if line.read_from(&mut reader).context("reading the log")? == 0 {
                 return Ok(());
             }
-            collector.line(&String::from_utf8_lossy(&line.text()));
+            collector.line(&crate::line::as_text(&line.text()));
             read += 1;
             if read.is_multiple_of(200_000) {
                 progress(read);
