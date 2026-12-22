@@ -3,11 +3,11 @@
 
 use super::Prompt;
 use super::list::ListKey;
-use crate::app::marker::Removing;
+use crate::app::confirm::Confirm;
 use crate::app::overlay::BoxKind;
 use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
-use crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 impl App {
     pub(in crate::app) fn on_markers_box_key(&mut self, key: KeyEvent, areas: &Areas) {
@@ -15,8 +15,6 @@ impl App {
             return;
         };
         let row = markers_box.highlighted;
-        // A `d` or `D` waits for a second one; any other key forgets it.
-        let removing = markers_box.removing.take();
         let rows = self.markers.len();
 
         match ListKey::of(&key) {
@@ -45,14 +43,25 @@ impl App {
                     self.prompt.input.set(&text);
                 }
             }
-            KeyCode::Char('d') if removing == Some(Removing::One(row)) => {
-                if let Some(index) = self.marker_at_row(row) {
+            KeyCode::Char('d') => {
+                let Some(index) = self.marker_at_row(row) else {
+                    return;
+                };
+                let question = format!("press d again to remove #{}", self.markers[index].name);
+                if self.press_again(Confirm::RemoveMarker(row), question) {
                     self.remove_marker(index);
                 }
             }
-            KeyCode::Char('d') => self.ask_to_remove(Removing::One(row)),
-            KeyCode::Char('D') if removing == Some(Removing::All) => self.remove_all_markers(),
-            KeyCode::Char('D') => self.ask_to_remove(Removing::All),
+            KeyCode::Char('D') => {
+                let question = match self.markers.len() {
+                    0 => return,
+                    1 => "press D again to remove the marker".to_string(),
+                    n => format!("press D again to remove all {n} markers"),
+                };
+                if self.press_again(Confirm::RemoveAllMarkers, question) {
+                    self.remove_all_markers();
+                }
+            }
             _ => {}
         }
     }
@@ -73,22 +82,6 @@ impl App {
         }
     }
 
-    /// The first `d` or `D`: says what a second one does.
-    fn ask_to_remove(&mut self, removing: Removing) {
-        let text = match removing {
-            Removing::One(row) => match self.marker_at_row(row).map(|i| &self.markers[i]) {
-                Some(marker) => format!("press d again to remove #{}", marker.name),
-                None => return,
-            },
-            Removing::All if self.markers.len() == 1 => "press D again to remove the marker".into(),
-            Removing::All => format!("press D again to remove all {} markers", self.markers.len()),
-        };
-        if let Some(markers_box) = self.overlays.markers_box_mut() {
-            markers_box.removing = Some(removing);
-        }
-        self.info(text);
-    }
-
     /// The mouse while the box is open: a click picks a row (a click on the highlighted row
     /// jumps to it), the wheel moves the highlight. Nothing reaches the tiles underneath.
     pub(in crate::app) fn on_markers_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
@@ -96,12 +89,6 @@ impl App {
             return;
         };
         let row = markers_box.highlighted;
-        // A pending `d` or `D` is forgotten, as with any key.
-        if matches!(mouse.kind, MouseEventKind::Down(_))
-            && let Some(markers_box) = self.overlays.markers_box_mut()
-        {
-            markers_box.removing = None;
-        }
         let lines = self.markers_box_lines();
         match self.markers_list(areas.screen, &lines).mouse(mouse) {
             ListMouse::Down => self.highlight_marker(row + 1),

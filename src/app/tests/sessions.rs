@@ -1,6 +1,7 @@
 //! Sessions, `:new`, `--continue`, and quitting with Ctrl+C.
 
 use super::*;
+use crate::app::confirm::Confirm;
 use crate::app::overlay::BoxKind;
 
 #[test]
@@ -215,7 +216,9 @@ fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
     assert!(!app.quit);
 
     // So does waiting too long.
-    let first = app.quit_asked.unwrap();
+    let Some(Confirm::Quit(first)) = app.pending else {
+        panic!("Ctrl+C asks");
+    };
     app.on_ctrl_c(first + keys::QUIT_WINDOW);
     assert!(!app.quit);
 

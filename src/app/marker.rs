@@ -23,15 +23,6 @@ pub(crate) const DEFAULT_NAME: &str = "marker";
 pub(super) struct MarkersBox {
     /// The row that is highlighted: a position in `App::markers_in_box_order`.
     pub highlighted: usize,
-    /// `d` or `D` was pressed once: a second one removes.
-    pub removing: Option<Removing>,
-}
-
-/// What a second `d` or `D` removes (a row of the box).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Removing {
-    One(usize),
-    All,
 }
 
 /// The lines the last jump to a marker marked (one per source, on the overview), so that
@@ -157,7 +148,6 @@ impl App {
         self.overlays.close(BoxKind::Help);
         self.overlays.open(Overlay::Markers(MarkersBox {
             highlighted: self.marker_row(self.markers.len() - 1),
-            removing: None,
         }));
     }
 

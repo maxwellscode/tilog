@@ -3,6 +3,7 @@
 
 use super::list_box::{ListBox, row};
 use super::text::{ellipsize_end, ellipsize_start, rate_text, thousands};
+use crate::app::confirm::Confirm;
 use crate::app::{App, BORDER_ROWS};
 use crate::source::Source;
 use ratatui::Frame;
@@ -95,7 +96,7 @@ impl App {
             lines.push(row(
                 line,
                 highlighted,
-                highlighted && sources_box.closing == Some(index),
+                highlighted && self.is_pending(Confirm::CloseSource(index)),
             ));
         }
 

@@ -11,8 +11,6 @@ use anyhow::{Result, bail};
 pub(super) struct SourcesBox {
     /// The row that is highlighted: a position in `App::sources`.
     pub(super) highlighted: usize,
-    /// `d` was pressed once on this row: a second `d` closes it.
-    pub(super) closing: Option<usize>,
 }
 
 impl App {
@@ -22,7 +20,6 @@ impl App {
         self.overlays.close(BoxKind::Help);
         self.overlays.open(Overlay::Sources(SourcesBox {
             highlighted: self.here(),
-            closing: None,
         }));
         self.clamp_highlight();
     }

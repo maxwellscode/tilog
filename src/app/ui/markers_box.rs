@@ -15,7 +15,7 @@
 
 use super::list_box::{self, ListBox};
 use super::text::ellipsize_end;
-use crate::app::marker::Removing;
+use crate::app::confirm::Confirm;
 use crate::app::{App, BORDER_ROWS};
 use crate::tile::span_text;
 use crate::timestamp;
@@ -129,11 +129,8 @@ impl App {
                 continue;
             };
             let line = Line::from(format!(" {line}"));
-            let removing = match markers_box.removing {
-                Some(Removing::All) => true,
-                Some(Removing::One(removed)) => removed == row,
-                None => false,
-            };
+            let removing = self.is_pending(Confirm::RemoveAllMarkers)
+                || self.is_pending(Confirm::RemoveMarker(row));
             text.push(list_box::row(
                 line,
                 row == markers_box.highlighted,

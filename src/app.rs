@@ -12,6 +12,7 @@
 mod areas;
 mod ask;
 mod commands;
+mod confirm;
 mod copy;
 mod errors;
 mod filters_box;
@@ -219,8 +220,10 @@ pub struct App {
     /// How far the help screen is scrolled.
     help_scroll: usize,
     quit: bool,
-    /// When Ctrl+C was pressed, if it was the last key: a second one soon after quits.
-    quit_asked: Option<Instant>,
+    /// A "press X again" question the last key asked (see `confirm`), and the one the key
+    /// being handled answers.
+    pending: Option<confirm::Confirm>,
+    asked: Option<confirm::Confirm>,
     last_sample: Instant,
     /// `NO_COLOR` is set: the screen is drawn without color (see `ui::mono`).
     no_color: bool,
@@ -260,7 +263,8 @@ impl App {
             drag_steps: 0,
             help_scroll: 0,
             quit: false,
-            quit_asked: None,
+            pending: None,
+            asked: None,
             last_sample: Instant::now(),
             no_color: ui::mono::requested(),
             short: false,

@@ -2,6 +2,7 @@
 //! what each looks for and how much it found. As in the sources box: Enter focuses one in its
 //! tab, `a` adds one, `e` changes what it looks for, `d d` closes it and `J`/`K` move it.
 
+use super::confirm::Confirm;
 use super::keys::list::ListKey;
 use super::ui::list_box::ListMouse;
 use crate::app::overlay::{BoxKind, Overlay};
@@ -17,8 +18,6 @@ pub(super) struct FiltersBox {
     pub(super) source: usize,
     /// The highlighted row: filter tile `highlighted + 1` (tile 0 is the main tile).
     pub(super) highlighted: usize,
-    /// `d` was pressed once on this row: a second `d` closes it.
-    pub(super) closing: Option<usize>,
     /// What the `&` prompt it opened is for: a new filter, or a new condition for a tile.
     pub(super) prompt_for: Option<PromptFor>,
 }
@@ -46,7 +45,6 @@ impl App {
         self.overlays.open(Overlay::Filters(FiltersBox {
             source,
             highlighted: focus.saturating_sub(1),
-            closing: None,
             prompt_for: None,
         }));
     }
@@ -71,8 +69,6 @@ impl App {
             return;
         };
         let (source, row) = (open.source, open.highlighted);
-        // A `d` waits for a second `d`; any other key forgets it.
-        let closing = open.closing.take();
         let count = self.filters_in_box();
         let tile = row + 1;
 
@@ -100,19 +96,15 @@ impl App {
                     .unwrap_or_default();
                 self.prompt_from_filters_box(PromptFor::Changing(tile), &typed);
             }
-            KeyCode::Char('d') if closing == Some(row) && row < count => {
+            KeyCode::Char('d') if row < count => {
                 let label = self.filter_label(source, tile);
-                if self.sources[source].close_filter(tile) {
+                let question = format!("press d again to close {label}");
+                if self.press_again(Confirm::CloseFilter(row), question)
+                    && self.sources[source].close_filter(tile)
+                {
                     self.highlight_filter(row);
                     self.info(format!("closed the filter tile {label}"));
                 }
-            }
-            KeyCode::Char('d') if row < count => {
-                let label = self.filter_label(source, tile);
-                if let Some(open) = self.overlays.filters_box_mut() {
-                    open.closing = Some(row);
-                }
-                self.info(format!("press d again to close {label}"));
             }
             KeyCode::Char(c @ ('J' | 'K')) => {
                 if let Some(to) = self.sources[source].move_filter(tile, c == 'J') {

@@ -2,6 +2,7 @@
 
 use super::Prompt;
 use super::list::ListKey;
+use crate::app::confirm::Confirm;
 use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
@@ -12,8 +13,6 @@ impl App {
             return;
         };
         let row = sources_box.highlighted;
-        // A `d` waits for a second `d`; any other key forgets it.
-        let closing = sources_box.closing.take();
         let rows = self.sources.len();
 
         match ListKey::of(&key) {
@@ -53,18 +52,15 @@ impl App {
             },
             // Its filter tiles, in a box over this one.
             KeyCode::Char('f') if row < self.sources.len() => self.open_filters_box(),
-            KeyCode::Char('d') if closing == Some(row) => {
-                if let Some(name) = self.close_source(row) {
-                    self.info(format!("closed {name}"));
-                }
-            }
             KeyCode::Char('d') => {
-                if let Some(source) = self.sources.get(row) {
-                    let name = source.name().to_string();
-                    if let Some(sources_box) = self.overlays.sources_box_mut() {
-                        sources_box.closing = Some(row);
-                    }
-                    self.info(format!("press d again to close {name}"));
+                let Some(source) = self.sources.get(row) else {
+                    return;
+                };
+                let question = format!("press d again to close {}", source.name());
+                if self.press_again(Confirm::CloseSource(row), question)
+                    && let Some(name) = self.close_source(row)
+                {
+                    self.info(format!("closed {name}"));
                 }
             }
             KeyCode::Char(c @ ('J' | 'K')) => {

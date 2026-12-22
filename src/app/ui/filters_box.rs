@@ -3,6 +3,7 @@
 
 use super::list_box::{ListBox, row};
 use super::text::{ellipsize_end, thousands};
+use crate::app::confirm::Confirm;
 use crate::app::{App, BORDER_ROWS};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -80,7 +81,7 @@ impl App {
             lines.push(row(
                 line,
                 highlighted,
-                highlighted && filters_box.closing == Some(index),
+                highlighted && self.is_pending(Confirm::CloseFilter(index)),
             ));
         }
 

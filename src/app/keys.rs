@@ -11,6 +11,7 @@ mod mouse;
 mod normal;
 mod prompt;
 
+use crate::app::confirm::Confirm;
 use crate::app::overlay::{BoxKind, Overlay};
 use crate::app::{App, Areas, INFO_SECONDS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -85,7 +86,7 @@ impl App {
             self.on_ctrl_c(Instant::now());
             return;
         }
-        self.quit_asked = None;
+        self.take_question();
         if self.overlays.is_open(BoxKind::Help) {
             self.on_help_key(key, areas);
             return;
@@ -139,8 +140,9 @@ impl App {
     /// open (a prompt, the help, the sources box) and says how to
     /// quit. A second one right after does.
     pub(super) fn on_ctrl_c(&mut self, now: Instant) {
+        self.take_question();
         if self
-            .quit_asked
+            .quit_asked_at()
             .is_some_and(|first| now.duration_since(first) < QUIT_WINDOW)
         {
             self.quit = true;
@@ -157,8 +159,7 @@ impl App {
             self.close_prompt();
             self.prompt.candidates.clear();
         }
-        self.quit_asked = Some(now);
-        self.info("press Ctrl+C again to quit");
+        self.press_again(Confirm::Quit(now), "press Ctrl+C again to quit");
     }
 
     /// `?`: the help, from its top, over whatever is open.
