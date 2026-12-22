@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOCKET = "tilog-demo"
-COLS, ROWS = 100, 28
+COLS, ROWS = 180, 48
 SOURCES = ["example_spring_boot.log", "example_nginx_access.log", "example_nodejs_json.log",
            "example_postgres.log"]
 
@@ -36,6 +36,10 @@ def color256(n):
         return (level[n // 36], level[n // 6 % 6], level[n % 6])
     v = 8 + (n - 232) * 10
     return (v, v, v)
+
+# the window around it: its background, title and three buttons
+WINDOW, TITLE = (24, 24, 37), (108, 112, 134)
+DOTS = [(255, 95, 86), (255, 189, 46), (39, 201, 63)]
 
 # ------------------------------------------------------------------ tmux
 def tmux(*args):
@@ -105,6 +109,8 @@ class Renderer:
         asc, desc = self.regular.getmetrics()
         self.ch = asc + desc + 2
         self.pad, self.bar = 16, 34
+        # every color used so far: the GIF keeps these as they are
+        self.drawn = {WINDOW, TITLE, *DOTS}
         self.size = (COLS * self.cw + 2 * self.pad, ROWS * self.ch + 2 * self.pad + self.bar)
 
     def font(self, ch, bold):
@@ -114,11 +120,11 @@ class Renderer:
         return self.regular
 
     def draw(self, screen):
-        img = Image.new("RGB", self.size, (24, 24, 37))
+        img = Image.new("RGB", self.size, WINDOW)
         d = ImageDraw.Draw(img)
-        for i, c in enumerate([(255, 95, 86), (255, 189, 46), (39, 201, 63)]):
+        for i, c in enumerate(DOTS):
             d.ellipse([16 + i * 22, 11, 28 + i * 22, 23], fill=c)
-        d.text((self.size[0] // 2, 17), "tilog", fill=(108, 112, 134), font=self.regular, anchor="mm")
+        d.text((self.size[0] // 2, 17), "tilog", fill=TITLE, font=self.regular, anchor="mm")
         y0 = self.bar + self.pad
         for r, row in enumerate(parse(screen)):
             for c, (ch, fg, bg, bold, dim, reverse) in enumerate(row):
@@ -128,10 +134,12 @@ class Renderer:
                 x, y = self.pad + c * self.cw, y0 + r * self.ch
                 if b != BG:
                     d.rectangle([x, y, x + self.cw, y + self.ch], fill=b)
+                    self.drawn.add(b)
                 if ch != " ":
                     if dim:
                         f = blend(f, b, 0.5)
                     d.text((x, y), ch, fill=f, font=self.font(ch, bold))
+                    self.drawn.add(f)
         # the window's background behind the cells
         return img
 
@@ -201,11 +209,31 @@ def record(binary):
         shutil.rmtree(work, ignore_errors=True)
     return frames, stills
 
+def shared_palette(images, drawn, size=96):
+    """The colors that were `drawn` with, as they are, and the best few for the edges of the letters.
+
+    Choosing all of them by how much of the screen they cover would turn the red of an error
+    grey: it is only ever a few thin letters.
+    """
+    counts = {}
+    for im in images:
+        for n, color in im.getcolors(im.width * im.height):
+            counts[color] = counts.get(color, 0) + n
+    exact = sorted(drawn & set(counts))
+    # every color once, however rare it is
+    each = Image.new("RGB", (len(counts), 1))
+    each.putdata(list(counts))
+    rest = each.quantize(colors=size - len(exact), method=Image.Quantize.MEDIANCUT).getpalette()
+    palette = Image.new("P", (1, 1))
+    palette.putpalette([v for color in exact for v in color] + rest)
+    return palette
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", default=os.path.join(ROOT, "target", "release", "tilog"))
     ap.add_argument("--out", default=os.path.join(ROOT, "docs"))
-    ap.add_argument("--size", type=int, default=15)
+    ap.add_argument("--size", type=int, default=14, help="font size of the GIF")
+    ap.add_argument("--still-size", type=int, default=20, help="and of the screenshots")
     ap.add_argument("--font", default=None)
     args = ap.parse_args()
     font = args.font
@@ -221,18 +249,17 @@ def main():
     images = [r.draw(screen) for screen, _ in frames]
 
     # one palette for all frames, so the colors do not flicker
-    sheet = Image.new("RGB", (images[0].width // 3, images[0].height // 3 * len(images)))
-    for i, im in enumerate(images):
-        sheet.paste(im.resize((im.width // 3, im.height // 3)), (0, i * (im.height // 3)))
-    palette = sheet.quantize(colors=48, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    palette = shared_palette(images, r.drawn)
     small = [im.quantize(palette=palette, dither=Image.Dither.NONE) for im in images]
     os.makedirs(args.out, exist_ok=True)
     small[0].save(os.path.join(args.out, "demo.gif"), save_all=True, append_images=small[1:],
                   duration=[int(s * 1000) for _, s in frames], loop=0, optimize=True,
                   disposal=1)
     # stills for the README and the homepage
+    sharp = Renderer(font, args.still_size)
     for name, index in stills.items():
-        images[index].save(os.path.join(args.out, f"screenshot-{name}.png"), optimize=True)
+        image = sharp.draw(frames[index][0])
+        image.save(os.path.join(args.out, f"screenshot-{name}.png"), optimize=True)
     print("wrote docs/demo.gif and", len(stills), "screenshots,", len(frames), "frames")
 
 main()

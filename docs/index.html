@@ -38,7 +38,7 @@
     border: 1px solid var(--line); text-decoration: none; font-weight: 600; color: var(--fg);
   }
   .buttons a.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
-  .demo { display: block; width: 100%; max-width: 58rem; margin: 2rem auto 0; border-radius: .7rem;
+  .demo { display: block; width: 100%; height: auto; max-width: 58rem; margin: 2rem auto 0; border-radius: .7rem;
           border: 1px solid var(--line); }
   h2 { margin: 3.2rem 0 1rem; font-size: 1.6rem; letter-spacing: -.01em; }
   .cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
@@ -53,7 +53,7 @@
   table { border-collapse: collapse; width: 100%; font-size: .95rem; }
   th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
-  .shot { width: 100%; border-radius: .7rem; border: 1px solid var(--line); margin-top: 1rem; }
+  .shot { width: 100%; height: auto; border-radius: .7rem; border: 1px solid var(--line); margin-top: 1rem; }
   .figure p { color: var(--muted); margin: .5rem 0 0; font-size: .95rem; }
   footer { margin-top: 4rem; padding: 2rem 0 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
   footer a { margin-right: 1rem; }
@@ -70,7 +70,7 @@
       <a href="https://github.com/maxwellscode/tilog">GitHub</a>
       <a href="https://github.com/maxwellscode/tilog/blob/main/CHANGELOG.md">Changelog</a>
     </p>
-    <img class="demo" src="demo.gif" width="932" height="626"
+    <img class="demo" src="demo.gif" width="1472" height="978"
          alt="tilog following four logs, setting a marker as a rollout starts, filtering one for ERROR, stepping through the matches, counting the errors and warnings of each tile, and listing the markers and the sources">
   </div>
 </header>
@@ -105,14 +105,14 @@ kubectl logs -f web-0 | tilog                <span class="c"># anything piped in
 tilog app.log.2.gz                           <span class="c"># compressed logs</span></pre>
 
   <div class="figure">
-    <img class="shot" src="screenshot-filter.png" width="932" height="626"
+    <img class="shot" src="screenshot-filter.png" width="2192" height="1314"
          alt="A filter on ERROR next to the log it was made from: the main tile shows the match in its place">
     <p>A filter next to its log: <code>n</code> steps through the matches, and the main tile shows each
     one in its place, with the lines around it.</p>
   </div>
 
   <div class="figure">
-    <img class="shot" src="screenshot-markers.png" width="932" height="626"
+    <img class="shot" src="screenshot-markers.png" width="2192" height="1314"
          alt="Two markers, #deploy and #verify, in the tab bar, on the lines where they were set, and in the :markers box">
     <p>Markers for the phases of a rollout: <code>:marker deploy</code> as it starts, then
     <code>:stats #deploy</code> counts the lines, errors and warnings since, and <code>:goto #deploy</code>
