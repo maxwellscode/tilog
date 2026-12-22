@@ -68,6 +68,8 @@ pub enum Command {
     Edit(String),
     /// The box that lists the open sources.
     Sources,
+    /// The box that lists the filter tiles of a source.
+    Filters,
     Overview,
     /// `None` saves under the name of the session that is currently loaded.
     Save(Option<String>),
@@ -270,6 +272,13 @@ pub static SPECS: &[Spec] = &[
                 all: flags.all,
             })
         },
+    },
+    Spec {
+        names: &["filters"],
+        usage: ":filters",
+        help: "list the source's filter tiles, to open, add, change, close or move one (f in S)",
+        takes: Takes::Nothing,
+        build: |args| args.is_empty().then_some(Command::Filters),
     },
     Spec {
         names: &["search", "highlight", "hl"],
@@ -755,13 +764,13 @@ mod tests {
         assert_eq!(
             names(""),
             [
-                "add", "edit", "rotated", "close", "sources", "overview", "filter", "search",
-                "goto", "follow", "pause", "clear", "group", "marker", "markers", "stats",
-                "errors", "sync", "offset", "merge", "copy", "write", "report", "save", "load",
-                "new", "reload", "help", "quit",
+                "add", "edit", "rotated", "close", "sources", "overview", "filter", "filters",
+                "search", "goto", "follow", "pause", "clear", "group", "marker", "markers",
+                "stats", "errors", "sync", "offset", "merge", "copy", "write", "report", "save",
+                "load", "new", "reload", "help", "quit",
             ]
         );
-        assert_eq!(names("f"), ["filter", "follow"]);
+        assert_eq!(names("f"), ["filter", "filters", "follow"]);
         assert_eq!(names("s"), ["sources", "search", "stats", "sync", "save"]);
         assert_eq!(
             parse("report 7d week.txt"),

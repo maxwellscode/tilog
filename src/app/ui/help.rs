@@ -152,7 +152,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ("m", "jump to the merged timeline (it can be the tenth tab)"),
             (
                 "S",
-                "the sources box: every open source with its lines, lines per second right now and state. Enter opens one, a adds one, e changes its path (filters stay), d d closes it, J / K move it",
+                "the sources box: every open source with its lines, lines per second right now and state. Enter opens one, a adds one, e changes its path (filters stay), d d closes it, J / K move it, f lists its filter tiles (:filters)",
             ),
             ("Esc", "clear the search; then go back to the overview"),
             (

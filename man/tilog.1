@@ -217,7 +217,7 @@ Jump to the merged timeline.
 .B S
 The sources box: every open source with its lines, the lines per second arriving right now, and its state. \fBEnter\fR opens one,
 \fBa\fR adds one, \fBe\fR changes its path (its filters stay), \fBd d\fR closes it, and
-\fBJ\fR / \fBK\fR move it down or up.
+\fBJ\fR / \fBK\fR move it down or up. \fBf\fR lists its filter tiles (see \fB:filters\fR).
 .TP
 .B Esc
 Clear the search; then go back to the overview.
@@ -270,6 +270,14 @@ New tile with the entries that match. \fB\-a\fR opens it on every source, \fB\-r
 as a regular expression, \fB\-i\fR ignores case even with capital letters (lowercase text
 ignores it anyway), and \fB\-v\fR (or a text starting with \fB!\fR) keeps the entries that do
 not match. A filter opened in a filter tile narrows it down further.
+.TP
+.B :filters
+Open the filters box: the filter tiles of the source (of the open tab, or selected on the
+overview) in the order of the tiles, with what each looks for, its matches and whether it reads
+the whole log or only what comes in. As in the sources box: \fBEnter\fR opens one in its tab,
+\fBa\fR adds a filter over the whole log, \fBe\fR changes what one looks for (it keeps its place
+and size), \fBd d\fR closes one, and \fBJ\fR / \fBK\fR move it down or up. \fBf\fR in the
+sources box opens it for the source highlighted there.
 .TP
 \fB:search\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
 Find the text in every tile and jump to it, as \fB/\fR does: \fB\-r\fR reads it as a regular

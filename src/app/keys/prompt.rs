@@ -22,6 +22,7 @@ impl App {
 
     pub(super) fn close_prompt(&mut self) {
         self.prompt.open = None;
+        self.forget_filters_prompt();
         self.prompt.input.clear();
         // Esc at the `:save ` the question opened: nothing is saved, so nothing is replaced.
         self.after_save = None;
@@ -112,6 +113,8 @@ impl App {
             // `/` takes the same arguments as `:search`, so `/-r 5\d\d` works too.
             Prompt::Search => self.run_command_line(&format!("search {text}")),
             // `&` takes the same arguments as `:filter`, so `&-r err(or)?` works too.
+            // From the filters box, what is entered goes to the box's source.
+            Prompt::Filter if !text.is_empty() && self.submit_filter_from_box(text) => {}
             Prompt::Filter if !text.is_empty() => self.run_command_line(&format!("filter {text}")),
             Prompt::Command if !text.is_empty() => {
                 self.run_command_line(text);

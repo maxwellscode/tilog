@@ -102,6 +102,11 @@ impl App {
             self.on_errors_box_key(key, areas);
             return;
         }
+        // The filters box first: it can be opened from the sources box, over it.
+        if self.prompt.open.is_none() && self.filters_box.is_some() {
+            self.on_filters_box_key(key);
+            return;
+        }
         if self.prompt.open.is_none() && self.sources_box.is_some() {
             self.on_sources_box_key(key);
             return;
@@ -157,6 +162,7 @@ impl App {
         self.after_save = None;
         // A prompt opened from the sources box goes first; the box with the next Ctrl+C.
         if self.prompt.open.is_none() {
+            self.filters_box = None;
             self.sources_box = None;
             self.markers_box = None;
         }

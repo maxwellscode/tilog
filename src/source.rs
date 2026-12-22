@@ -1,6 +1,7 @@
 //! A source: one log (a file, standard input or a command) read once, and the tiles that
 //! show it. `merged` is the timeline made of several sources.
 
+mod filters;
 mod merged;
 
 use std::fs;
@@ -365,45 +366,6 @@ impl Source {
         busy
     }
 
-    /// Forks the focused tile: the new tile shows what the focused tile's filter matches
-    /// (nothing to inherit when forking the main tile) *and* the new pattern.
-    pub fn open_filter(&mut self, spec: &FilterSpec) -> Result<()> {
-        let parent = self.tiles[self.focus].filter();
-        let filter = Filter::with_spec(parent, spec)?;
-        self.push_filter(filter)
-    }
-
-    /// Like `open_filter`, but always from the whole log, whatever tile is focused.
-    pub fn open_root_filter(&mut self, spec: &FilterSpec) -> Result<()> {
-        self.push_filter(Filter::with_spec(None, spec)?)
-    }
-
-    /// Adds a tile for `filter` and focuses it.
-    fn push_filter(&mut self, filter: Filter) -> Result<()> {
-        if self.tiles.len() > MAX_FILTER_TILES {
-            bail!("at most {MAX_FILTER_TILES} filter tiles per source (use :close)");
-        }
-        let tile = match &self.spec {
-            SourceSpec::File(path) => Tile::filtered(path, filter, self.group.clone())?,
-            // A command (or a merged timeline) has no file to scan: the filter starts from the
-            // lines in memory. Rows of a merged timeline start with a source label, which is
-            // shown but not searched.
-            SourceSpec::Command(_) | SourceSpec::Stdin | SourceSpec::Merged => {
-                Tile::stream_filtered(
-                    filter,
-                    self.group.clone(),
-                    &self.tiles[0].snapshot(),
-                    self.tiles[0].oldest_seq(),
-                    self.tiles[0].label_cols(),
-                )
-            }
-        };
-        self.tiles.push(tile);
-        self.split.added();
-        self.focus = self.tiles.len() - 1;
-        Ok(())
-    }
-
     pub fn group(&self) -> &GroupRule {
         &self.group
     }
@@ -428,30 +390,6 @@ impl Source {
         self.split = split; // the same tiles again, so the same sizes
         self.set_focus(focus);
         Ok(())
-    }
-
-    /// Closes every filter tile, leaving the main tile. Returns how many were closed.
-    pub fn close_filters(&mut self) -> usize {
-        let closed = self.tiles.len() - 1;
-        self.tiles.truncate(1);
-        self.split.cleared();
-        self.focus = 0;
-        closed
-    }
-
-    /// Closes the focused filter tile. Returns `false` if the main tile is focused: it is the
-    /// source itself and can't be closed on its own.
-    ///
-    /// Removing the tile drops it, which drops its channel. The scanner thread notices on its
-    /// next send and stops by itself.
-    pub fn close_focused(&mut self) -> bool {
-        if self.focus == 0 {
-            return false;
-        }
-        self.tiles.remove(self.focus);
-        self.split.removed(self.focus - 1);
-        self.focus -= 1;
-        true
     }
 }
 

@@ -1,6 +1,7 @@
 //! Drawing. Nothing here changes the app: every function takes `&self` and only reads.
 
 mod errors_box;
+mod filters_box;
 mod help;
 mod manager;
 mod marker_labels;
@@ -44,6 +45,7 @@ impl App {
         self.render_status(frame, areas.status);
         // The menu and the matches of a prompt opened from the sources box go over it.
         self.render_sources_box(frame);
+        self.render_filters_box(frame);
         self.render_markers_box(frame);
         self.render_stats_box(frame);
         self.render_errors_box(frame);

@@ -37,6 +37,19 @@ impl Tile {
         }
     }
 
+    /// What a filter tile is doing, in a word or two for the filters box: still reading the
+    /// log, stopped at its limit, or (for a command) finding matches in what comes in from now
+    /// on. `None` for a main tile.
+    pub fn filter_state(&self) -> Option<&'static str> {
+        Some(match &self.content {
+            Content::Filter(view) if view.is_scanning() => "scanning…",
+            Content::Filter(view) if view.is_limited() => "first matches only",
+            Content::Filter(_) => "whole log",
+            Content::StreamFilter(_) => "live only",
+            _ => return None,
+        })
+    }
+
     /// `name` labels a main tile (the source's name or path); filter tiles describe themselves.
     pub fn title(&self, name: &str) -> String {
         match &self.content {

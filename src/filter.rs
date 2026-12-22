@@ -16,6 +16,25 @@ pub struct FilterSpec {
     pub exclude: bool,
 }
 
+impl FilterSpec {
+    /// The condition as it would be typed after `&`, so the prompt can start from it: the
+    /// flags (`-r`, `-v`, and `-i` where smart case doesn't give it), then the text.
+    pub fn as_typed(&self) -> String {
+        let mut flags = Vec::new();
+        if self.regex {
+            flags.push("-r");
+        }
+        if self.ignore_case && self.pattern.chars().any(char::is_uppercase) {
+            flags.push("-i");
+        }
+        if self.exclude {
+            flags.push("-v");
+        }
+        flags.push(&self.pattern);
+        flags.join(" ")
+    }
+}
+
 /// A condition a line must meet. A filter forked from another filter keeps the parent's
 /// conditions and adds its own, so a line must satisfy *all* of them. A condition can also be
 /// an exclusion: then an entry is kept only if *none* of its lines matches.

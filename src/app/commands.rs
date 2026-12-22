@@ -37,6 +37,7 @@ impl App {
             Command::Quit => self.quit = true,
             Command::Overview => self.tab = 0,
             Command::Sources => self.open_sources_box(),
+            Command::Filters => self.open_filters_box(),
             Command::Rotated(older) => match self.set_rotated(older) {
                 Ok(message) => self.info(message),
                 Err(err) => self.error(format!("{err:#}")),

@@ -44,6 +44,8 @@ impl App {
                 }
                 (None, _) => {}
             },
+            // Its filter tiles, in a box over this one.
+            KeyCode::Char('f') if row < self.sources.len() => self.open_filters_box(),
             KeyCode::Char('d') if closing == Some(row) => {
                 if let Some(name) = self.close_source(row) {
                     self.info(format!("closed {name}"));

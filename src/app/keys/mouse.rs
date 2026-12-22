@@ -28,6 +28,13 @@ impl App {
             self.on_errors_box_mouse(mouse, areas);
             return true;
         }
+        if self.filters_box.is_some() {
+            if mouse.kind == MouseEventKind::Moved {
+                return false;
+            }
+            self.on_filters_box_mouse(mouse, areas);
+            return true;
+        }
         if self.sources_box.is_some() {
             // A mouse that only moves changes nothing in the box.
             if mouse.kind == MouseEventKind::Moved {

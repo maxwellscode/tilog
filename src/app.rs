@@ -14,6 +14,7 @@ mod ask;
 mod commands;
 mod copy;
 mod errors;
+mod filters_box;
 mod keys;
 mod manager;
 pub(super) mod marker;
@@ -31,6 +32,7 @@ mod ui;
 use self::areas::Areas;
 use self::ask::Replace;
 use self::errors::ErrorsBox;
+use self::filters_box::FiltersBox;
 use self::keys::Prompt;
 use self::manager::SourcesBox;
 use self::recall::Recall;
@@ -216,6 +218,7 @@ pub struct App {
     show_help: bool,
     /// The box that lists the open sources (`S`), while it is open.
     sources_box: Option<SourcesBox>,
+    filters_box: Option<FiltersBox>,
     /// The log volume box (Ctrl+G, `:stats`), while it is open.
     stats_box: Option<StatsBox>,
     /// The errors box (`E`), while it is open.
@@ -262,6 +265,7 @@ impl App {
             resize: Resize::default(),
             show_help: false,
             sources_box: None,
+            filters_box: None,
             stats_box: None,
             errors_box: None,
             report_job: None,

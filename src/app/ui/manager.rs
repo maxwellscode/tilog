@@ -131,8 +131,7 @@ impl App {
             Some(name) => format!(" Sources · {name} "),
             None => " Sources · unnamed session ".to_string(),
         };
-        let keys =
-            " ↑/↓ select · Enter open · a add · e change path · d d close · J/K move · q close ";
+        let keys = " ↑/↓ select · Enter open · f filters · a add · e change path · d d close · J/K move · q close ";
         let block = Block::bordered()
             .title(title)
             .title_bottom(Line::from(keys).dark_gray())

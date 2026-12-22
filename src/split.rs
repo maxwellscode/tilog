@@ -98,6 +98,13 @@ impl Split {
         }
     }
 
+    /// Filter tiles `a` and `b` changed places: their sizes go with them.
+    pub fn swapped(&mut self, a: usize, b: usize) {
+        if a < self.weights.len() && b < self.weights.len() {
+            self.weights.swap(a, b);
+        }
+    }
+
     /// Every filter tile was closed.
     pub fn cleared(&mut self) {
         self.weights.clear();

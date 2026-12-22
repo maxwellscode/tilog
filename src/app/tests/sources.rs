@@ -663,3 +663,85 @@ fn edit_on_the_merged_timeline_changes_the_tabs_it_is_made_of() {
     assert!(error_text(&app).starts_with("merging needs at least two sources"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
+    let (dir, paths) = logs("filters-box", 2);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.tab = 1;
+    app.run_command_line("filter line");
+    app.run_command_line("filter -v from");
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    let key = |app: &mut App, code: KeyCode| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+    };
+    let type_in = |app: &mut App, text: &str| {
+        for c in text.chars() {
+            key(app, KeyCode::Char(c));
+        }
+    };
+    let labels = |app: &App| -> Vec<String> {
+        app.sources[0].tiles()[1..]
+            .iter()
+            .filter_map(|tile| tile.filter().map(|filter| filter.label()))
+            .collect()
+    };
+    let highlighted = |app: &App| app.filters_box.as_ref().unwrap().highlighted;
+    let before = labels(&app);
+    assert_eq!(before.len(), 2);
+
+    // The focused filter tile (the second) starts out highlighted.
+    app.run_command_line("filters");
+    assert_eq!(highlighted(&app), 1);
+
+    // a: a new filter over the whole log, the box still open.
+    key(&mut app, KeyCode::Char('a'));
+    type_in(&mut app, "INFO");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(labels(&app).len(), 3);
+    assert!(app.filters_box.is_some());
+    assert_eq!(highlighted(&app), 2, "the new one is highlighted");
+
+    // e: the prompt starts from what it looks for; Enter changes it in its place. It was forked
+    // from the first, so it keeps that condition and changes only its own.
+    key(&mut app, KeyCode::Char('k'));
+    key(&mut app, KeyCode::Char('e'));
+    assert_eq!(app.prompt.input.text(), "-v from");
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(labels(&app).len(), 3, "Esc changes nothing");
+    key(&mut app, KeyCode::Char('e'));
+    app.prompt.input.set("08:00");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(labels(&app)[1], "line + 08:00");
+    assert_eq!(labels(&app)[0], before[0], "the others stay");
+
+    // J moves it down, with the highlight; d d closes it.
+    key(&mut app, KeyCode::Char('J'));
+    assert_eq!(labels(&app)[2], "line + 08:00");
+    assert_eq!(highlighted(&app), 2);
+    key(&mut app, KeyCode::Char('d'));
+    assert_eq!(info_text(&app), "press d again to close line + 08:00");
+    key(&mut app, KeyCode::Char('d'));
+    assert_eq!(labels(&app).len(), 2);
+    assert_eq!(highlighted(&app), 1, "on the last one left");
+
+    // Enter: the tab of the source with that tile selected.
+    app.tab = 0;
+    key(&mut app, KeyCode::Char('g'));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.filters_box.is_none());
+    assert_eq!((app.tab, app.sources[0].focus()), (1, 1));
+
+    // From the sources box, f lists the highlighted source's filters: none for the second.
+    app.run_command_line("sources");
+    key(&mut app, KeyCode::Char('j'));
+    key(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.filters_box.as_ref().unwrap().source, 1);
+    assert_eq!(app.filters_in_box(), 0);
+    key(&mut app, KeyCode::Char('q'));
+    assert!(app.filters_box.is_none() && app.sources_box.is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
