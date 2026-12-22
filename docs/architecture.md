@@ -8,7 +8,9 @@ a `//!` comment that says what it is for; this page is the map between them.
 
 One ingest per source feeds a ring buffer, and every tile is a view over it through one
 `Lines` trait. Reading goes through one `LineSink` trait, whether it reads a file, a command
-or a pipe.
+or a pipe. A filter tile is one of two kinds (`FilterView` scans the whole file on a thread,
+`StreamFilterView` keeps the lines as they arrive); the tile only sees what both are, the
+`Matches` trait in `tile/matches.rs`.
 
 ```mermaid
 classDiagram
@@ -58,6 +60,15 @@ classDiagram
     class Lines {
         <<trait>>
     }
+    class Matches {
+        <<trait>>
+        filter()
+        len(); kept()
+        step(forward, anchor)
+        entry_link(index) (Link, rows)
+        current_rows()
+        is_scanning(); is_limited()
+    }
     class LineSink {
         <<trait>>
         line(offset, bytes) bool
@@ -78,6 +89,8 @@ classDiagram
     Tile *-- Content
     Content --> SourceContent
     SourceContent ..|> Lines
+    Content ..> Matches : matches()
+    Matches --|> Lines
     Content ..> LineSink : threads feed it
     Spec ..> Command : builds
     App ..> Command : execute()
@@ -168,17 +181,34 @@ classDiagram
 | `ListKey`, `Step` | `app/keys/list.rs` | `j k g G ↑ ↓ Home End`, Space/`b` a page, Enter, `q` Esc, `?`. |
 | `Confirm` | `app/confirm.rs` | "press X again": the question, the red row, and forgetting it on any other key or a click. |
 | `App::here()` | `app.rs` | The source a command or key is about. |
+| `ListBox::scrolled` | `app/ui/list_box.rs` | A list without a highlight that only scrolls: the log volume box. |
+| `number::count`, `thousands` | `number.rs` | `1 line` / `2 lines`, `1,234`, for the whole crate. |
+| `App::window_text()` | `app/marker.rs` | The `all lines` / `last 30m` / range of a box that counts. |
 
 A new list box therefore needs: a state struct, an `Overlay` variant, a function that places
 its `ListBox`, its lines, and a key handler that matches `ListKey` first and then its own
 letters.
 
-## 3. Rules the commands follow
+## 3. Where things are
+
+- **A command** is described once in `command/specs.rs` (the table) and carried out in
+  `app/commands*.rs`.
+- **What a source runs** is `spec/argv.rs` (its program and arguments) and `spec/shell.rs` (the
+  scripts it sends over ssh); how its text is read is `spec.rs`.
+- **The app tests** press keys and click through the helpers in `app/tests/mod.rs` (`key`,
+  `press`, `type_text`, `mouse`, on a 120 by 30 screen).
+- **`?` and the man page** are checked against each other: every command and every key in `?`
+  must have its entry in `man/tilog.1`.
+
+## 4. Rules the commands follow
 
 - **Which source.** A command acts on the source of the tab that is open (`App::here()`; in a
   box, the box's source). On the overview a command that shows a summary (`:stats`,
   `:errors`) covers every source; one that changes or writes something (`:filter`, `:clear`,
   `:group`, `:offset`, `:edit`, `:close`, `:write`, `:report`) acts on the selected source.
+  The filters box's `a` is the exception that proves it: it adds a filter over the whole log of
+  the box's source and stays in the box, which `:filter` (it opens the tab and nests under the
+  focused tile) doesn't, so the box routes its own `&` prompt.
 - **Every source** is `-a`: `:filter -a`, `:follow -a`, `:pause -a`.
 - **A session** is called one way everywhere: its name when it is in the sessions folder, else
   its file (`~/ops/watch.toml`), as `session::shown_name` makes it. The status line, `:save`
