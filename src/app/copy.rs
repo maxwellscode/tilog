@@ -3,24 +3,17 @@
 //! drag, it copies the lines in full, as in the log, even when they are drawn short.
 
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::App;
 use crate::group::GroupRule;
 use crate::select::{Point, Selection};
 
-/// Two presses on the same line within this time are a double click.
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
-
 impl App {
     /// A press on line `seq` of tile `index`. The second press on that line in a short time
     /// copies its entry; returns whether it did.
     pub(super) fn press_on_line(&mut self, index: usize, seq: u64) -> bool {
-        let now = Instant::now();
-        let double = self.last_press.is_some_and(|(tile, line, when)| {
-            tile == index && line == seq && now.duration_since(when) < DOUBLE_CLICK
-        });
-        self.last_press = (!double).then_some((index, seq, now));
+        let double = self.selection.is_double_click(index, seq, Instant::now());
         if double && let Some(rows) = self.entry_at(index, seq) {
             self.copy_rows(index, rows);
         }
@@ -58,7 +51,7 @@ impl App {
     fn copy_rows(&mut self, index: usize, rows: Range<u64>) {
         match self.rows_to_copy(index, rows) {
             Some((selection, text)) => {
-                self.selection = Some(selection);
+                self.selection.show(selection);
                 self.copy_text(&text);
             }
             None => self.error("nothing to copy: the line is no longer in memory"),

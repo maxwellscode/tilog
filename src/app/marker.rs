@@ -5,15 +5,19 @@
 //! the line where it is, and `:markers` lists them all. They are kept in the session, so `--continue` after
 //! quitting mid-rollout still counts from its start.
 
+mod list;
+
 use crate::app::overlay::{BoxKind, Overlay};
 use std::ops::Range;
 
 use super::App;
 use crate::command::{Between, Moment};
-use crate::session::SavedMarker;
 use crate::tile::span_text;
 use crate::timestamp;
 use crate::when::When;
+
+use list::MarkerJump;
+pub(super) use list::{Marker, Markers};
 
 /// The name of a marker set without one: `:marker`, then `:stats marker`.
 pub(crate) const DEFAULT_NAME: &str = "marker";
@@ -21,51 +25,8 @@ pub(crate) const DEFAULT_NAME: &str = "marker";
 /// The markers box (`:markers`), while it is open.
 #[derive(Debug, Default)]
 pub(super) struct MarkersBox {
-    /// The row that is highlighted: a position in `App::markers_in_box_order`.
+    /// The row that is highlighted: a position in `Markers::in_box_order`.
     pub highlighted: usize,
-}
-
-/// The lines the last jump to a marker marked (one per source, on the overview), so that
-/// removing the marker takes them away again.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct MarkerJump {
-    pub name: String,
-    /// The source (by id), the tile in it, and the rows marked there.
-    pub marks: Vec<(u64, usize, Range<u64>)>,
-}
-
-/// One marker.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Marker {
-    pub name: String,
-    pub at: When,
-    /// Set without a time, at the moment it was typed: the tab bar can count the time since
-    /// then. A time typed for it (`:marker rollout 08:16`) is a time of the log, which may be
-    /// last week: the tab bar shows that time.
-    pub now: Option<i64>,
-}
-
-impl Marker {
-    /// As stored in a session.
-    pub fn saved(&self) -> SavedMarker {
-        SavedMarker {
-            name: self.name.clone(),
-            at: self.at.text(),
-            live: self.now.is_some(),
-        }
-    }
-
-    /// Back from a session; `None` if the stored time can't be read.
-    pub fn from_saved(saved: &SavedMarker) -> Option<Self> {
-        let at = When::parse(&saved.at)?;
-        // A live marker has a date, so it is a moment of its own (whatever `resolve` is given).
-        let now = saved.live.then(|| at.resolve(0));
-        Some(Self {
-            name: saved.name.clone(),
-            at,
-            now,
-        })
-    }
 }
 
 impl App {
@@ -89,40 +50,17 @@ impl App {
         };
         let time = self.marker_time(&marker);
         // The newest is last: it is the one the tab bar shows.
-        self.markers.retain(|m| m.name != name);
-        self.markers.push(marker);
+        self.markers.set(marker);
         // Moved: the line it marked before is not where it is any more.
         self.unmark_jump(Some(&name));
         self.info(format!(
             "#{name} set at {time} (:stats #{name} counts from it)"
         ));
         // Added from the box (`a`): the new one is highlighted there.
-        let row = self.marker_row(self.markers.len() - 1);
+        let row = self.markers.newest_row();
         if let Some(markers_box) = self.overlays.markers_box_mut() {
             markers_box.highlighted = row;
         }
-    }
-
-    /// The markers as the box lists them, by position in `markers`: the latest moment first,
-    /// as `git log` lists commits. Markers at the same moment keep the order they were set in.
-    pub(super) fn markers_in_box_order(&self) -> Vec<usize> {
-        let now = timestamp::now_ms();
-        let mut order: Vec<usize> = (0..self.markers.len()).collect();
-        order.sort_by_key(|&index| std::cmp::Reverse(self.markers[index].at.resolve(now)));
-        order
-    }
-
-    /// The row of the box that shows the marker at `index` in `markers`.
-    pub(super) fn marker_row(&self, index: usize) -> usize {
-        self.markers_in_box_order()
-            .iter()
-            .position(|&i| i == index)
-            .unwrap_or(0)
-    }
-
-    /// The marker (by position in `markers`) on row `row` of the box.
-    pub(super) fn marker_at_row(&self, row: usize) -> Option<usize> {
-        self.markers_in_box_order().get(row).copied()
     }
 
     /// `:marker clear rollout`, or every marker with `:marker clear`.
@@ -134,7 +72,7 @@ impl App {
             None => self.remove_all_markers(),
             Some(name) => match self.markers.iter().position(|m| m.name == name) {
                 Some(index) => self.remove_marker(index),
-                None => self.error(self.no_marker(&name)),
+                None => self.error(self.markers.missing(&name)),
             },
         }
     }
@@ -147,14 +85,14 @@ impl App {
         }
         self.overlays.close(BoxKind::Help);
         self.overlays.open(Overlay::Markers(MarkersBox {
-            highlighted: self.marker_row(self.markers.len() - 1),
+            highlighted: self.markers.newest_row(),
         }));
     }
 
     /// `:goto rollout`: the focused tile jumps to where the marker is.
     pub(super) fn goto_marker(&mut self, name: &str) {
-        let Some(at) = self.marker(name).map(|marker| marker.at) else {
-            self.error(self.no_marker(name));
+        let Some(at) = self.markers.named(name).map(|marker| marker.at) else {
+            self.error(self.markers.missing(name));
             return;
         };
         self.goto_moment(&at);
@@ -172,7 +110,7 @@ impl App {
                 Some((source.id(), tile, rows))
             })
             .collect();
-        self.marker_jump = Some(MarkerJump {
+        self.markers.jumped(MarkerJump {
             name: name.to_string(),
             marks,
         });
@@ -181,13 +119,9 @@ impl App {
     /// Takes away the line that jumping to the marker `name` marked (any marker: `None`), if
     /// it is still marked: a marker that is gone leaves nothing behind.
     fn unmark_jump(&mut self, name: Option<&str>) {
-        let Some(jump) = self.marker_jump.take() else {
+        let Some(jump) = self.markers.take_jump(name) else {
             return;
         };
-        if name.is_some_and(|name| name != jump.name) {
-            self.marker_jump = Some(jump);
-            return;
-        }
         for (source, tile, rows) in &jump.marks {
             if let Some(mut tile) = self
                 .sources
@@ -236,25 +170,6 @@ impl App {
         }
     }
 
-    /// The marker called `name`.
-    pub(super) fn marker(&self, name: &str) -> Option<&Marker> {
-        self.markers.iter().find(|m| m.name == name)
-    }
-
-    /// What to say when `name` is not a marker: which ones there are, or how to set one.
-    pub(super) fn no_marker(&self, name: &str) -> String {
-        if self.markers.is_empty() {
-            format!("no marker #{name}: set one with :marker {name}")
-        } else {
-            let names: Vec<String> = self
-                .markers
-                .iter()
-                .map(|m| format!("#{}", m.name))
-                .collect();
-            format!("no marker #{name}: there is {}", names.join(", "))
-        }
-    }
-
     /// The moments of `#deploy..#verify` or `08:10..08:40`, in the order written, or an error
     /// said if a marker is not there or the range ends before it starts. Times without a date
     /// are on the log's day, so only the counting can tell; a range over midnight is fine.
@@ -292,7 +207,7 @@ impl App {
     /// `#deploy 08:20:00 to #verify 08:40:00`, `since 08:10:00`.
     pub(super) fn range_text(&self, between: &Between) -> String {
         let at = |moment: &Moment| match moment {
-            Moment::Marker(name) => match self.marker(name) {
+            Moment::Marker(name) => match self.markers.named(name) {
                 Some(marker) => format!("#{name} {}", self.marker_clock(marker)),
                 None => format!("#{name}"),
             },
@@ -308,10 +223,10 @@ impl App {
     fn moment_time(&mut self, moment: &Moment) -> Option<When> {
         match moment {
             Moment::Time(when) => Some(*when),
-            Moment::Marker(name) => match self.marker(name) {
+            Moment::Marker(name) => match self.markers.named(name) {
                 Some(marker) => Some(marker.at),
                 None => {
-                    self.error(self.no_marker(name));
+                    self.error(self.markers.missing(name));
                     None
                 }
             },
@@ -337,7 +252,8 @@ impl App {
     /// What the matches of Tab say beside a marker: its time, `14:05:12 UTC`, which tells
     /// markers apart (how long ago is in the tab bar).
     pub(super) fn marker_note(&self, name: &str) -> String {
-        self.marker(name)
+        self.markers
+            .named(name)
             .map(|marker| self.marker_time(marker))
             .unwrap_or_default()
     }
@@ -363,7 +279,7 @@ impl App {
         let marker = self.markers.last()?;
         let name = &marker.name;
         Some(match marker.now {
-            Some(_) if self.marker_absolute => format!("#{name} {}", self.marker_clock(marker)),
+            Some(_) if self.markers.absolute => format!("#{name} {}", self.marker_clock(marker)),
             Some(_) => format!("#{name} +{}", Self::marker_age(marker, now_ms)),
             None => format!("#{name} {}", marker.at.clock_text()),
         })

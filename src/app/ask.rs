@@ -37,7 +37,7 @@ impl App {
             return;
         }
         if self.has_unsaved_changes() {
-            self.save_question = Some(replace);
+            self.session.ask(replace);
         } else {
             self.replace(replace);
         }
@@ -58,40 +58,31 @@ impl App {
     /// it is. Other keys leave the question standing. With no session to save into, `y` opens
     /// `:save ` for a name, and the rest happens once that is saved.
     pub(super) fn on_save_question_key(&mut self, key: KeyEvent) {
-        let Some(replace) = self.save_question.clone() else {
+        if !matches!(key.code, KeyCode::Char('y' | 'n') | KeyCode::Esc) {
+            return;
+        }
+        let Some(replace) = self.session.answered() else {
             return;
         };
         match key.code {
-            KeyCode::Char('y') => {
-                self.save_question = None;
-                match self.session_name.clone() {
-                    Some(name) => {
-                        if self.save(Some(name)) {
-                            self.replace(replace);
-                        }
-                    }
-                    None => {
-                        self.open_prompt(Prompt::Command);
-                        self.prompt.input.set("save ");
-                        self.after_save = Some(replace);
-                    }
+            KeyCode::Char('y') if self.session.name().is_some() => {
+                if self.save(None) {
+                    self.replace(replace);
                 }
             }
-            KeyCode::Char('n') => {
-                self.save_question = None;
-                self.replace(replace);
+            KeyCode::Char('y') => {
+                self.open_prompt(Prompt::Command);
+                self.prompt.input.set("save ");
+                self.session.wait_for_save(replace);
             }
-            KeyCode::Esc => {
-                self.save_question = None;
-                self.info("nothing closed");
-            }
-            _ => {}
+            KeyCode::Char('n') => self.replace(replace),
+            _ => self.info("nothing closed"),
         }
     }
 
     /// After a successful `:save`: what the question was waiting for, if it was.
     pub(super) fn saved_for_question(&mut self) {
-        if let Some(replace) = self.after_save.take() {
+        if let Some(replace) = self.session.stop_waiting() {
             self.replace(replace);
         }
     }

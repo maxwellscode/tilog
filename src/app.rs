@@ -14,6 +14,7 @@ mod ask;
 mod commands;
 mod confirm;
 mod copy;
+mod current_session;
 mod errors;
 mod filters_box;
 mod keys;
@@ -35,19 +36,19 @@ mod ui;
 
 use self::areas::Areas;
 use self::ask::Replace;
+use self::current_session::CurrentSession;
 use self::keys::Prompt;
 use self::overlay::Overlays;
 use self::recall::Recall;
 use self::report::ReportJob;
 use self::resize::Resize;
+use self::selection::MouseSelection;
 use crate::clock::Clock;
 use crate::config::NamedSource;
 use crate::grid::Grid;
 use crate::highlight::Highlight;
 use crate::input::InputBox;
 use crate::layout::rotate;
-use crate::select::Selection;
-use crate::session::SourceState;
 use crate::source::Source;
 use crate::theme::Theme;
 use crate::tile::{TileMut, TileRef};
@@ -183,33 +184,16 @@ pub struct App {
     theme: Theme,
     /// Which time the clock in the tab bar shows.
     clock: Clock,
-    /// The moments set with `:marker`, the newest last.
-    markers: Vec<marker::Marker>,
-    /// The line the last jump to a marker marked (see `marker::MarkerJump`).
-    marker_jump: Option<marker::MarkerJump>,
-    /// Whether the tab bar shows the newest marker's time instead of the time since it (a
-    /// click on it switches).
-    marker_absolute: bool,
+    /// The moments set with `:marker`.
+    markers: marker::Markers,
     /// Sources named in the configuration file.
     named_sources: Vec<NamedSource>,
     /// Text marked in every window until cleared (set by `/` search, or `:highlight`).
     highlight: Option<Highlight>,
-    /// Name of the session last loaded or saved, so a bare `:save` knows where to write.
-    session_name: Option<String>,
-    /// What was open at the last `:save` or `:load` (see `has_unsaved_changes`).
-    saved: Option<Vec<SourceState>>,
-    /// `:new` or `:load` asks whether to save first; the next key answers.
-    save_question: Option<Replace>,
-    /// `y` with no session to save into: what happens once `:save <name>` succeeded.
-    after_save: Option<Replace>,
-    /// The text being selected with the mouse, or just selected (until the next key or click).
-    selection: Option<Selection>,
-    /// The last press on a line of text (tile, line, when), to tell a double click.
-    last_press: Option<(usize, u64, Instant)>,
-    /// Where the mouse is while it drags a selection: held past a tile's edge, it scrolls.
-    drag_at: Option<(u16, u16)>,
-    /// How many steps the mouse has been held past the edge: the longer, the faster it scrolls.
-    drag_steps: u32,
+    /// The session that is open: its name, and what of it is saved.
+    session: CurrentSession,
+    /// The text being selected with the mouse, or just selected.
+    selection: MouseSelection,
     /// The sizes of the overview's tiles, if the user changed them.
     grid: Grid,
     /// The line between two tiles under the mouse or being dragged.
@@ -246,23 +230,15 @@ impl App {
             notice: None,
             theme: Theme::builtin(),
             clock: Clock::default(),
-            markers: Vec::new(),
-            marker_absolute: false,
-            marker_jump: None,
+            markers: marker::Markers::default(),
+            session: CurrentSession::default(),
             named_sources: Vec::new(),
             highlight: None,
-            session_name: None,
-            saved: None,
-            save_question: None,
-            after_save: None,
-            selection: None,
-            last_press: None,
+            selection: MouseSelection::default(),
             resize: Resize::default(),
             overlays: Overlays::default(),
             report_job: None,
-            drag_at: None,
             grid: Grid::default(),
-            drag_steps: 0,
             help_scroll: 0,
             quit: false,
             pending: None,

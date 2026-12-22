@@ -63,7 +63,8 @@ impl App {
                 from: Moment::Marker(name),
                 to: None,
             }) if stats_box.following => self
-                .marker(name)
+                .markers
+                .named(name)
                 .map(|marker| App::marker_age(marker, timestamp::now_ms()))
                 .filter(|age| !age.is_empty())
                 .map(|age| format!(" +{age}")),

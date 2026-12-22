@@ -107,7 +107,7 @@ impl App {
                 if at.is_empty() {
                     return None;
                 }
-                self.selection = None;
+                self.selection.clear();
                 let now = Instant::now();
                 let double = self.resize.last_press.as_ref().is_some_and(|(last, when)| {
                     *last == at && now.duration_since(*when) < DOUBLE_CLICK

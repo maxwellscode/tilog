@@ -100,7 +100,7 @@ impl App {
             ));
         }
 
-        let title = match &self.session_name {
+        let title = match self.session.name() {
             Some(name) => format!(" Sources · {name} "),
             None => " Sources · unnamed session ".to_string(),
         };

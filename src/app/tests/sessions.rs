@@ -48,7 +48,7 @@ fn new_with_a_name_starts_a_session_of_that_name() {
         info_text(&app),
         format!("new session {name} (:save keeps it)")
     );
-    assert_eq!(app.session_name.as_deref(), Some(name.as_str()));
+    assert_eq!(app.session.name(), Some(name.as_str()));
     assert!(app.stats_text().starts_with(&format!("{name} · ")));
 
     // :save picked from the menu starts from it, as it is called everywhere (its name, as
@@ -70,7 +70,7 @@ fn new_with_a_name_starts_a_session_of_that_name() {
         error_text(&app),
         "invalid session name \"a*b\" (letters, digits, - _ . only)"
     );
-    assert_eq!(app.session_name.as_deref(), Some(name.as_str()));
+    assert_eq!(app.session.name(), Some(name.as_str()));
 }
 
 #[test]
@@ -84,11 +84,11 @@ fn new_asks_to_save_only_when_something_is_not_saved() {
 
     // Nothing saved yet: it asks. Other keys leave the question; Esc keeps everything.
     app.run_command_line("new");
-    assert_eq!(app.save_question, Some(Replace::New(None)));
+    assert_eq!(app.session.question(), Some(&Replace::New(None)));
     key(&mut app, KeyCode::Char('j'));
-    assert_eq!(app.save_question, Some(Replace::New(None)));
+    assert_eq!(app.session.question(), Some(&Replace::New(None)));
     key(&mut app, KeyCode::Esc);
-    assert_eq!(app.save_question, None);
+    assert_eq!(app.session.question(), None);
     assert_eq!(
         (app.sources.len(), info_text(&app).as_str()),
         (3, "nothing closed")
@@ -98,9 +98,9 @@ fn new_asks_to_save_only_when_something_is_not_saved() {
     app.run_command_line("new");
     key(&mut app, KeyCode::Char('y'));
     assert_eq!(app.prompt.input.text(), "save ");
-    assert_eq!(app.after_save, Some(Replace::New(None)));
+    assert_eq!(app.session.waiting(), Some(&Replace::New(None)));
     key(&mut app, KeyCode::Esc);
-    assert_eq!((app.after_save.clone(), app.sources.len()), (None, 3));
+    assert_eq!((app.session.waiting(), app.sources.len()), (None, 3));
 
     // n starts fresh without saving. The pipe stays.
     app.run_command_line("new");
@@ -116,13 +116,13 @@ fn new_asks_to_save_only_when_something_is_not_saved() {
     app.sources[1].set_focus(0);
     assert!(!app.has_unsaved_changes());
     app.run_command_line("new");
-    assert_eq!(app.save_question, None);
+    assert_eq!(app.session.question(), None);
     assert_eq!(app.sources.len(), 1);
 
     // A session that isn't there is said at once, before any question.
     app.add_path(&paths[1]).unwrap();
     app.run_command_line("load tilog-test-no-such-session");
-    assert_eq!(app.save_question, None);
+    assert_eq!(app.session.question(), None);
     assert!(
         error_text(&app).contains("no session named"),
         "{}",
@@ -236,7 +236,7 @@ fn quitting_says_what_no_session_holds_and_how_to_get_it_back() {
     );
 
     // Saved as prod: nothing to say until something changes.
-    app.session_name = Some("prod".to_string());
+    app.session.rename(Some("prod"));
     app.mark_saved();
     assert_eq!(app.farewell(), None);
     app.add_path(&paths[1]).unwrap();
@@ -260,7 +260,7 @@ fn a_session_can_be_a_file_anywhere() {
     app.run_command_line(&format!("save {}", team.join("deploy-watch").display()));
     assert!(file.exists(), "{}", error_text(&app));
     let shown = crate::completion::with_tilde(&file);
-    assert_eq!(app.session_name.as_deref(), Some(shown.as_str()));
+    assert_eq!(app.session.name(), Some(shown.as_str()));
 
     // Loaded from it, and a file that isn't there is said so.
     app.run_command_line("new");

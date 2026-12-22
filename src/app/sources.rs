@@ -1,11 +1,10 @@
 //! Opening, naming and restoring sources: `add_path`, the source limit, sessions, `:new`, the
 //! config.
 
-use super::marker::Marker;
 use super::{Added, App, MAX_SOURCES};
 use crate::app::overlay::BoxKind;
 use crate::config;
-use crate::session::{self, Session, SourceState};
+use crate::session::{self, Session};
 use crate::source::Source;
 use crate::theme::Theme;
 use anyhow::Result;
@@ -77,9 +76,9 @@ impl App {
         let session = Session::load(name)?;
         let problems = self.restore(&session);
         let file = session::shown_file(name).unwrap_or_default();
-        let name = &session::shown_name(name);
-        self.session_name = Some(name.clone());
+        self.session.rename(Some(name));
         self.mark_saved();
+        let name = &session::shown_name(name);
         match problems.first() {
             // A name says which file it was; a path already is one.
             None if file != *name => self.info(format!("loaded session {name} ({file})")),
@@ -105,13 +104,10 @@ impl App {
             Err(_) => bail!("nothing to continue: tilog remembers what is open when it quits"),
         };
         let problems = self.restore(&session);
-        self.session_name.clone_from(&session.name);
+        self.session.rename(session.name.as_deref());
         // Whether the changes since then are saved: compare with the named session as it is.
-        self.saved = session
-            .name
-            .as_deref()
-            .and_then(|name| Session::load(name).ok())
-            .map(comparable);
+        let named = session.name.as_deref().map(Session::load);
+        self.session.mark_saved(named.and_then(Result::ok));
         match problems.first() {
             None => self.info("continued last session"),
             Some(first) => self.error(format!("continued, skipped {}: {first}", problems.len())),
@@ -133,7 +129,7 @@ impl App {
     pub(super) fn remember_in(&self, dir: &Path) -> Result<()> {
         let mut session = self.snapshot();
         if !session.sources.is_empty() {
-            session.name.clone_from(&self.session_name);
+            session.name = self.session.name().map(str::to_string);
             session.save_in(dir, session::LAST)?;
         }
         Ok(())
@@ -145,7 +141,7 @@ impl App {
         if self.snapshot().sources.is_empty() || !self.has_unsaved_changes() {
             return None;
         }
-        Some(match &self.session_name {
+        Some(match self.session.name() {
             Some(name) => {
                 format!(
                     "tilog: changes not saved to session {name} (tilog --continue brings them back)"
@@ -224,11 +220,7 @@ impl App {
             (session.tab + kept).min(self.sources.len())
         };
         self.selected = (session.selected + kept).min(self.sources.len().saturating_sub(1));
-        self.markers = session
-            .markers
-            .iter()
-            .filter_map(Marker::from_saved)
-            .collect();
+        self.markers.restore(&session.markers);
         self.short = session.short;
         problems
     }
@@ -239,7 +231,7 @@ impl App {
         self.sources.retain(Source::is_stdin);
         self.tab = 0;
         self.selected = 0;
-        self.saved = None;
+        self.session.mark_saved(None);
         self.highlight = None;
         self.overlays.close(BoxKind::Sources);
         self.markers.clear();
@@ -250,23 +242,18 @@ impl App {
             )),
             None => self.info("new session"),
         }
-        self.session_name = name.map(|name| session::shown_name(&name));
+        self.session.rename(name.as_deref());
     }
 
     /// Remembers what is open as saved, after `:save` or `:load`.
     pub(super) fn mark_saved(&mut self) {
-        self.saved = Some(comparable(self.snapshot()));
+        let now = self.snapshot();
+        self.session.mark_saved(Some(now));
     }
 
-    /// Whether what is open differs from the session last saved or loaded (or, with none,
-    /// whether anything is open at all). Which tab or tile is showing doesn't count: looking
-    /// around is not a change.
+    /// Whether anything open is in no session (see `CurrentSession::differs_from`).
     pub(super) fn has_unsaved_changes(&self) -> bool {
-        let now = comparable(self.snapshot());
-        match &self.saved {
-            Some(saved) => now != *saved,
-            None => !now.is_empty(),
-        }
+        self.session.differs_from(self.snapshot())
     }
 
     /// Reads the configuration file: colors and named sources. A broken file changes nothing
@@ -318,17 +305,8 @@ impl App {
                 .map_or(0, |p| p + 1),
             selected: position_of(self.selected).unwrap_or(0),
             sources,
-            markers: self.markers.iter().map(Marker::saved).collect(),
+            markers: self.markers.saved(),
             short: self.short,
         }
     }
-}
-
-/// A session's sources without what only says where you were looking (the focused tile).
-fn comparable(session: Session) -> Vec<SourceState> {
-    session
-        .sources
-        .into_iter()
-        .map(|state| SourceState { focus: 0, ..state })
-        .collect()
 }

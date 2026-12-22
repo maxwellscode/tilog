@@ -37,14 +37,14 @@ impl App {
             }
             // `:stats #deploy` to adapt: `..#verify` for a phase, or run as it is.
             KeyCode::Char('s') => {
-                if let Some(index) = self.marker_at_row(row) {
+                if let Some(index) = self.markers.at_row(row) {
                     let text = format!("stats #{}", self.markers[index].name);
                     self.open_prompt(Prompt::Command);
                     self.prompt.input.set(&text);
                 }
             }
             KeyCode::Char('d') => {
-                let Some(index) = self.marker_at_row(row) else {
+                let Some(index) = self.markers.at_row(row) else {
                     return;
                 };
                 let question = format!("press d again to remove #{}", self.markers[index].name);
@@ -75,7 +75,7 @@ impl App {
 
     /// Closes the box and jumps to where the marker at `row` is, as `:goto rollout` does.
     fn jump_to_marker(&mut self, row: usize) {
-        if let Some(marker) = self.marker_at_row(row).map(|i| &self.markers[i]) {
+        if let Some(marker) = self.markers.at_row(row).map(|i| &self.markers[i]) {
             let name = marker.name.clone();
             self.overlays.close(BoxKind::Markers);
             self.goto_marker(&name);

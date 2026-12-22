@@ -106,7 +106,7 @@ fn tiles_of_a_source_tab_resize_with_keys_and_mouse_and_keep_their_size_in_a_ses
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 70, 11);
     mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 70, 11);
     assert_eq!(heights(&app), [10, 30]);
-    assert!(app.selection.is_none());
+    assert!(app.selection.get().is_none());
 
     // A double click on it evens it out.
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 70, 11);
@@ -186,7 +186,7 @@ fn tiles_of_the_overview_resize_with_keys_and_mouse() {
     mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 40, row);
     assert_eq!(sizes(&app), [(60, 20), (60, 20), (40, 20), (80, 20)]);
     assert!(
-        app.selection.is_none(),
+        app.selection.get().is_none(),
         "a drag on a line resizes, it doesn't select"
     );
 
@@ -364,7 +364,7 @@ fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
     }
     app.drag_scroll(&areas);
 
-    let selection = app.selection.unwrap();
+    let selection = app.selection.get().unwrap();
     let (first, last) = selection.ordered();
     let text = selection.extract(&app.tile_ref(0).unwrap().text_between(first.seq, last.seq));
     assert!(text.ends_with("xxxEND"), "{text}");

@@ -80,7 +80,7 @@ impl App {
     fn styled_rows(&self, index: usize, tile: TileRef, width: usize) -> Vec<Line<'static>> {
         let highlight = self.active_highlight();
         // The text selected with the mouse in this tile, row by row.
-        let selection = self.selection.filter(|selection| selection.tile == index);
+        let selection = self.selection.in_tile(index);
         let current = tile.marked_rows();
         let layout = tile.layout();
         let labels = self.marker_labels(tile);

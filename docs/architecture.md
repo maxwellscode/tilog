@@ -26,10 +26,11 @@ classDiagram
         tab: usize
         selected: usize
         prompt: PromptState
-        markers: Vec~Marker~
+        session: CurrentSession
+        markers: Markers
+        selection: MouseSelection
         grid: Grid
         resize: Resize
-        session_name: Option~String~
     }
     class Source {
         id: u64
@@ -152,6 +153,18 @@ the man page and Tab completion all read it.
   `memchr`.
 
 ## 2. The app layer: boxes, keys, questions
+
+`App` holds what is open and where the keys go. State that has rules of its own is a struct with
+methods, so that the rules are in one place and `App` only says when:
+
+- `CurrentSession` (`app/current_session.rs`): what the session is called, whether anything is
+  unsaved, and the question before `:new` and `:load`.
+- `Markers` (`app/marker/list.rs`): the markers, by name and in the order of their box, and the
+  line the last jump to one marked.
+- `MouseSelection` (`app/selection.rs`): what the mouse selects, the second click on a line, and
+  how fast a tile scrolls while the mouse is held past its edge.
+- `Overlays`, `Resize`, `PromptState` and `Pace` are the same for the boxes, the borders, the
+  prompt and the drawing.
 
 Everything a key or a click can open over the tiles is one stack, `App::overlays`: keys and
 the mouse go to the box on top, the boxes are drawn from the bottom up, and closing one shows

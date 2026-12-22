@@ -29,7 +29,7 @@ impl App {
             let Some(time) = timestamp::parse(line, now) else {
                 continue;
             };
-            for marker in &self.markers {
+            for marker in self.markers.iter() {
                 // A time without a date is the one before this line's time, as `:goto` reads it.
                 let at = marker.at.resolve(time);
                 if at <= time && before.is_some_and(|before| before < at) {

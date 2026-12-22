@@ -329,13 +329,13 @@ impl App {
 
     /// `:save [name]`. Returns whether it was saved.
     pub(super) fn save(&mut self, name: Option<String>) -> bool {
-        let Some(name) = name.or_else(|| self.session_name.clone()) else {
+        let Some(name) = name.or_else(|| self.session.name().map(str::to_string)) else {
             self.error("usage: :save <name>");
             return false;
         };
         match self.snapshot().save(&name) {
             Ok(path) => {
-                self.session_name = Some(crate::session::shown_name(&name));
+                self.session.rename(Some(&name));
                 self.mark_saved();
                 self.info(format!("saved {}", crate::completion::with_tilde(&path)));
                 true

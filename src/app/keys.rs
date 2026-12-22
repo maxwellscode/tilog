@@ -89,8 +89,8 @@ impl App {
             return;
         }
         self.notice = None;
-        self.selection = None;
-        if self.save_question.is_some() {
+        self.selection.clear();
+        if self.session.question().is_some() {
             self.on_save_question_key(key);
             return;
         }
@@ -145,9 +145,9 @@ impl App {
             self.quit = true;
             return;
         }
-        self.selection = None;
-        self.save_question = None;
-        self.after_save = None;
+        self.selection.clear();
+        self.session.answered();
+        self.session.stop_waiting();
         // A prompt opened from a box goes first; the boxes with the next Ctrl+C.
         if self.prompt.open.is_none() {
             self.overlays.clear();

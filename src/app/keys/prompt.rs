@@ -25,7 +25,7 @@ impl App {
         self.forget_filters_prompt();
         self.prompt.input.clear();
         // Esc at the `:save ` the question opened: nothing is saved, so nothing is replaced.
-        self.after_save = None;
+        self.session.stop_waiting();
     }
 
     pub(super) fn on_prompt_key(&mut self, prompt: Prompt, key: KeyEvent) {
@@ -119,7 +119,7 @@ impl App {
             Prompt::Command if !text.is_empty() => {
                 self.run_command_line(text);
                 // Waiting for a save only lasts for the one command (see `ask`).
-                self.after_save = None;
+                self.session.stop_waiting();
             }
             Prompt::Filter | Prompt::Command => {}
         }
@@ -160,7 +160,7 @@ impl App {
         let path = match spec.name() {
             "edit" => self.edit_text(self.here()).unwrap_or_default(),
             "write" => self.suggested_file(),
-            "save" => self.session_name.clone().unwrap_or_default(),
+            "save" => self.session.name().unwrap_or_default().to_string(),
             _ => String::new(),
         };
         self.prompt
@@ -374,7 +374,8 @@ impl App {
         }
         let typed = partial.trim_start_matches('#');
         let mut names: Vec<String> = self
-            .markers_in_box_order()
+            .markers
+            .in_box_order()
             .into_iter()
             .map(|index| self.markers[index].name.clone())
             .filter(|name| name.starts_with(typed))

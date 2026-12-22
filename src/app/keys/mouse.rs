@@ -2,7 +2,6 @@
 
 use crate::app::overlay::BoxKind;
 use crate::app::{App, Areas, H_STEP, WHEEL_LINES};
-use crate::select::Selection;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
@@ -47,8 +46,7 @@ impl App {
 
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                self.selection = None;
-                self.drag_at = None;
+                self.selection.pressed();
                 if areas.tabbar.contains(position) {
                     let column = mouse.column - areas.tabbar.x;
                     if self
@@ -56,7 +54,7 @@ impl App {
                         .is_some_and(|range| range.contains(&column))
                     {
                         // The time since the newest marker, or the time it is at.
-                        self.marker_absolute = !self.marker_absolute;
+                        self.markers.absolute = !self.markers.absolute;
                     } else if let Some(tab) = self.tab_at(mouse.column, areas.tabbar.width) {
                         self.go_to_tab(tab);
                     }
@@ -67,33 +65,12 @@ impl App {
                     if let Some(point) = self.point_at(index, areas, mouse.column, mouse.row)
                         && !self.press_on_line(index, point.seq)
                     {
-                        self.selection = Some(Selection {
-                            tile: index,
-                            anchor: point,
-                            head: point,
-                            dragged: false,
-                            whole: false,
-                        });
+                        self.selection.start(index, point);
                     }
                 }
             }
-            // Held past an edge, the main loop scrolls the tile on (see `drag_scroll`).
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if self.selection.is_some() {
-                    self.drag_at = Some((mouse.column, mouse.row));
-                    self.drag_selection_to(areas, mouse.column, mouse.row);
-                }
-            }
-            // Letting go copies what was selected. The highlight stays until the next key or click.
-            MouseEventKind::Up(MouseButton::Left) => {
-                self.drag_at = None;
-                self.drag_selection_to(areas, mouse.column, mouse.row);
-                match self.selection {
-                    Some(selection) if selection.whole => {}
-                    Some(selection) if selection.dragged => self.copy_selection(),
-                    _ => self.selection = None,
-                }
-            }
+            MouseEventKind::Drag(MouseButton::Left) => self.drag(areas, mouse.column, mouse.row),
+            MouseEventKind::Up(MouseButton::Left) => self.let_go(areas, mouse.column, mouse.row),
             // The wheel scrolls the tile under the pointer, selected or not. Sideways wheels
             // scroll sideways, and so does Shift+wheel for mice without one.
             MouseEventKind::ScrollUp

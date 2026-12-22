@@ -70,7 +70,7 @@ impl App {
             input_seen |= self.follow_stats(Instant::now());
             input_seen |= self.check_report();
             let mut drag_scrolled = false;
-            if self.drag_at.is_some() {
+            if self.selection.is_dragging() {
                 let size = terminal.size()?;
                 drag_scrolled =
                     self.drag_scroll(&self.areas(Rect::new(0, 0, size.width, size.height)));

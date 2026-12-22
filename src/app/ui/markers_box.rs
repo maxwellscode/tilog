@@ -35,7 +35,7 @@ impl App {
     /// was set live (one at a time of last week's log would be days from it).
     pub(in crate::app) fn markers_box_lines(&self) -> Vec<(Option<usize>, String)> {
         let now = timestamp::now_ms();
-        let order = self.markers_in_box_order();
+        let order = self.markers.in_box_order();
         let live = order
             .first()
             .map(|&index| &self.markers[index])

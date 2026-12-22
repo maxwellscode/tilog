@@ -13,7 +13,7 @@ use ratatui::text::Span;
 impl App {
     /// The numbers for whatever the screen is showing.
     pub(in crate::app) fn stats_text(&self) -> String {
-        let session = match &self.session_name {
+        let session = match self.session.name() {
             Some(name) => format!("{name} · "),
             None => "unnamed session · ".to_string(),
         };
@@ -148,7 +148,7 @@ impl App {
         };
 
         let left = match &self.notice {
-            _ if self.save_question.is_some() => {
+            _ if self.session.question().is_some() => {
                 let question = "save current session? (y/n, Esc cancels)";
                 Span::from(ellipsize_end(question, room)).yellow().bold()
             }
