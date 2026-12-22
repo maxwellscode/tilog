@@ -3,6 +3,7 @@
 use super::no_such_source;
 use crate::app::{App, NO_SOURCE};
 use crate::merge::describe_offset;
+use crate::number::count;
 use crate::source::Source;
 use crate::timestamp;
 use crate::when::When;
@@ -35,31 +36,14 @@ impl App {
             }
         };
         let moment = time + self.sources[here].clock_offset_ms();
-        let (mut moved, mut without) = (0, 0);
-        for (index, source) in self.sources.iter_mut().enumerate() {
-            if index == here || source.is_merged() {
-                continue;
-            }
-            let when = When::at(moment - source.clock_offset_ms());
-            match source.tile_mut(0).map(|tile| tile.jump_to_time(&when)) {
-                Some(Ok(_)) => moved += 1,
-                _ => without += 1,
-            }
-        }
+        let (moved, without) = self.jump_sources(Some(here), |source| {
+            When::at(moment - source.clock_offset_ms())
+        });
         let clock = timestamp::utc_clock(time);
-        let sources = |n: usize| format!("{n} {}", if n == 1 { "source" } else { "sources" });
         match (moved, without) {
             (0, 0) => self.error("no other source to show it in: :add one first"),
             (0, _) => self.error("the other sources have no times to go to"),
-            (moved, 0) => self.info(format!(
-                "{} at {clock} (:follow -a goes back to live)",
-                sources(moved)
-            )),
-            (moved, without) => self.info(format!(
-                "{} at {clock}, {} without times (:follow -a goes back to live)",
-                sources(moved),
-                sources(without)
-            )),
+            _ => self.say_jumped(moved, without, &clock),
         }
     }
 
@@ -71,35 +55,50 @@ impl App {
             self.goto_time(when);
             return;
         }
+        let (moved, without) = self.jump_sources(None, |source| match when.moment() {
+            Some(ms) => When::at(ms - source.clock_offset_ms()),
+            None => *when,
+        });
+        match (moved, without) {
+            (0, 0) => self.error(NO_SOURCE),
+            (0, _) => self.error("the sources have no times to go to"),
+            _ => self.say_jumped(moved, without, &when.clock_text()),
+        }
+    }
+
+    /// Every source but `skip` (and the merged timeline, which follows its sources) shows the
+    /// moment `at` gives for it. How many went there, and how many have no times to go to.
+    fn jump_sources(
+        &mut self,
+        skip: Option<usize>,
+        at: impl Fn(&Source) -> When,
+    ) -> (usize, usize) {
         let (mut moved, mut without) = (0, 0);
-        for source in &mut self.sources {
-            if source.is_merged() {
+        for (index, source) in self.sources.iter_mut().enumerate() {
+            if Some(index) == skip || source.is_merged() {
                 continue;
             }
-            let here = match when.moment() {
-                Some(ms) => When::at(ms - source.clock_offset_ms()),
-                None => *when,
-            };
-            match source.tile_mut(0).map(|tile| tile.jump_to_time(&here)) {
+            let when = at(source);
+            match source.tile_mut(0).map(|tile| tile.jump_to_time(&when)) {
                 Some(Ok(_)) => moved += 1,
                 _ => without += 1,
             }
         }
-        let clock = when.clock_text();
-        let sources = |n: usize| format!("{n} {}", if n == 1 { "source" } else { "sources" });
-        match (moved, without) {
-            (0, 0) => self.error(NO_SOURCE),
-            (0, _) => self.error("the sources have no times to go to"),
-            (moved, 0) => self.info(format!(
-                "{} at {clock} (:follow -a goes back to live)",
-                sources(moved)
-            )),
-            (moved, without) => self.info(format!(
-                "{} at {clock}, {} without times (:follow -a goes back to live)",
-                sources(moved),
-                sources(without)
-            )),
-        }
+        (moved, without)
+    }
+
+    /// `2 sources at 08:16:50 (:follow -a goes back to live)`, and how many had no times.
+    fn say_jumped(&mut self, moved: usize, without: usize, clock: &str) {
+        let sources = |n: usize| count(n as u64, "source", "sources");
+        let without = if without == 0 {
+            String::new()
+        } else {
+            format!(", {} without times", sources(without))
+        };
+        self.info(format!(
+            "{} at {clock}{without} (:follow -a goes back to live)",
+            sources(moved)
+        ));
     }
 
     /// `:goto <time>`: the focused tile shows the line at or after that moment.

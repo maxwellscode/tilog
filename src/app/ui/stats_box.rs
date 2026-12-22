@@ -53,11 +53,7 @@ impl App {
             screen.width,
             screen.height.saturating_sub(2),
         );
-        let window = match &stats_box.window {
-            StatsWindow::All => "all lines".to_string(),
-            StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
-            StatsWindow::Between(between) => self.range_text(between),
-        };
+        let window = self.window_text(&stats_box.window);
         // Following since a marker set now: how long ago, as the tab bar says it. It ticks
         // with the clock while the counts are kept up to date; a box counted once has none,
         // as its numbers are of the moment it was counted.

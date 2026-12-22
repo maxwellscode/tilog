@@ -80,7 +80,7 @@ impl Tile {
             Content::Merged { .. } => format!(" {name} "),
             Content::StreamFilter(view) => {
                 let at = view.current_index().map_or(String::new(), |i| {
-                    format!("{}/", super::thousands(i as u64 + 1))
+                    format!("{}/", crate::number::thousands(i as u64 + 1))
                 });
                 format!(
                     " filter: {} · {at}{} · live only ",
@@ -97,7 +97,7 @@ impl Tile {
                     ""
                 };
                 let at = view.current_index().map_or(String::new(), |i| {
-                    format!("{}/", super::thousands(i as u64 + 1))
+                    format!("{}/", crate::number::thousands(i as u64 + 1))
                 });
                 format!(
                     " filter: {} · {at}{}{scanning} ",
@@ -111,8 +111,7 @@ impl Tile {
 
 /// `1 match`, `2 matches`, `1,509,307 matches`.
 fn matches(count: usize) -> String {
-    let word = if count == 1 { "match" } else { "matches" };
-    format!("{} {word}", super::thousands(count as u64))
+    crate::number::count(count as u64, "match", "matches")
 }
 
 #[cfg(test)]

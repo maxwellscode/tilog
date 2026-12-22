@@ -21,12 +21,7 @@ pub(super) fn fit_parts(parts: &[(String, u8)], room: usize) -> String {
     text
 }
 
-/// `count(1, "line", "lines")` is `1 line`, `count(1234, …)` is `1,234 lines`.
-pub(in crate::app) fn count(n: u64, one: &str, many: &str) -> String {
-    format!("{} {}", thousands(n), if n == 1 { one } else { many })
-}
-
-pub(in crate::app) use crate::tile::thousands;
+pub(in crate::app) use crate::number::{count, thousands};
 
 /// Shortens `text` to at most `max` characters by cutting from the *start* (the end of a path
 /// is the interesting part): `…/scratchpad/tomcat.log`.
@@ -140,14 +135,6 @@ mod tests {
         assert_eq!(rate_text(85.4), "85/s");
         assert_eq!(rate_text(1500.0), "1.5k/s");
         assert_eq!(rate_text(3_787_894.3), "3.8M/s");
-    }
-
-    #[test]
-    fn formats_thousands() {
-        assert_eq!(thousands(0), "0");
-        assert_eq!(thousands(999), "999");
-        assert_eq!(thousands(1000), "1,000");
-        assert_eq!(thousands(1234567), "1,234,567");
     }
 
     #[test]

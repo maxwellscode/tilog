@@ -277,6 +277,17 @@ impl App {
         Some((from, to))
     }
 
+    /// What a `:stats` or `:errors` window covers, for the title of its box: `all lines`,
+    /// `last 30m`, or the range with each marker's time.
+    pub(super) fn window_text(&self, window: &crate::command::StatsWindow) -> String {
+        use crate::command::StatsWindow;
+        match window {
+            StatsWindow::All => "all lines".to_string(),
+            StatsWindow::Last(ms) => format!("last {}", crate::tile::span_text(*ms)),
+            StatsWindow::Between(between) => self.range_text(between),
+        }
+    }
+
     /// A range said with each marker's time, so that it can be checked at a glance:
     /// `#deploy 08:20:00 to #verify 08:40:00`, `since 08:10:00`.
     pub(super) fn range_text(&self, between: &Between) -> String {

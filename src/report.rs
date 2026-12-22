@@ -22,9 +22,9 @@ use crate::command::stats_window;
 use crate::config;
 use crate::kinds::{ErrorSummary, Stamp, Tally, is_detail, stamp_of};
 use crate::line::CappedLine;
+use crate::number::{count, thousands};
 use crate::severity::{self, Level};
 use crate::spec::{self, SourceSpec};
-use crate::tile::thousands;
 use crate::timestamp;
 use crate::when::When;
 
@@ -158,13 +158,6 @@ impl Collector {
 impl Report {
     /// The report as text, for the terminal or a file.
     pub fn text(&self) -> String {
-        let count = |n: u64, one: &str, many: &str| {
-            if n == 1 {
-                format!("1 {one}")
-            } else {
-                format!("{} {many}", thousands(n))
-            }
-        };
         let stamp = |stamp: &Stamp| format!("{} {}", stamp.date, stamp.clock).trim().to_string();
         let mut out = format!("tilog report · {}\n", self.what);
         match (&self.first, &self.last) {
@@ -266,11 +259,9 @@ pub fn from_command_line(args: &ReportArgs) -> Result<()> {
             std::fs::write(path, report.text()).with_context(|| format!("can't write {path}"))?;
             let errors = report.errors.entries();
             eprintln!(
-                "wrote {path} ({} {}, {} {})",
-                thousands(errors),
-                if errors == 1 { "error" } else { "errors" },
-                thousands(report.lines),
-                if report.lines == 1 { "line" } else { "lines" },
+                "wrote {path} ({}, {})",
+                count(errors, "error", "errors"),
+                count(report.lines, "line", "lines"),
             );
         }
         None => print!("{}", report.text()),

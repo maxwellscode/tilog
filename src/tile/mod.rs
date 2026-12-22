@@ -11,7 +11,7 @@ mod frozen;
 mod login;
 mod rows;
 pub use rows::Drawn;
-pub use stats::{Stats, Window, bytes_text, span_text, thousands};
+pub use stats::{Stats, Window, bytes_text, span_text};
 mod scroll;
 mod search;
 mod stats;

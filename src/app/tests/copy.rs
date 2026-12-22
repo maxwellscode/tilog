@@ -69,7 +69,10 @@ fn a_line_is_copied_with_its_stack_trace_in_full() {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
     terminal.draw(|frame| app.render(frame)).unwrap();
     let areas = app.areas(screen);
-    app.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE), &areas);
+    app.on_key(
+        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
+        &areas,
+    );
     assert_eq!(app.current_rows(0), Some(first + 2..first + 3));
     assert_eq!(app.entry_at(0, first + 2), Some(first + 1..first + 4));
 

@@ -14,9 +14,7 @@
 use super::list_box::{self, ListBox};
 use super::text::{ellipsize_end, thousands};
 use crate::app::{App, BORDER_ROWS};
-use crate::command::StatsWindow;
 use crate::kinds::{ErrorKind, Stamp};
-use crate::tile::span_text;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
@@ -53,11 +51,7 @@ impl App {
     pub(in crate::app) fn errors_view(&self, screen: Rect) -> Option<ErrorsView> {
         let errors_box = self.overlays.errors_box()?;
         let summary = &errors_box.summary;
-        let window = match &errors_box.window {
-            StatsWindow::All => "all lines".to_string(),
-            StatsWindow::Last(ms) => format!("last {}", span_text(*ms)),
-            StatsWindow::Between(between) => self.range_text(between),
-        };
+        let window = self.window_text(&errors_box.window);
         let scope = errors_box.scope.as_deref().unwrap_or("every source");
         let note = if summary.scanning {
             " · scanning: r"
@@ -66,10 +60,7 @@ impl App {
         } else {
             ""
         };
-        let count = match summary.entries() {
-            1 => "1 error".to_string(),
-            n => format!("{} errors", thousands(n)),
-        };
+        let count = crate::number::count(summary.entries(), "error", "errors");
         let title = format!(" Errors · {scope} · {window} · {count}{note} ");
 
         // With more than one day among the times, each says its day too.

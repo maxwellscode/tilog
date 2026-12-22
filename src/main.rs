@@ -21,6 +21,7 @@ mod layout;
 mod line;
 mod lines;
 mod merge;
+mod number;
 mod overlap;
 mod pipe;
 mod report;
