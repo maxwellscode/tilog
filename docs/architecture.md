@@ -1,0 +1,191 @@
+# Architecture
+
+How tilog is put together, for someone about to change it: the core that reads logs, the app
+layer that draws it and takes keys, and the rules the commands follow. Each module starts with
+a `//!` comment that says what it is for; this page is the map between them.
+
+## 1. The core: sources, tiles, reading
+
+One ingest per source feeds a ring buffer, and every tile is a view over it through one
+`Lines` trait. Reading goes through one `LineSink` trait, whether it reads a file, a command
+or a pipe.
+
+```mermaid
+classDiagram
+    direction LR
+    class App {
+        sources: Vec~Source~
+        tab: usize
+        selected: usize
+        prompt: PromptState
+        markers: Vec~Marker~
+        grid: Grid
+        resize: Resize
+        session_name: Option~String~
+    }
+    class Source {
+        id: u64
+        spec: SourceSpec
+        tiles: Vec~Tile~
+        focus: usize
+        split: Split
+        group: GroupRule
+        members: Vec~u64~
+    }
+    class SourceSpec {
+        <<enum>>
+        File
+        Stdin
+        Command(ssh, docker, kube, cmd)
+    }
+    class Tile {
+        content: Content
+        view: Viewport
+        hscroll: usize
+    }
+    class Content {
+        <<enum>>
+        Source(SourceContent)
+        Filter(FilterView)
+        StreamFilter(StreamFilterView)
+        Merged(RingBuffer, Merger)
+    }
+    class SourceContent {
+        lines: RingBuffer
+        rx: Receiver~TailMsg~
+        window: Option~HistoryWindow~
+    }
+    class Lines {
+        <<trait>>
+    }
+    class LineSink {
+        <<trait>>
+        line(offset, bytes) bool
+    }
+    class Command {
+        <<enum>>
+    }
+    class Spec {
+        names
+        usage
+        help
+        takes: Takes
+        build()
+    }
+    App "1" *-- "*" Source
+    Source "1" *-- "1" SourceSpec
+    Source "1" *-- "1..*" Tile : main + filters
+    Tile *-- Content
+    Content --> SourceContent
+    SourceContent ..|> Lines
+    Content ..> LineSink : threads feed it
+    Spec ..> Command : builds
+    App ..> Command : execute()
+```
+
+`Spec` (the `SPECS` table) is the one place a command is described: parsing, the `:` menu, `?`,
+the man page and Tab completion all read it.
+
+## 2. The app layer: boxes, keys, questions
+
+Everything a key or a click can open over the tiles is one stack, `App::overlays`: keys and
+the mouse go to the box on top, the boxes are drawn from the bottom up, and closing one shows
+the one under it again (the filters box opened from the sources box is simply on top of it).
+The list boxes share their layout, their keys and their mouse; a box only says what its lines
+are and what its own letters do.
+
+```mermaid
+classDiagram
+    direction TB
+    class App {
+        overlays: Overlays
+        pending: Option~Confirm~
+        asked: Option~Confirm~
+        here() usize
+        press_again(Confirm, question) bool
+        open_help()
+    }
+    class Overlays {
+        open(Overlay)
+        close(BoxKind)
+        top() Option~BoxKind~
+        kinds() Vec~BoxKind~
+        sources_box() filters_box() ...
+    }
+    class Overlay {
+        <<enum>>
+        Help
+        Sources(SourcesBox)
+        Filters(FiltersBox)
+        Markers(MarkersBox)
+        Errors(ErrorsBox)
+        Stats(StatsBox)
+    }
+    class ListBox {
+        area; top; visible
+        place(screen, width, header, lines, highlighted, top)
+        mouse(MouseEvent) ListMouse
+        render(frame, title, keys, header, lines)
+    }
+    class ListKey {
+        <<enum>>
+        Move(Step)
+        Choose
+        Close
+        Help
+        of(KeyEvent) Option~ListKey~
+    }
+    class Step {
+        <<enum>>
+        Down; Up; PageDown; PageUp; First; Last
+        from(row, rows, page) usize
+    }
+    class ListMouse {
+        <<enum>>
+        Down; Up; Left; Right
+        Click(line); Outside; Nothing
+    }
+    class Confirm {
+        <<enum>>
+        Quit(Instant)
+        CloseSource(row)
+        CloseFilter(row)
+        RemoveMarker(row)
+        RemoveAllMarkers
+    }
+    App *-- Overlays
+    Overlays *-- "0..*" Overlay : bottom to top
+    App *-- "0..1" Confirm
+    Overlay ..> ListBox : sources, filters, markers, errors draw with
+    ListBox ..> ListMouse
+    ListKey *-- Step
+```
+
+| Part | File | What it gives every box |
+|---|---|---|
+| `Overlays` | `app/overlay.rs` | One order for keys, the mouse, drawing and Ctrl+C. A new box is one variant. |
+| `ListBox`, `ListMouse` | `app/ui/list_box.rs` | Placement over the tiles, scrolling that keeps the highlight in view, the line under the mouse, the frame, a highlight to the right edge, Shift+wheel sideways. |
+| `ListKey`, `Step` | `app/keys/list.rs` | `j k g G ↑ ↓ Home End`, Space/`b` a page, Enter, `q` Esc, `?`. |
+| `Confirm` | `app/confirm.rs` | "press X again": the question, the red row, and forgetting it on any other key or a click. |
+| `App::here()` | `app.rs` | The source a command or key is about. |
+
+A new list box therefore needs: a state struct, an `Overlay` variant, a function that places
+its `ListBox`, its lines, and a key handler that matches `ListKey` first and then its own
+letters.
+
+## 3. Rules the commands follow
+
+- **Which source.** A command acts on the source of the tab that is open (`App::here()`; in a
+  box, the box's source). On the overview a command that shows a summary (`:stats`,
+  `:errors`) covers every source; one that changes or writes something (`:filter`, `:clear`,
+  `:group`, `:offset`, `:edit`, `:close`, `:write`, `:report`) acts on the selected source.
+- **Every source** is `-a`: `:filter -a`, `:follow -a`, `:pause -a`.
+- **A session** is called one way everywhere: its name when it is in the sessions folder, else
+  its file (`~/ops/watch.toml`), as `session::shown_name` makes it. The status line, `:save`
+  from the menu and Tab after `:load` use it; only the messages name the file read or written.
+- **A box** closes with `q`, Esc, or the key that opened it (`S`, `f`, `E`, `Ctrl+G`).
+- **A command from the menu** that takes arguments waits for them, starting from what is
+  usually changed: `:edit` the path, `:write` a suggested file name, `:save` the session.
+- **Described once.** A command is one `Spec` in `command.rs`: its names, usage, help and what
+  its argument is (`Takes`). Parsing, the `:` menu, `?`, the man page test and Tab completion
+  all read it.

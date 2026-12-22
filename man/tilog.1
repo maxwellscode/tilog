@@ -241,6 +241,12 @@ Dragging the line between two tiles resizes them.
 Commands are typed after \fB:\fR. A command that takes arguments waits for them when it is picked
 from the menu. They are listed by topic, as in the menu: sources, looking at a log, time, keeping what you
 found, and tilog itself.
+.PP
+A command acts on the source of the tab that is open. On the overview, one rule says which:
+a command that shows a summary (\fB:stats\fR, \fB:errors\fR) covers every source; one that
+changes or writes something (\fB:filter\fR, \fB:clear\fR, \fB:group\fR, \fB:offset\fR,
+\fB:edit\fR, \fB:close\fR, \fB:write\fR, \fB:report\fR) acts on the selected source,
+and \fB\-a\fR makes \fB:filter\fR, \fB:follow\fR and \fB:pause\fR act on every one.
 .TP
 \fB:add\fR \fIsource\fR
 Add a source: any of the forms under \fBSOURCES\fR. A local path with \fB*\fR or \fB?\fR in its

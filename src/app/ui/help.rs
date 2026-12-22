@@ -124,6 +124,10 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
                 "run a command (a menu appears: Tab or Enter picks one, then Enter runs it)",
             ),
             (
+                "on the overview",
+                "a command that shows a summary (:stats, :errors) covers every source; one that changes or writes something (:filter, :clear, :group, :offset, :edit, :close, :write, :report) acts on the selected source; -a makes :filter, :follow and :pause act on every one",
+            ),
+            (
                 "↑ ↓ Ctrl+P N",
                 "in a prompt: earlier searches, filters and commands",
             ),
