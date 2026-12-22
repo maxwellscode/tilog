@@ -403,15 +403,17 @@ Every other source shows the moment of the marked line (where \fB]\fR, \fBn\fR o
 landed), or of the first line on screen with a time; clock offsets are taken into account.
 \fB:follow -a\fR goes back to live.
 .TP
-\fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR
+\fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR|\fB0\fR
 Shift this source's timestamps (clock skew, time zones), for the merged timeline, which is built
 again at once with the new shift, for \fB:sync\fR, and for markers set at the moment they were
 typed. Timestamps without a zone are taken as UTC: a log written in UTC+1 needs \fB\-1h\fR.
-The title of the tile shows it, \fB:offset \-1h\fR; \fB:offset 0\fR takes it away.
+The title of the tile shows it next to \fBfollow\fR, \fBoffset \-1h\fR; \fB:offset 0\fR takes
+it away. The title of the merged timeline says how many of its tabs have one, \fB2 offsets\fR; a
+click on that lists them, \fB2: offset \-1h, 3: offset \-2h\fR, and another counts them again.
 .TP
 \fB:merge\fR [\fIsource\fR...]
 One tab with the sources interleaved by timestamp. Tab numbers or names; all by default. Its
-tab is named with the tabs it is made of, \fBmerged[1,3]\fR. Merging again replaces it.
+tab is named \fB<merged>\fR; \fB:sources\fR says which tabs it is made of. Merging again replaces it.
 .TP
 .B :copy
 Copy the marked line with its stack trace, as \fBc\fR does.

@@ -58,12 +58,13 @@ The first public version.
 - `#` jumps to the newest marker, and pressed again to the one before it.
 - The scroll bar has a `#` where each marker is, so it shows how far back the deploy was.
 - `:offset` counts for markers too: `:stats #deploy` and the others start at the same moment in a
-  log written in another time zone. The tile's title shows it (`:offset -1h`).
+  log written in another time zone. The tile's title shows it next to
+  `follow` (`offset -1h`); the merged timeline's says `2 offsets`, and a click lists them.
 - A marker set at a typed time (`:marker deploy 08:16`) and one set now are on one clock, the tab
   bar's: `:markers` has them in the right order with the right gaps. In a log with an `:offset`,
   the box also shows each marker's time as that log writes it.
 - Markers work in the merged timeline as in any tab, and its times are on one clock there: the
-  offsets of its sources are counted in, and the title says which tab has one.
+  offsets of its sources are counted in.
 - `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all
   lines or of the last 30 minutes by their timestamps, with a bar for each filter's share of the
   log (like `git show --stat`). `r` re-evaluates; `f` follows the log, counting again every 3
@@ -94,8 +95,8 @@ The first public version.
   errors are no longer counted a second time.
 - In a JSON log, an error's kind is its message and the error's message (or the request and its
   status), with its time, not the fields after the timestamp.
-- A merged timeline is named with the tabs it is made of, in its tab (at every width) and its
-  title: `merged[1,2,4]`.
+- A merged timeline is named `<merged>` in its tab and title, as it is no file of that name;
+  `:sources` says which tabs it is made of (`<merged> 1, 2, 4`).
 - `:new deploy-0322` starts a session of that name, which `:save` then keeps; the status line
   says the session's name, or `unnamed session`.
 - `:edit` on the merged timeline starts from its tabs (`1 3`) and builds it again from the tabs

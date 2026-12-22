@@ -237,8 +237,8 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["offset"],
-        usage: ":offset <+2h | -90s>",
-        help: "shift this source's clock for markers, :sync and :merge. e.g. +2h · -90s",
+        usage: ":offset <+2h | -90s | 0>",
+        help: "shift this source's clock for markers, :sync and :merge; 0 takes it away. e.g. +2h · -90s · 0",
         takes: Takes::Nothing,
         build: |args| match args {
             [amount] => merge::parse_offset(amount).ok().map(Command::Offset),

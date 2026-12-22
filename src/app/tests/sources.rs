@@ -554,46 +554,106 @@ fn back_on_the_overview_the_source_of_the_tab_is_selected() {
 }
 
 #[test]
-fn a_merged_timeline_is_named_with_the_tabs_it_is_made_of() {
+fn a_merged_timeline_is_named_so_and_the_sources_box_says_its_tabs() {
     let (dir, paths) = logs("merge-name", 3);
     let mut app = App::new();
     for path in &paths {
         app.add_path(path).unwrap();
     }
     app.run_command_line("merge 1 3");
-    let timeline = app.sources.len() - 1;
-    assert_eq!(app.name_of(&app.sources[timeline]), "merged[1,3]");
-    assert_eq!(
-        app.compact_names()[timeline],
-        "merged[1,3]",
-        "the tab says it too"
-    );
-    let bar = |app: &App, width: u16| -> String {
+    for width in [250, 80] {
         let (line, _) = app.tab_bar(width);
-        line.spans
-            .iter()
-            .map(|span| span.content.as_ref())
-            .collect()
-    };
-    assert!(
-        bar(&app, 250).contains("4: merged[1,3]"),
-        "{}",
-        bar(&app, 250)
-    );
-    assert!(bar(&app, 80).contains("merged[1,3]"), "{}", bar(&app, 80));
+        let bar: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(bar.contains("4: <merged> "), "{bar}");
+    }
+    let tabs = |app: &App| app.member_list(app.sources.last().unwrap());
+    assert_eq!(tabs(&app), "1, 3");
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 30)).unwrap();
+    app.run_command_line("sources");
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    let cells = terminal.backend().buffer().content();
+    let text: String = cells.iter().map(|cell| cell.symbol()).collect();
+    assert!(text.contains("<merged> 1, 3 "), "{text}");
+    key(&mut app, KeyCode::Esc);
 
-    // Moved with J/K, a source takes its tab number into the name; the timeline keeps it.
+    // Moved with J/K, a source takes its tab number along; the timeline keeps it.
     app.move_source(0, true);
-    assert_eq!(app.name_of(&app.sources[timeline]), "merged[2,3]");
+    assert_eq!(tabs(&app), "2, 3");
     app.move_source(1, false);
-    assert_eq!(app.name_of(&app.sources[timeline]), "merged[1,3]");
+    assert_eq!(tabs(&app), "1, 3");
 
     // Closing the first source moves the numbers along.
     app.tab = 0;
     app.selected = 0;
     app.run_command_line("close");
-    let timeline = app.sources.len() - 1;
-    assert_eq!(app.name_of(&app.sources[timeline]), "merged[2]");
+    assert_eq!(tabs(&app), "2");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The offsets are counted in the merged timeline's title until a click lists them, on its tab
+/// and on the overview.
+#[test]
+fn a_click_on_the_offsets_of_the_merged_timeline_lists_them() {
+    let (dir, paths) = logs("merge-offsets", 3);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    for (tab, offset) in [(2, "-1h"), (3, "-2h")] {
+        app.tab = tab;
+        app.run_command_line(&format!("offset {offset}"));
+    }
+    app.run_command_line("merge");
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 30)).unwrap();
+    let mut rows = |app: &mut App| -> Vec<String> {
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let cells = terminal.backend().buffer().content();
+        cells
+            .chunks(140)
+            .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+            .collect()
+    };
+    let areas_of = |app: &App| app.areas(Rect::new(0, 0, 140, 30));
+    let click = |app: &mut App, rows: &[String], text: &str| {
+        let (y, row) = rows
+            .iter()
+            .enumerate()
+            .find(|(_, row)| row.contains(text))
+            .unwrap_or_else(|| panic!("{text} is not in {rows:#?}"));
+        let x = row[..row.find(text).unwrap()].chars().count();
+        let areas = areas_of(app);
+        for kind in [MouseEventKind::Down, MouseEventKind::Up] {
+            app.on_mouse(
+                MouseEvent {
+                    kind: kind(MouseButton::Left),
+                    column: x as u16,
+                    row: y as u16,
+                    modifiers: KeyModifiers::NONE,
+                },
+                &areas,
+            );
+        }
+    };
+    let (counted, listed) = (
+        " 2 offsets ─ follow ┐",
+        " 2: offset -1h, 3: offset -2h ─ follow ┐",
+    );
+    for tab in [4, 0] {
+        app.tab = tab;
+        let shown = rows(&mut app);
+        assert!(shown.iter().any(|row| row.contains(counted)), "{shown:#?}");
+        click(&mut app, &shown, counted);
+        let shown = rows(&mut app);
+        assert!(shown.iter().any(|row| row.contains(listed)), "{shown:#?}");
+        click(&mut app, &shown, listed);
+        let shown = rows(&mut app);
+        assert!(shown.iter().any(|row| row.contains(counted)), "{shown:#?}");
+    }
+    // A source's own is always said, and a click there changes nothing.
+    app.tab = 2;
+    let shown = rows(&mut app);
+    click(&mut app, &shown, " offset -1h ─ follow ┐");
+    assert!(!app.offsets_listed);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -621,10 +681,10 @@ fn edit_on_the_merged_timeline_changes_the_tabs_it_is_made_of() {
     app.run_command_line("edit 1 2 3");
     assert_eq!(
         info_text(&app),
-        "the timeline is now merged[1,2,3] (its filters stay)"
+        "the timeline is now made of tabs 1, 2, 3 (its filters stay)"
     );
     assert_eq!(app.sources.len(), timeline + 1);
-    assert_eq!(app.name_of(&app.sources[timeline]), "merged[1,2,3]");
+    assert_eq!(app.member_tabs(&app.sources[timeline]), [1, 2, 3]);
     assert_eq!(app.sources[timeline].tiles().len(), 2, "the filter stays");
 
     // A timeline of one source is no timeline.

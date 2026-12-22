@@ -513,7 +513,7 @@ fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
         .chunks(100)
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect();
-    assert!(merged[1].contains("merged[1,2]  tab 2 :offset -1h  "));
+    assert!(merged[1].starts_with("┌ <merged> ─") && merged[1].contains(" 1 offset ─ "));
     let labelled: Vec<&String> = merged.iter().filter(|r| r.contains(" #deploy ")).collect();
     // (The tab bar has it as well.)
     assert_eq!(
@@ -526,12 +526,15 @@ fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
     app.tab = 2;
 
     // The title says that the clock is shifted, until it no longer is.
-    assert!(rows.iter().any(|row| row.contains("pi.log  :offset -1h  ")));
+    assert!(
+        rows.iter()
+            .any(|row| row.contains(" offset -1h ─ paused ┐"))
+    );
     app.run_command_line("offset 0");
     terminal.draw(|frame| app.draw(frame)).unwrap();
     let cells = terminal.backend().buffer().content();
     let text: String = cells.iter().map(|cell| cell.symbol()).collect();
-    assert!(!text.contains(":offset"), "{text}");
+    assert!(!text.contains("offset -1h ─"), "{text}");
 
     // A time that was typed is read as it stands in the log on screen.
     app.run_command_line("goto 09:10");

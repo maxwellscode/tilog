@@ -8,6 +8,7 @@ mod manager;
 mod marker_labels;
 mod markers_box;
 pub(in crate::app) mod mono;
+mod offset_label;
 mod popups;
 mod stats_box;
 mod status;
@@ -98,18 +99,13 @@ impl App {
         }
     }
 
-    /// A source's name in a tab or a tile title; a merged timeline's says which tabs it is
-    /// made of: `merged[1,2,4]`.
+    /// A source's name in a tab or a tile title: `<merged>` for the merged timeline, which is
+    /// no file or command of that name.
     pub(in crate::app) fn name_of(&self, source: &Source) -> String {
         if !source.is_merged() {
             return source.name().to_string();
         }
-        let tabs: Vec<String> = self
-            .member_tabs(source)
-            .iter()
-            .map(usize::to_string)
-            .collect();
-        format!("{}[{}]", source.name(), tabs.join(","))
+        format!("<{}>", source.name())
     }
 
     fn render_source(&self, frame: &mut Frame, source: &Source, areas: &Areas) {

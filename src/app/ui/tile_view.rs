@@ -1,6 +1,7 @@
 //! One tile: its border, text, scrollbars.
 
 use super::marker_labels::{label_at, with_label};
+use super::offset_label::mode_text;
 use super::style;
 use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
@@ -73,7 +74,7 @@ impl App {
         let markers = self.marker_rows(tile, clock);
         let text = self.styled_rows(index, tile, width, &markers);
         let text = self.with_question(tile.log(), text, height);
-        let offset = self.source_of(index).and_then(|s| self.offset_label(s));
+        let offset = self.offset_label(index, tile, area);
         let block = self.frame_of(tile, name, offset, area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
         render_scrollbars(frame, tile, area, (height, width), (layout.x, layout.max_x));
@@ -96,27 +97,8 @@ impl App {
 
     /// The source of the tile drawn at `index`: on the overview a tile is a source, in a tab
     /// every tile is of the open one.
-    fn source_of(&self, index: usize) -> Option<&Source> {
+    pub(super) fn source_of(&self, index: usize) -> Option<&Source> {
         self.sources.get(self.tab.checked_sub(1).unwrap_or(index))
-    }
-
-    /// The clock offset of a source for its title, `:offset -1h`; for a merged timeline those of
-    /// the tabs it is made of, `tab 2 :offset -1h`.
-    fn offset_label(&self, source: &Source) -> Option<String> {
-        if !source.is_merged() {
-            return source.offset_label();
-        }
-        let labels: Vec<String> = self
-            .member_tabs(source)
-            .into_iter()
-            .filter_map(|tab| {
-                Some(format!(
-                    "tab {tab} {}",
-                    self.sources[tab - 1].offset_label()?
-                ))
-            })
-            .collect();
-        (!labels.is_empty()).then(|| labels.join(" · "))
     }
 
     /// The rows of the tile as it is laid out, colored, each the piece of its line it shows (`width` columns),
@@ -203,31 +185,22 @@ impl App {
         selected: bool,
     ) -> Block<'static> {
         // A long name (a path) is cut at the start, where the end is the part that identifies
-        // the file, to leave room for the rest of the title and the follow label on the right.
-        // The clock offset is a label like `follow`: it changes what the times here mean.
-        let offset = offset.map_or(String::new(), |offset| format!(" {offset} "));
-        let gap = if offset.is_empty() { "" } else { " " };
-        let extras = tile.title(&offset).chars().count() + gap.len();
+        // the file, to leave room for the rest of the title and the labels on the right.
+        let extras = tile.title("").chars().count()
+            + offset.as_ref().map_or(0, |label| label.chars().count() + 1);
         let name_room = usize::from(area.width)
             .saturating_sub(2 + 8 + extras)
             .max(8);
         let name = ellipsize_start(name, name_room);
-        let title = tile.title(&format!("{name}{gap}{offset}"));
-        let title = match title.split_once(&offset) {
-            Some((name, rest)) if !offset.is_empty() => Line::from(vec![
-                Span::raw(name.to_string()),
-                Span::styled(offset, style::OFFSET.not_dim()),
-                Span::raw(rest.to_string()),
-            ]),
-            _ => Line::from(title),
-        };
+        let title = tile.title(&name);
 
         // Whether the view follows the newest line sits in the top right corner, where the eye
         // looks for it: bright when following, plain when paused.
+        let text = mode_text(tile);
         let mode = if tile.is_history_view() {
-            Span::styled(" history ", style::HISTORY)
+            Span::styled(text, style::HISTORY)
         } else if tile.is_following() {
-            Span::styled(" follow ", style::FOLLOW)
+            Span::styled(text, style::FOLLOW)
         } else {
             // Without color, paused is reverse video like follow: both are as easy to spot.
             let paused = if self.no_color {
@@ -235,7 +208,7 @@ impl App {
             } else {
                 style::PAUSED
             };
-            Span::styled(" paused ", paused)
+            Span::styled(text, paused)
         };
         // The label sits on the border, and the dim of an unselected tile's border would fade
         // it into its own reverse video; it stays as clear as on the selected tile.
@@ -256,8 +229,12 @@ impl App {
         } else {
             Style::new().dark_gray()
         };
-        Block::bordered()
-            .title(title)
+        let mut block = Block::bordered().title(title);
+        if let Some(offset) = offset {
+            let label = Span::styled(offset, style::OFFSET.not_dim());
+            block = block.title_top(Line::from(label).right_aligned());
+        }
+        block
             .title_top(Line::from(mode).right_aligned())
             .border_style(border)
     }

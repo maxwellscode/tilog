@@ -125,8 +125,8 @@ impl App {
         let rebuilt = self.sources[index].remerged(&members)?;
         self.sources[index] = rebuilt;
         Ok(format!(
-            "the timeline is now {} (its filters stay)",
-            self.name_of(&self.sources[index])
+            "the timeline is now made of tabs {} (its filters stay)",
+            self.member_list(&self.sources[index])
         ))
     }
 
@@ -140,6 +140,16 @@ impl App {
             .collect();
         tabs.sort_unstable();
         tabs
+    }
+
+    /// `member_tabs` as text, `1, 2, 4`.
+    pub(super) fn member_list(&self, timeline: &Source) -> String {
+        let tabs: Vec<String> = self
+            .member_tabs(timeline)
+            .iter()
+            .map(usize::to_string)
+            .collect();
+        tabs.join(", ")
     }
 
     /// What `:edit` would change for source `index`, to start the prompt from: its path, or

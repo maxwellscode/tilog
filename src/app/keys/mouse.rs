@@ -37,6 +37,17 @@ impl App {
             }
             return true;
         }
+        // The clock offsets in the merged timeline's title: counted, or listed by tab. (Before the
+        // lines between tiles: on the overview its title can be on one.)
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && let Some(index) =
+                self.offsets_at(Position::new(mouse.column, mouse.row), &areas.tiles)
+        {
+            self.selection.pressed();
+            self.select_tile(index);
+            self.offsets_listed = !self.offsets_listed;
+            return true;
+        }
         // The lines between tiles first: a press there resizes instead of selecting text.
         if let Some(redraw) = self.on_border_mouse(mouse, areas) {
             return redraw;

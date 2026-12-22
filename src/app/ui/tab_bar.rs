@@ -27,7 +27,6 @@ impl App {
     /// mouse clicks can be mapped back. Long names are shortened until all the tabs fit.
     pub(in crate::app) fn tab_bar(&self, width: u16) -> (Line<'static>, Vec<Range<u16>>) {
         let active = self.tab.checked_sub(1);
-        // The merged timeline with its tabs, `merged[1,3]`, at every width.
         let names: Vec<String> = self.sources.iter().map(|s| self.name_of(s)).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let digits = if self.sources.len() >= 10 { 2 } else { 1 }; // "10: merged"
