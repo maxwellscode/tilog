@@ -13,7 +13,8 @@ The first public version.
   `kube:pod`, `cmd:...`, compressed files (`.gz`, `.xz`, `.zst`, `.bz2`; over ssh too, unpacked here),
   named pipes and `<(command)`, and docker or kubectl on another host over ssh
   (`ssh:host:docker:name`), or any command there (`ssh:host:cmd:journalctl -f`).
-  A command's standard error is shown with its output. Named sources in `~/.config/tilog/config.toml`.
+  A command's standard error is shown with its output, and `cmd:zsh -ic myalias` runs an alias.
+  Named sources in `~/.config/tilog/config.toml`.
 - A file that does not exist yet is waited for, as `tail -F` does, and the tile says so, also
   over ssh. A remote file that may not be read says that too. A last line without a line
   ending is shown as far as it was written, also over ssh and from a pipe.

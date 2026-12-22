@@ -347,7 +347,7 @@ fn run_once(
     Outcome::Ended { success, why }
 }
 
-/// The command of one run, ready to be started: arguments, process group or session, and the
+/// The command of one run, ready to be started: arguments, a session of its own, and the
 /// wiring of its input and output. With `asking`, ssh may ask questions, and the server that
 /// answers them comes back too. With merged output, so does the end of the pipe to read.
 fn prepare(
@@ -366,20 +366,18 @@ fn prepare(
             .map_err(|e| format!("cannot prepare the login question: {e}"))?;
         command.envs(server.env());
         answers = Some(server);
-        // A session of its own, so without a terminal: ssh must ask the helper, not read the
-        // answer from the terminal the screen is drawn on. (It is also its own process group,
-        // which is what `kill_group` needs.)
-        #[allow(unsafe_code)]
-        // SAFETY: `setsid` is async-signal-safe, which is all `pre_exec` asks of its closure.
-        unsafe {
-            command.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
-    } else {
-        // Its own process group: see `kill_group`.
-        command.process_group(0);
+    }
+    // A session of its own, so without a terminal: the screen is drawn on ours. ssh must ask the
+    // helper, not read the answer from it, and an interactive shell (`cmd:zsh -ic myalias`)
+    // would be stopped by the system for reaching for it. It is also its own process group,
+    // which is what `kill_group` needs.
+    #[allow(unsafe_code)]
+    // SAFETY: `setsid` is async-signal-safe, which is all `pre_exec` asks of its closure.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
     }
     die_with_us(&mut command);
     command.stdin(if spec.keeps_stdin_open() {

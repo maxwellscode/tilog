@@ -76,6 +76,8 @@ of a local container.
 \fBcmd:\fIcommand\fR
 Any command that prints lines, for example \fBcmd:journalctl \-fu app\fR.
 What it writes to its standard error is shown too; add \fB2>/dev/null\fR to leave that out.
+It is run by \fBsh\fR, without a terminal. For the aliases of your own shell, name it:
+\fBcmd:zsh \-ic myalias\fR.
 .TP
 .I name
 A name from the configuration file.

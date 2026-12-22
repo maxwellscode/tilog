@@ -226,6 +226,19 @@ fn an_ssh_password_is_asked_for_in_the_tile() {
     }
 }
 
+/// The terminal is tilog's own: a command that reaches for it could read the keys or draw over
+/// the screen, and an interactive shell (`cmd:zsh -ic myalias`) is stopped by the system.
+#[test]
+fn a_command_cannot_reach_the_terminal() {
+    let scratch = Scratch::new("no-terminal");
+    let source = "cmd:(: < /dev/tty) 2> /dev/null && echo it-has-one || echo it-has-none";
+    let tilog = Tilog::start(&scratch, &[source]);
+    // The source text is in no title, only the output is on the screen.
+    tilog.wait_for("finished");
+    let screen = tilog.screen();
+    assert!(screen.contains("it-has-none"), "{screen}");
+}
+
 #[test]
 fn a_command_stops_when_tilog_quits() {
     let scratch = Scratch::new("quit-stops");
