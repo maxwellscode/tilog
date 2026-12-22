@@ -3,7 +3,7 @@
 use super::marker_labels::{label_at, with_label};
 use super::offset_label::mode_text;
 use super::style;
-use super::text::ellipsize_start;
+use super::text::{ellipsize_end, ellipsize_start};
 use crate::app::{App, BORDER_ROWS};
 use crate::log::Log;
 use crate::source::Source;
@@ -191,7 +191,20 @@ impl App {
         let name_room = usize::from(area.width)
             .saturating_sub(2 + 8 + extras)
             .max(8);
-        let name = ellipsize_start(name, name_room);
+        // (The merged timeline's starts with what it is.)
+        let cut = if tile.log().is_merged() {
+            ellipsize_end
+        } else {
+            ellipsize_start
+        };
+        // On the overview the number in front stays: it is the key that opens the source.
+        let name = match name.split_once(": ") {
+            Some((number, name)) if self.tab == 0 => {
+                let room = name_room.saturating_sub(number.len() + 2);
+                format!("{number}: {}", cut(name, room))
+            }
+            _ => cut(name, name_room),
+        };
         let title = tile.title(&name);
 
         // Whether the view follows the newest line sits in the top right corner, where the eye

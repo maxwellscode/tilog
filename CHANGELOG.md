@@ -95,6 +95,8 @@ The first public version.
   errors are no longer counted a second time.
 - In a JSON log, an error's kind is its message and the error's message (or the request and its
   status), with its time, not the fields after the timestamp.
+- On a narrow screen the tab bar keeps the names readable: the marker gives way to them.
+  A tile's number on the overview is never cut off.
 - A merged timeline is named `<merged>` in its tab, as it is no file of that name; its title
   and `:sources` say which tabs it is made of: `<merged 1: 2: 4:>`.
 - `:new deploy-0322` starts a session of that name, which `:save` then keeps; the status line

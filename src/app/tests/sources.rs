@@ -784,3 +784,20 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
     assert_eq!(app.overlays.top(), None);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_name_too_long_for_its_tile_keeps_the_number_in_front() {
+    let (dir, paths) = logs("a-long-name-for-a-narrow-tile", 2);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.run_command_line("offset -1h");
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(62, 20)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    let cells = terminal.backend().buffer().content();
+    let text: String = cells.iter().map(|cell| cell.symbol()).collect();
+    assert!(text.contains(" 2: "), "{text}");
+    assert!(text.contains(" offset -1h ─ follow "), "{text}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

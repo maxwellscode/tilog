@@ -81,7 +81,7 @@ impl App {
             let line = Line::from(columns([
                 &(index + 1).to_string(),
                 &if source.is_merged() {
-                    self.title_of(source)
+                    ellipsize_end(&self.title_of(source), source_width)
                 } else {
                     described(source, source_width)
                 },

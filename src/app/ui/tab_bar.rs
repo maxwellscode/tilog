@@ -21,6 +21,8 @@ pub(super) const CLOCK_RESERVE: usize = 15;
 /// Columns kept free in front of the clock for a marker, besides its name: ` +12h 18m` and a
 /// gap. Fixed, so the tabs don't shift as the time since the marker grows.
 const MARKER_TIME_RESERVE: usize = 11;
+/// A name cut to fewer characters than this, the `…` included, says too little.
+const READABLE: usize = 5;
 
 impl App {
     /// The tab bar for a screen `width` columns wide, and the horizontal span of each tab so
@@ -32,31 +34,43 @@ impl App {
         let digits = if self.sources.len() >= 10 { 2 } else { 1 }; // "10: merged"
         let overview_width = OVERVIEW_TAB.chars().count() + 1;
 
-        // The labels of the source tabs for a brand of this width: the line, minus the brand, the
-        // overview tab and the clock is what they may use. Returns whether
-        // the names had to be shortened at all.
-        let fit = |brand: &str| -> (Vec<String>, bool) {
-            let reserve = CLOCK_RESERVE
-                + self.markers.last().map_or(0, |marker| {
-                    1 + marker.name.chars().count() + MARKER_TIME_RESERVE
-                });
-            let room = usize::from(width)
-                .saturating_sub(brand.chars().count() + 2 + overview_width + reserve);
-            let mut fitted = fit_labels(&names, active, room, digits);
-            let tight = fitted.iter().zip(&names).any(|(fit, name)| fit != name);
-            if tight {
-                // They don't fit as they are. Drop what the names share and the `.log` first
-                // (`example_nginx.log`, `example_redis.log` become `nginx`, `redis`), and cut
-                // only what is still too long.
-                let compact = self.compact_names();
-                let compact: Vec<&str> = compact.iter().map(String::as_str).collect();
-                fitted = fit_labels(&compact, active, room, digits);
+        // The names in what the brand and the overview tab leave, with `reserve` columns kept
+        // free at the right.
+        let used = NAME.chars().count() + 2 + overview_width;
+        let fit = |reserve: usize, active: Option<usize>| -> Vec<String> {
+            let room = usize::from(width).saturating_sub(used + reserve);
+            let fitted = fit_labels(&names, active, room, digits);
+            if fitted.iter().zip(&names).all(|(fit, name)| fit == name) {
+                return fitted;
             }
-            (fitted, tight)
+            // They don't fit as they are. Drop what the names share and the `.log` first
+            // (`example_nginx.log`, `example_redis.log` become `nginx`, `redis`), and cut
+            // only what is still too long.
+            let compact = self.compact_names();
+            let compact: Vec<&str> = compact.iter().map(String::as_str).collect();
+            fit_labels(&compact, active, room, digits)
         };
+        // Names that can be told apart come before the marker. The clock stays as long as the
+        // tabs fit next to it at all. (Decided without the open tab, so that neither comes and
+        // goes with it.)
+        let with_marker = self.markers.last().map_or(CLOCK_RESERVE, |marker| {
+            CLOCK_RESERVE + 1 + marker.name.chars().count() + MARKER_TIME_RESERVE
+        });
+        let is_readable =
+            |label: &String| !label.ends_with('…') || label.chars().count() >= READABLE;
+        let columns = |labels: &[String]| -> usize {
+            labels.iter().map(|l| l.chars().count() + 5 + digits).sum()
+        };
+        let reserve = if fit(with_marker, None).iter().all(is_readable) {
+            with_marker
+        } else if used + columns(&fit(CLOCK_RESERVE, None)) + CLOCK_RESERVE <= usize::from(width) {
+            CLOCK_RESERVE
+        } else {
+            0
+        };
+        let fitted = fit(reserve, active);
 
         // The name only: the version is at the top of `?` and in `tilog --version`.
-        let (fitted, _) = fit(NAME);
         let brand_width = NAME.chars().count() + 2;
         let mut x = u16::try_from(brand_width).unwrap_or(u16::MAX);
         // Without color, the name is bold: in the terminal's own text color, that is the plainest
@@ -141,15 +155,20 @@ impl App {
             right.push(Span::styled(marker, style));
             right.push(Span::raw("  "));
         }
-        right.push(Span::styled(self.clock.show(now), Style::new().gray()));
-        let right = Line::from(right);
+        let clock = Span::styled(self.clock.show(now), Style::new().gray());
+        right.push(clock.clone());
+        let mut right = Line::from(right);
+        if !self.right_fits_after(&ranges, area.width, right.width()) {
+            right = Line::from(clock);
+        }
         if self.right_fits_after(&ranges, area.width, right.width()) {
             frame.render_widget(right.right_aligned(), area);
         }
     }
 
     /// Whether `right_width` columns at the right end of a tab bar `width` wide fit after the
-    /// tabs (the marker and the clock; they are left out on a screen too narrow for them).
+    /// tabs (the marker and the clock; the marker, then both, are left out on a screen too
+    /// narrow for them).
     pub(in crate::app) fn right_fits(&self, width: u16, right_width: usize) -> bool {
         self.right_fits_after(&self.tab_bar(width).1, width, right_width)
     }
@@ -516,5 +535,40 @@ mod tests {
         }
         assert!(!tight.contains("example_") && !tight.contains(".log"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn on_a_narrow_screen_the_marker_gives_way_to_readable_names() {
+        let mut app = App::new();
+        for name in ["nginx_access", "gunicorn_app", "redis"] {
+            app.add_path(&format!("cmd:{name}")).unwrap();
+        }
+        app.run_command_line("marker deploy");
+        let bar = |app: &App, width: u16| -> String {
+            let backend = ratatui::backend::TestBackend::new(width, 1);
+            let mut terminal = ratatui::Terminal::new(backend).unwrap();
+            terminal
+                .draw(|frame| app.render_tabbar(frame, frame.area()))
+                .unwrap();
+            let cells = terminal.backend().buffer().content();
+            cells.iter().map(|cell| cell.symbol()).collect()
+        };
+        let wide = bar(&app, 110);
+        assert!(
+            wide.contains("1: nginx_access ") && wide.contains("#deploy +") && wide.contains("UTC")
+        );
+        let narrow = bar(&app, 72);
+        assert!(!narrow.contains("#deploy"), "{narrow}");
+        assert!(
+            narrow.contains("1: nginx") && narrow.contains("2: gunic"),
+            "{narrow}"
+        );
+        for tab in 0..=3 {
+            app.tab = tab;
+            assert!(
+                bar(&app, 72).contains("UTC"),
+                "the clock stays on tab {tab}"
+            );
+        }
     }
 }
