@@ -338,7 +338,7 @@ impl App {
         };
         match self.snapshot().save(&name) {
             Ok(path) => {
-                self.session_name = Some(name);
+                self.session_name = Some(crate::session::shown_name(&name));
                 self.mark_saved();
                 self.info(format!("saved {}", path.display()));
                 true

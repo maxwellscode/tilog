@@ -93,13 +93,15 @@ impl App {
 
         let hint =
             Line::from(" ↑↓ select · Tab or Enter insert · keep typing to narrow ").dark_gray();
-        let mut block = Block::bordered().title(" Matches ").title_bottom(hint);
-        // The folder the matches are in sits on the right, cut at its start if it is long.
-        if let Some(folder) = &candidates.folder {
-            let room = usize::from(area.width).saturating_sub(" Matches ".len() + 6);
-            let folder = format!(" {} ", ellipsize_start(folder, room.saturating_sub(2)));
-            block = block.title_top(Line::from(folder).dark_gray().right_aligned());
-        }
+        // The title says where the matches are, cut at its start if the folder is long.
+        let title = match &candidates.folder {
+            Some(folder) => {
+                let room = usize::from(area.width).saturating_sub(" Matches in ".len() + 4);
+                format!(" Matches in {} ", ellipsize_start(folder, room))
+            }
+            None => " Matches ".to_string(),
+        };
+        let block = Block::bordered().title(title).title_bottom(hint);
         let list = List::new(rows)
             .block(block)
             .highlight_style(style::SELECTED_ROW);

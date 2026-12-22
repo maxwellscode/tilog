@@ -75,7 +75,8 @@ impl App {
     pub fn load_session(&mut self, name: &str) -> Result<()> {
         let session = Session::load(name)?;
         let problems = self.restore(&session);
-        self.session_name = Some(name.to_string());
+        let name = &session::shown_name(name);
+        self.session_name = Some(name.clone());
         self.mark_saved();
         match problems.first() {
             None => self.info(format!("loaded session {name}")),
@@ -239,10 +240,13 @@ impl App {
         self.sources_box = None;
         self.markers.clear();
         match &name {
-            Some(name) => self.info(format!("new session {name} (:save keeps it)")),
+            Some(name) => self.info(format!(
+                "new session {} (:save keeps it)",
+                session::shown_name(name)
+            )),
             None => self.info("new session"),
         }
-        self.session_name = name;
+        self.session_name = name.map(|name| session::shown_name(&name));
     }
 
     /// Remembers what is open as saved, after `:save` or `:load`.

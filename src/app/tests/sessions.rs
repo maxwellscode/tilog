@@ -63,10 +63,10 @@ fn new_with_a_name_starts_a_session_of_that_name() {
     app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
 
     // A name that can't be a file is said at once.
-    app.run_command_line("new a/b");
+    app.run_command_line("new a*b");
     assert_eq!(
         error_text(&app),
-        "invalid session name \"a/b\" (letters, digits, - _ . only)"
+        "invalid session name \"a*b\" (letters, digits, - _ . only)"
     );
     assert_eq!(app.session_name.as_deref(), Some(name.as_str()));
 }
@@ -246,6 +246,53 @@ fn quitting_says_what_no_session_holds_and_how_to_get_it_back() {
     assert_eq!(
         app.farewell().as_deref(),
         Some("tilog: changes not saved to session prod (tilog --continue brings them back)")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_session_can_be_a_file_anywhere() {
+    let (dir, paths) = logs("session-file", 1);
+    let mut app = App::new();
+    app.add_path(&paths[0]).unwrap();
+    let team = dir.join("ops");
+    std::fs::create_dir_all(&team).unwrap();
+
+    // Saved to a path, .toml added; the session is called by its whole file from then on.
+    let file = team.join("deploy-watch.toml");
+    app.run_command_line(&format!("save {}", team.join("deploy-watch").display()));
+    assert!(file.exists(), "{}", error_text(&app));
+    let shown = crate::completion::with_tilde(&file);
+    assert_eq!(app.session_name.as_deref(), Some(shown.as_str()));
+
+    // Loaded from it, and a file that isn't there is said so.
+    app.run_command_line("new");
+    app.run_command_line(&format!("load {}", file.display()));
+    assert_eq!(info_text(&app), format!("loaded session {shown}"));
+    assert_eq!(app.sources.len(), 1);
+    app.run_command_line(&format!("load {}", team.join("gone.toml").display()));
+    assert_eq!(
+        error_text(&app),
+        format!(
+            "no session file {}",
+            crate::completion::with_tilde(&team.join("gone.toml"))
+        )
+    );
+
+    // Tab after a folder lists its session files (and folders), and says where.
+    let areas = app.areas(Rect::new(0, 0, 120, 30));
+    std::fs::write(team.join("notes.txt"), "not a session").unwrap();
+    std::fs::write(team.join("prod.toml"), "").unwrap();
+    app.open_prompt(Prompt::Command);
+    app.prompt.input.set(&format!("load {}/", team.display()));
+    app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &areas);
+    assert_eq!(
+        app.prompt.candidates.items,
+        ["deploy-watch.toml", "prod.toml"]
+    );
+    assert_eq!(
+        app.prompt.candidates.folder.as_deref(),
+        Some(crate::completion::folder_of(&format!("{}/", team.display())).as_str())
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }

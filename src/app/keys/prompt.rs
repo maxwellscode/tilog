@@ -259,6 +259,17 @@ impl App {
                     Some(folder),
                 )
             }
+            // A path (`ops/`, `~/`) lists session files where it points; a name, the sessions
+            // in their folder.
+            ArgKind::Session if session::is_path(&partial) => {
+                let directory_end = partial.rfind('/').map_or(0, |slash| slash + 1);
+                (
+                    completion::complete_session_file(&partial),
+                    format!("{head}{}", &partial[..directory_end]),
+                    String::new(),
+                    Some(completion::folder_of(&partial)),
+                )
+            }
             ArgKind::Session => {
                 let names = session::list().unwrap_or_default();
                 (

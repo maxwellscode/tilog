@@ -53,6 +53,20 @@ pub fn complete_path(partial: &str) -> Option<Completion> {
     })
 }
 
+/// Completes the path of a session file: folders and `.toml` files only.
+pub fn complete_session_file(partial: &str) -> Option<Completion> {
+    let mut found = complete_path(partial)?;
+    found
+        .candidates
+        .retain(|name| name.ends_with('/') || name.ends_with(".toml"));
+    if found.candidates.is_empty() {
+        return None;
+    }
+    let dir_part = &partial[..partial.rfind('/').map_or(0, |slash| slash + 1)];
+    found.text = format!("{dir_part}{}", common_prefix(&found.candidates));
+    Some(found)
+}
+
 /// Completes one of a fixed set of names (such as saved sessions).
 pub fn complete_from(partial: &str, names: &[String]) -> Option<Completion> {
     let mut matching: Vec<String> = names

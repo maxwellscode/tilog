@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::completion::{expand_home, with_tilde};
 use crate::config;
 use crate::filter::FilterSpec;
 
@@ -93,32 +94,75 @@ pub struct FilterTile {
 }
 
 impl Session {
+    /// Saves under `name`: a session name, or a file path (see `file_of`).
     pub fn save(&self, name: &str) -> Result<PathBuf> {
-        self.save_in(&dir()?, name)
+        self.write(&file_of(name)?)
     }
 
     pub fn load(name: &str) -> Result<Self> {
-        Self::load_from(&dir()?, name)
+        Self::read(&file_of(name)?, name)
     }
 
     pub fn save_in(&self, dir: &Path, name: &str) -> Result<PathBuf> {
         validate_name(name)?;
-        fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        let path = dir.join(format!("{name}.toml"));
-        let text = toml::to_string_pretty(self).context("cannot serialize the session")?;
-        fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))?;
-        Ok(path)
+        self.write(&dir.join(format!("{name}.toml")))
     }
 
     pub fn load_from(dir: &Path, name: &str) -> Result<Self> {
         validate_name(name)?;
-        let path = dir.join(format!("{name}.toml"));
-        let text = match fs::read_to_string(&path) {
+        Self::read(&dir.join(format!("{name}.toml")), name)
+    }
+
+    fn write(&self, path: &Path) -> Result<PathBuf> {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+        }
+        let text = toml::to_string_pretty(self).context("cannot serialize the session")?;
+        fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))?;
+        Ok(path.to_path_buf())
+    }
+
+    /// Reads the session in `path`, which `name` was given as.
+    fn read(path: &Path, name: &str) -> Result<Self> {
+        let text = match fs::read_to_string(path) {
             Ok(text) => text,
+            Err(e) if e.kind() == ErrorKind::NotFound && is_path(name) => {
+                bail!("no session file {}", with_tilde(path))
+            }
             Err(e) if e.kind() == ErrorKind::NotFound => bail!("no session named \"{name}\""),
             Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
         };
         toml::from_str(&text).with_context(|| format!("{} is not a valid session", path.display()))
+    }
+}
+
+/// Whether `text` is a session file rather than the name of one in `dir`: it has a `/`, starts
+/// with `~` or ends in `.toml` (`ops/deploy-watch.toml`, `~/shared/prod`). A team can keep a
+/// session in its repository that way.
+pub fn is_path(text: &str) -> bool {
+    text.contains('/') || text.starts_with('~') || text.ends_with(".toml")
+}
+
+/// The file of the session `text`: `<dir>/<name>.toml` for a name; for a path that file,
+/// from the current folder, with `.toml` added if it has no extension.
+pub fn file_of(text: &str) -> Result<PathBuf> {
+    if !is_path(text) {
+        validate_name(text)?;
+        return Ok(dir()?.join(format!("{text}.toml")));
+    }
+    let mut path = expand_home(text);
+    if path.extension().is_none() {
+        path.set_extension("toml");
+    }
+    Ok(std::path::absolute(&path).unwrap_or(path))
+}
+
+/// What the session `text` is called on screen and remembered as: its name, or its whole file
+/// with `~`, so that `:save` and `--continue` find it again from any folder.
+pub fn shown_name(text: &str) -> String {
+    match file_of(text) {
+        Ok(path) if is_path(text) => with_tilde(&path),
+        _ => text.to_string(),
     }
 }
 

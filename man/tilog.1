@@ -378,12 +378,15 @@ marker works as for \fB:stats\fR: \fB:report 7d week.txt\fR, \fB:report #deploy.
 no file it is named after the source and the time: \fBapi\-report\-2026\-12\-21\-0816.txt\fR.
 An ssh login that asks for a password works with \fBtilog \-\-report\fR in a terminal.
 .TP
-\fB:save\fR [\fIname\fR], \fB:load\fR \fIname\fR, \fB:new\fR [\fIname\fR]
+\fB:save\fR [\fIname\fR|\fIfile\fR], \fB:load\fR \fIname\fR|\fIfile\fR, \fB:new\fR [\fIname\fR]
 Save and restore sessions: which sources are open, their filters, the sizes of their tiles, and
 the tab. Tab after \fB:load \fR lists the saved ones. \fB:new\fR closes everything and starts
 an unnamed session; \fB:new deploy\-0322\fR starts one named so, which \fB:save\fR then
 keeps under that name. Picked from the menu, \fB:save\fR starts from the name of the session
-that is open; another name saves a copy. The status line says which session is open. Before
+that is open; another name saves a copy. A name is a file in \fB~/.config/tilog/sessions\fR;
+a word with a \fB/\fR, a leading \fB~\fR or a \fB.toml\fR ending is a file anywhere, such as a
+session a team keeps in its repository: \fB:load ops/deploy\-watch.toml\fR. Tab completes
+either, and the matches box says which folder it lists. The status line says which session is open. Before
 \fB:new\fR or \fB:load\fR replaces what is open, tilog asks
 \fBsave current session? (y/n, Esc cancels)\fR if that has changes no session holds.
 .TP

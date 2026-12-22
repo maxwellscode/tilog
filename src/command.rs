@@ -489,8 +489,8 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["save"],
-        usage: ":save [name]",
-        help: "save the session (none: the loaded one). e.g. deploy",
+        usage: ":save [name | file]",
+        help: "save the session (none: the loaded one); a path saves it there, to share it. e.g. deploy · ops/deploy-watch.toml",
         takes: Takes::Session,
         build: |args| match args {
             [] => Some(Command::Save(None)),
@@ -500,8 +500,8 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["load"],
-        usage: ":load <name>",
-        help: "load a session (Tab lists them). e.g. deploy",
+        usage: ":load <name | file>",
+        help: "load a session (Tab lists them), or a session file. e.g. deploy · ops/deploy-watch.toml",
         takes: Takes::Session,
         build: |args| match args {
             [name] => Some(Command::Load((*name).to_string())),
@@ -921,9 +921,15 @@ mod tests {
     fn parses_session_commands() {
         assert_eq!(parse("/save"), Ok(Command::Save(None)));
         assert_eq!(parse("/save work"), Ok(Command::Save(Some("work".into()))));
-        assert_eq!(parse("/save a b"), Err(ParseError::Usage(":save [name]")));
+        assert_eq!(
+            parse("/save a b"),
+            Err(ParseError::Usage(":save [name | file]"))
+        );
         assert_eq!(parse("/load work"), Ok(Command::Load("work".into())));
-        assert_eq!(parse("/load"), Err(ParseError::Usage(":load <name>")));
+        assert_eq!(
+            parse("/load"),
+            Err(ParseError::Usage(":load <name | file>"))
+        );
         // `takes_args` covers both required `<x>` and optional `[x]` arguments.
         let spec = |name: &str| SPECS.iter().find(|s| s.name() == name).unwrap();
         assert!(

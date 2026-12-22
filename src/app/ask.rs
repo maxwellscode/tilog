@@ -23,12 +23,12 @@ impl App {
         // after the question.
         let problem = match &replace {
             Replace::Load(name) => Session::load(name).err().map(|err| format!("{err:#}")),
-            Replace::New(Some(name)) => match session::validate_name(name) {
+            Replace::New(Some(name)) => match session::file_of(name) {
                 Err(err) => Some(format!("{err:#}")),
-                Ok(()) if session::list().unwrap_or_default().contains(name) => Some(format!(
+                Ok(file) if file.exists() => Some(format!(
                     "session {name} exists: :load {name} opens it, or give another name"
                 )),
-                Ok(()) => None,
+                Ok(_) => None,
             },
             Replace::New(None) => None,
         };
