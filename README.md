@@ -105,15 +105,15 @@ never retries a login that was refused.
 
 ## Small and fast
 
-Measured with a release build on a MacBook:
+Measured with a release build on a MacBook (most of it by `cargo bench`):
 
 | | |
 |---|---|
 | Binary | about 3 MB, no runtime |
-| A 1.1 GB file | first lines on screen in under 20 ms (it opens at the end), 15 MB of memory |
-| A filter over it | 9 million lines searched in 0.5 s; 4 million matches (the most kept) in 40 MB |
-| A report of it | `tilog --report`: 9 million lines in 2.9 s, 12 MB of memory |
-| Idle | 0.3 % CPU: nothing is redrawn when nothing changed |
+| A 1 GB file | first lines on screen in under 20 ms (it opens at the end), 15 MB of memory |
+| A filter over it | 8 million lines searched in 0.5 s; 4 million matches (the most kept) in 41 MB |
+| A report of it | `tilog --report`: 8 million lines in 2.6 s, 12 MB of memory |
+| Idle | 0.1 % CPU: nothing is redrawn when nothing changed |
 | Throughput | 5 million log lines of 120 bytes through a pipe in 0.4 s; a new line shows within 20 ms on a quiet log |
 | One hour under load | 13 million lines, rotated every minute: every line arrived, 8 MB of memory |
 

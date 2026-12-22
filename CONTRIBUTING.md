@@ -45,7 +45,11 @@ A test checks that it lists every command and option, so a new one fails the bui
 says something about it. Check the page with `mandoc -T lint -W warning man/tilog.1`.
 
 A change that touches reading, buffers or drawing should keep the numbers in the README's
-*Small and fast* section true: re-measure with a release build.
+*Small and fast* section true. `cargo bench` measures them in about a minute, on the real binary
+in a pseudo-terminal (`benches/speed.rs`); it writes a log of 1 GB to the temporary folder and
+removes it again. The numbers depend on the machine, so to see whether a change made something
+slower, measure an older commit next to it: `scripts/bench.sh main`, or any tag or commit. Times and
+memory agree within a few percent from run to run, CPU use within about 20 %.
 
 ## Dev container
 
@@ -60,9 +64,11 @@ for the Linux and Apple silicon ones, and attaches the archives and `SHA256SUMS`
 
 1. Set the new version in `Cargo.toml`, in the first line of `man/tilog.1`, and date the entry in
    `CHANGELOG.md`. `cargo test` fails until the manual page and the version agree.
-2. Make sure CI is green, then try the workflow with a pre-release: `git tag v0.2.0-rc.1 && git push
+2. Run `scripts/bench.sh` with the tag of the last release: nothing should have become slower or
+   bigger without a reason.
+3. Make sure CI is green, then try the workflow with a pre-release: `git tag v0.2.0-rc.1 && git push
    origin v0.2.0-rc.1`. A tag with a `-` is published as a pre-release; delete it afterwards.
-3. Tag the release itself: `git tag v0.2.0 && git push origin v0.2.0`. The workflow refuses a tag that
+4. Tag the release itself: `git tag v0.2.0 && git push origin v0.2.0`. The workflow refuses a tag that
    does not belong to the version in `Cargo.toml`.
 
 `scripts/package.sh <target>` makes the same archive from a local build. For the Linux builds the
@@ -72,12 +78,12 @@ once on Ubuntu and Fedora.
 
 After the release is on GitHub:
 
-4. `cargo publish` puts it on crates.io (`cargo publish --dry-run` first).
-5. `scripts/fill-packaging.sh 0.2.0` writes `dist/tilog.rb` and `dist/PKGBUILD` with the version and
+5. `cargo publish` puts it on crates.io (`cargo publish --dry-run` first).
+6. `scripts/fill-packaging.sh 0.2.0` writes `dist/tilog.rb` and `dist/PKGBUILD` with the version and
    checksums of the release, from the templates in `packaging/`.
-6. Homebrew: copy `dist/tilog.rb` to `Formula/tilog.rb` in the tap
+7. Homebrew: copy `dist/tilog.rb` to `Formula/tilog.rb` in the tap
    (`maxwellscode/homebrew-tap`), then `brew install maxwellscode/tap/tilog` to try it.
-7. AUR: copy `dist/PKGBUILD` into the AUR repository of `tilog`, then on Arch run
+8. AUR: copy `dist/PKGBUILD` into the AUR repository of `tilog`, then on Arch run
    `makepkg -si` to try it and `makepkg --printsrcinfo > .SRCINFO` before committing.
 
 ## Code

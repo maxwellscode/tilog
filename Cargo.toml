@@ -65,3 +65,8 @@ assets = [
 
 [dev-dependencies]
 vt100 = "0.18.1"
+
+# `cargo bench`: speed, CPU and memory of the release build (see CONTRIBUTING.md).
+[[bench]]
+name = "speed"
+harness = false
