@@ -14,7 +14,7 @@ impl TileRef<'_> {
     pub fn errors(self, window: Window) -> ErrorSummary {
         let now = timestamp::now_ms();
         let (mut summary, covered) =
-            summarize(self.lines(), window, |line| timestamp::parse(line, now));
+            summarize(self.lines(), window, |line| self.log.time_of(line, now));
         let limited = self.content.matches().is_some_and(|view| view.is_limited());
         summary.scanning = self
             .content

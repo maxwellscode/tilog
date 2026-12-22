@@ -66,7 +66,7 @@ impl TileRef<'_> {
         let Counted { mut stats, covered } = count(
             self.lines(),
             window,
-            |line| timestamp::parse(line, now),
+            |line| self.log.time_of(line, now),
             severity::level,
         );
         let limited = self.content.matches().is_some_and(|view| view.is_limited());

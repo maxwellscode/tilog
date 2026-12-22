@@ -503,8 +503,34 @@ fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
         "{rows:#?}"
     );
 
+    // A merged timeline has one clock, UTC: the pi's lines count from the marker too, whose name
+    // is on the first line after it, and the title says which tab is shifted.
+    app.run_command_line("merge");
+    app.run_command_line("stats #deploy");
+    assert_eq!(app.overlays.stats_box().unwrap().rows[0].stats.lines, 60);
+    app.overlays.close(BoxKind::Stats);
+    app.run_command_line("goto #deploy");
+    assert_eq!(info_text(&app), "jumped to 08:30:00");
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    let cells = terminal.backend().buffer().content();
+    let merged: Vec<String> = cells
+        .chunks(100)
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+        .collect();
+    assert!(merged[1].contains("merged[1,2]  tab 2 :offset -1h  "));
+    let labelled: Vec<&String> = merged.iter().filter(|r| r.contains(" #deploy ")).collect();
+    // (The tab bar has it as well.)
+    assert_eq!(
+        labelled.iter().filter(|r| r.contains("minute 30")).count(),
+        1,
+        "{merged:#?}"
+    );
+    let on_bar = merged[2..].iter().filter(|row| row.ends_with('#')).count();
+    assert_eq!(on_bar, 1, "{merged:#?}");
+    app.tab = 2;
+
     // The title says that the clock is shifted, until it no longer is.
-    assert!(rows.iter().any(|row| row.contains("pi.log [:offset -1h] ")));
+    assert!(rows.iter().any(|row| row.contains("pi.log  :offset -1h  ")));
     app.run_command_line("offset 0");
     terminal.draw(|frame| app.draw(frame)).unwrap();
     let cells = terminal.backend().buffer().content();

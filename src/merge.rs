@@ -118,6 +118,21 @@ impl Merger {
             .min(MAX_LABEL)
     }
 
+    /// The time of a merged row (see `format_row`): its line's, with the clock offset of the
+    /// source its label names, so the rows are in order by it.
+    pub fn time_of(&self, row: &str, now_ms: i64) -> Option<i64> {
+        let width = self.label_width();
+        let (bar, _) = row.char_indices().nth(row_prefix_len(width))?;
+        let (label, line) = row.split_at(bar);
+        let time = timestamp::parse(line, now_ms)?;
+        let named = |member: &&Member| {
+            let shown = member.label.chars().take(width);
+            let padded = shown.chain(std::iter::repeat(' ')).take(width);
+            padded.eq(label.chars().take(width))
+        };
+        Some(time + self.members.iter().find(named).map_or(0, |m| m.offset_ms))
+    }
+
     /// A new line from the source `id`. Lines of sources that aren't part of the merge are
     /// ignored.
     pub fn feed(&mut self, id: u64, line: &str, now: Instant) {

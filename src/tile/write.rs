@@ -4,8 +4,8 @@ use std::fs::OpenOptions;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
+use super::time::newest_time;
 use super::{Content, TileRef};
-use crate::lines::Lines;
 use crate::timestamp;
 use crate::when::When;
 
@@ -39,7 +39,8 @@ impl TileRef<'_> {
         // The moments, read like `:goto` reads them: a time without a date on the day of the
         // newest line.
         let range = between.map(|(from, to)| {
-            let newest = newest_time(lines, now).unwrap_or(now);
+            let newest = newest_time(lines, WRITE_CHUNK as u64, &|row| self.log.time_of(row, now))
+                .unwrap_or(now);
             (from.resolve(newest), to.map(|to| to.resolve(newest)))
         });
         let (mut seq, end) = (lines.first_seq(), lines.end_seq());
@@ -54,7 +55,7 @@ impl TileRef<'_> {
             }
             for row in &rows {
                 if let Some((start, stop)) = range
-                    && let Some(time) = timestamp::parse(row, now)
+                    && let Some(time) = self.log.time_of(row, now)
                 {
                     inside = time >= start && stop.is_none_or(|stop| time < stop);
                 }
@@ -79,17 +80,4 @@ impl TileRef<'_> {
             _ => true,
         }
     }
-}
-
-/// The time of the newest line that has one, looking back one chunk.
-fn newest_time(lines: &dyn Lines, now: i64) -> Option<i64> {
-    let end = lines.end_seq();
-    let from = end
-        .saturating_sub(WRITE_CHUNK as u64)
-        .max(lines.first_seq());
-    lines
-        .range(from, (end - from) as usize)
-        .iter()
-        .rev()
-        .find_map(|row| timestamp::parse(row, now))
 }

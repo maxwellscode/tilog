@@ -30,7 +30,7 @@ impl App {
         // before a line's time is at that line.
         let mut before = tile.time_before(first.seq, now);
         for (index, line) in layout.full.iter().enumerate() {
-            let Some(time) = timestamp::parse(line, now) else {
+            let Some(time) = tile.log().time_of(line, now) else {
                 continue;
             };
             for marker in self.markers.iter() {

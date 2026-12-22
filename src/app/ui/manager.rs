@@ -74,7 +74,9 @@ impl App {
                     "paused"
                 }
                 .to_string()
-            }) + &source.offset_label();
+            }) + &source
+                .offset_label()
+                .map_or(String::new(), |label| format!(" [{label}]"));
             let filters = source.tiles().len() - 1;
             let line = Line::from(columns([
                 &(index + 1).to_string(),

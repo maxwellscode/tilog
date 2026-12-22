@@ -41,15 +41,18 @@ pub(super) struct FoundMoment {
     offset: u64,
 }
 
+/// Reads the time of a row (`Log::time_of`).
+type TimeOf<'a> = dyn Fn(&str) -> Option<i64> + 'a;
+
 /// The first row from `from` on, and before `to`, that has a time. Mostly it is `from` itself,
 /// so the rows are read one, two, four ... at a time.
-fn first_timed(lines: &dyn Lines, from: u64, to: u64, now: i64) -> Option<(u64, i64)> {
+fn first_timed(lines: &dyn Lines, from: u64, to: u64, time_of: &TimeOf) -> Option<(u64, i64)> {
     let (mut seq, mut count) = (from, 1);
     while seq < to.min(from + PROBE_LIMIT) {
         let rows = lines.range(seq, count.min((to - seq) as usize));
         let mut timed = (seq..)
             .zip(&rows)
-            .filter_map(|(row, text)| Some((row, timestamp::parse(text, now)?)));
+            .filter_map(|(row, text)| Some((row, time_of(text)?)));
         if let Some(found) = timed.next() {
             return Some(found);
         }
@@ -59,14 +62,14 @@ fn first_timed(lines: &dyn Lines, from: u64, to: u64, now: i64) -> Option<(u64, 
     None
 }
 
-/// The time of the newest row that has one.
-fn newest_time(lines: &dyn Lines, now: i64) -> Option<i64> {
+/// The time of the newest row that has one, among the last `most`.
+pub(super) fn newest_time(lines: &dyn Lines, most: u64, time_of: &TimeOf) -> Option<i64> {
     let (first, mut end, mut count) = (lines.first_seq(), lines.end_seq(), 1);
-    let limit = end.saturating_sub(PROBE_LIMIT).max(first);
+    let limit = end.saturating_sub(most).max(first);
     while end > limit {
         let from = end.saturating_sub(count).max(limit);
         let rows = lines.range(from, (end - from) as usize);
-        let time = rows.iter().rev().find_map(|row| timestamp::parse(row, now));
+        let time = rows.iter().rev().find_map(|row| time_of(row));
         if time.is_some() {
             return time;
         }
@@ -77,22 +80,22 @@ fn newest_time(lines: &dyn Lines, now: i64) -> Option<i64> {
 }
 
 /// The first row at or after `target`, if there is a row before it.
-fn bisect(lines: &dyn Lines, target: i64, now: i64) -> Option<u64> {
+fn bisect(lines: &dyn Lines, target: i64, time_of: &TimeOf) -> Option<u64> {
     let end = lines.end_seq();
     // `low` is a row before the moment; from `high` on, none is.
-    let (mut low, time) = first_timed(lines, lines.first_seq(), end, now)?;
+    let (mut low, time) = first_timed(lines, lines.first_seq(), end, time_of)?;
     if time >= target {
         return None;
     }
     let mut high = end;
     while low + 1 < high {
         let middle = low + (high - low) / 2;
-        match first_timed(lines, middle, high, now) {
+        match first_timed(lines, middle, high, time_of) {
             Some((row, time)) if time < target => low = row,
             _ => high = middle,
         }
     }
-    first_timed(lines, low + 1, end, now)
+    first_timed(lines, low + 1, end, time_of)
         .filter(|(_, time)| *time >= target)
         .map(|(row, _)| row)
 }
@@ -110,7 +113,7 @@ impl TileRef<'_> {
             .range(from, (seq - from) as usize)
             .iter()
             .rev()
-            .find_map(|row| timestamp::parse(row, now))
+            .find_map(|row| self.log.time_of(row, now))
     }
 
     /// For each moment the first row at or after it, among the rows the tile holds. A moment
@@ -122,7 +125,8 @@ impl TileRef<'_> {
     pub fn rows_at(self, moments: impl Iterator<Item = When>, now: i64) -> Vec<u64> {
         let lines = self.bounded();
         let (first, end) = (lines.first_seq(), lines.end_seq());
-        let Some(newest) = newest_time(&lines, now) else {
+        let time_of = |row: &str| self.log.time_of(row, now);
+        let Some(newest) = newest_time(&lines, PROBE_LIMIT, &time_of) else {
             return Vec::new();
         };
         let mut kept = self.moments.borrow_mut();
@@ -135,7 +139,7 @@ impl TileRef<'_> {
             if let Some(found) = kept.iter().find(|found| found.target == target) {
                 return Some(found.row);
             }
-            let row = bisect(&lines, target, now)?;
+            let row = bisect(&lines, target, &time_of)?;
             if let Some(offset) = self.content.offset_of(self.log, row) {
                 kept.push(FoundMoment {
                     target,
@@ -152,9 +156,7 @@ impl TileRef<'_> {
     /// landed) if it is on screen, else of the first line shown that has one.
     pub fn shown_time(self) -> Option<i64> {
         let now = timestamp::now_ms();
-        let skip = self.log.label_cols();
-        let time_of =
-            |row: &String| timestamp::parse(&row.chars().skip(skip).collect::<String>(), now);
+        let time_of = |row: &String| self.log.time_of(row, now);
         let height = self.height();
         // The lines on screen when the tile was last laid out (with wrapped lines, fewer than its
         // rows); before it ever was, the lines the view starts with.
@@ -217,11 +219,9 @@ impl TileMut<'_> {
     }
 
     fn jump_to_time_in_rows(&mut self, when: &When, now: i64, height: usize) -> Result<Landed> {
-        let skip = self.log.label_cols();
         let lines = self.by_ref().lines();
         let (first, end) = (lines.first_seq(), lines.end_seq());
-        let time_of =
-            |row: &str| timestamp::parse(&row.chars().skip(skip).collect::<String>(), now);
+        let time_of = |row: &str| self.log.time_of(row, now);
 
         // The newest time tells which day a bare `08:16` means.
         let newest_from = end.saturating_sub(NEWEST_ROWS as u64).max(first);

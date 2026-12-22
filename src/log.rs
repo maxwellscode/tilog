@@ -18,6 +18,7 @@ use crate::pipe;
 use crate::spec::CommandSpec;
 use crate::stream::{self, StreamGuard};
 use crate::tail::{self, Status, TailMsg};
+use crate::timestamp;
 
 use login::Asking;
 
@@ -339,6 +340,15 @@ impl Log {
         match &self.feed {
             Feed::Merge { label_cols, .. } => *label_cols,
             Feed::Reader { .. } => 0,
+        }
+    }
+
+    /// When the line of `row` was written, as the log says. In a merged log the clock offsets of
+    /// its sources are in it: its rows have one clock.
+    pub fn time_of(&self, row: &str, now_ms: i64) -> Option<i64> {
+        match &self.feed {
+            Feed::Reader { .. } => timestamp::parse(row, now_ms),
+            Feed::Merge { merger, .. } => merger.time_of(row, now_ms),
         }
     }
 

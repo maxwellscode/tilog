@@ -71,8 +71,8 @@ impl App {
         let layout = tile.layout();
         let text = self.styled_rows(index, tile, width);
         let text = self.with_question(tile.log(), text, height);
-        let offset = self.source_of(index).map(Source::offset_label);
-        let block = self.frame_of(tile, name, &offset.unwrap_or_default(), area, selected);
+        let offset = self.source_of(index).and_then(|s| self.offset_label(s));
+        let block = self.frame_of(tile, name, offset, area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
         render_scrollbars(frame, tile, area, (height, width), (layout.x, layout.max_x));
         if tile.vertical_extent(height).is_some() {
@@ -94,6 +94,25 @@ impl App {
     /// every tile is of the open one.
     fn source_of(&self, index: usize) -> Option<&Source> {
         self.sources.get(self.tab.checked_sub(1).unwrap_or(index))
+    }
+
+    /// The clock offset of a source for its title, `:offset -1h`; for a merged timeline those of
+    /// the tabs it is made of, `tab 2 :offset -1h`.
+    fn offset_label(&self, source: &Source) -> Option<String> {
+        if !source.is_merged() {
+            return source.offset_label();
+        }
+        let labels: Vec<String> = self
+            .member_tabs(source)
+            .into_iter()
+            .filter_map(|tab| {
+                Some(format!(
+                    "tab {tab} {}",
+                    self.sources[tab - 1].offset_label()?
+                ))
+            })
+            .collect();
+        (!labels.is_empty()).then(|| labels.join(" · "))
     }
 
     /// The rows of the tile as it is laid out, colored, each the piece of its line it shows (`width` columns),
@@ -171,22 +190,25 @@ impl App {
         &self,
         tile: TileRef,
         name: &str,
-        offset: &str,
+        offset: Option<String>,
         area: Rect,
         selected: bool,
     ) -> Block<'static> {
         // A long name (a path) is cut at the start, where the end is the part that identifies
         // the file, to leave room for the rest of the title and the follow label on the right.
-        let extras = tile.title(offset).chars().count().saturating_sub(2);
+        // The clock offset is a label like `follow`: it changes what the times here mean.
+        let offset = offset.map_or(String::new(), |offset| format!(" {offset} "));
+        let gap = if offset.is_empty() { "" } else { " " };
+        let extras = tile.title(&offset).chars().count() + gap.len();
         let name_room = usize::from(area.width)
-            .saturating_sub(2 + 8 + 2 + extras)
+            .saturating_sub(2 + 8 + extras)
             .max(8);
-        let title = tile.title(&(ellipsize_start(name, name_room) + offset));
-        // The offset stands out: it changes what the times in this tile mean.
-        let title = match title.split_once(offset) {
+        let name = ellipsize_start(name, name_room);
+        let title = tile.title(&format!("{name}{gap}{offset}"));
+        let title = match title.split_once(&offset) {
             Some((name, rest)) if !offset.is_empty() => Line::from(vec![
                 Span::raw(name.to_string()),
-                Span::styled(offset.to_string(), style::OFFSET),
+                Span::styled(offset, style::OFFSET.not_dim()),
                 Span::raw(rest.to_string()),
             ]),
             _ => Line::from(title),
