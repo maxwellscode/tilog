@@ -13,10 +13,6 @@ fn typing_answers_the_question_of_the_selected_tile_on_the_overview() {
     app.selected = 1;
     let (ask, answers) = Ask::for_test("deploy@web1's password: ", Kind::Secret);
     app.sources[1].tile_mut(0).unwrap().ask_for_test(ask);
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
 
     // The keys go to the question, even the ones that mean something otherwise.
     assert!(
@@ -209,7 +205,6 @@ fn tiles_of_the_overview_resize_with_keys_and_mouse() {
 #[test]
 fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     let mut app = App::new();
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
     let line =
         "2026-10-03T08:14:03.412Z  INFO 1 --- [exec-2] c.e.shop.OrderController : Order created";
     stream_source(&mut app, &[line.to_string()]);
@@ -220,10 +215,7 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     assert_eq!(shown(tile, app.short), [line]);
     assert_eq!(tile.text_between(0, 0), [line]);
 
-    app.on_key(
-        KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE),
-        &areas,
-    );
+    press(&mut app, 't');
     assert!(app.short);
     assert_eq!(info_text(&app), "short lines (t toggles)");
     assert!(app.snapshot().short, "sessions and --continue keep it");
@@ -236,7 +228,6 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
 #[test]
 fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
     let mut app = App::new();
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
     // Ten lines; every other one takes three rows of a tile 10 columns wide.
     let lines: Vec<String> = (0..10)
         .map(|i| {
@@ -248,10 +239,7 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
         })
         .collect();
     stream_source(&mut app, &lines);
-    app.on_key(
-        KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE),
-        &areas,
-    );
+    press(&mut app, 'w');
     assert!(app.wrap);
     assert_eq!(info_text(&app), "long lines wrap (w toggles)");
 

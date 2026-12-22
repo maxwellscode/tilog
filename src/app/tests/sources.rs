@@ -160,10 +160,6 @@ fn the_m_key_jumps_to_the_timeline() {
     for path in &paths {
         app.add_path(path).unwrap();
     }
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, ch: char| {
-        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
-    };
 
     // No timeline yet: the key says so instead of doing nothing.
     press(&mut app, 'm');
@@ -229,10 +225,6 @@ fn edit_picked_from_the_menu_starts_from_the_current_path() {
     let mut app = App::new();
     app.add_path(&paths[0]).unwrap();
     app.sources.push(Source::fake_stdin());
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
     let pick_edit = |app: &mut App| {
         key(app, KeyCode::Char(':'));
         for c in "ed".chars() {
@@ -331,19 +323,10 @@ fn close_takes_a_source_and_tab_offers_the_selected_one() {
         app.add_path(path).unwrap();
     }
     app.selected = 1;
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
-    let typed = |app: &mut App, text: &str| {
-        for c in text.chars() {
-            key(app, KeyCode::Char(c));
-        }
-    };
 
     // Tab after `close ` puts in the source that `:close` alone would close.
     key(&mut app, KeyCode::Char(':'));
-    typed(&mut app, "close ");
+    type_text(&mut app, "close ");
     key(&mut app, KeyCode::Tab);
     assert_eq!(app.prompt.input.text(), "close log1.log");
     key(&mut app, KeyCode::Esc);
@@ -370,10 +353,6 @@ fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
         app.add_path(path).unwrap();
     }
     app.tab = 2; // the second source is showing
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, ch: char| {
-        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
-    };
     let names =
         |app: &App| -> Vec<String> { app.sources.iter().map(|s| s.name().to_string()).collect() };
 
@@ -405,11 +384,11 @@ fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
     // e opens the prompt with the path to change, the box stays underneath; Esc comes back.
     press(&mut app, 'e');
     assert!(app.prompt.input.text().starts_with("edit /"));
-    app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
+    key(&mut app, KeyCode::Esc);
     assert!(app.prompt.open.is_none() && app.overlays.is_open(BoxKind::Sources));
 
     // Enter opens the highlighted source's tab and closes the box.
-    app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &areas);
+    key(&mut app, KeyCode::Enter);
     assert!(!app.overlays.is_open(BoxKind::Sources));
     assert_eq!(app.tab, 2);
     std::fs::remove_dir_all(dir).unwrap();
@@ -571,10 +550,6 @@ fn back_on_the_overview_the_source_of_the_tab_is_selected() {
         app.add_path(path).unwrap();
     }
     assert_eq!(app.selected, 1, "the source added last");
-    let press = |app: &mut App, ch: char| {
-        let areas = app.areas(Rect::new(0, 0, 120, 30));
-        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
-    };
     press(&mut app, '1');
     press(&mut app, 'q');
     assert_eq!((app.tab, app.selected), (0, 0), "the source just seen");
@@ -635,10 +610,6 @@ fn edit_on_the_merged_timeline_changes_the_tabs_it_is_made_of() {
     app.run_command_line("merge 1 2");
     let timeline = app.sources.len() - 1;
     app.run_command_line("filter line");
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
 
     // Picked from the menu, :edit starts from its tabs.
     key(&mut app, KeyCode::Char(':'));
@@ -675,15 +646,6 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
     app.tab = 1;
     app.run_command_line("filter line");
     app.run_command_line("filter -v from");
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
-    let type_in = |app: &mut App, text: &str| {
-        for c in text.chars() {
-            key(app, KeyCode::Char(c));
-        }
-    };
     let labels = |app: &App| -> Vec<String> {
         app.sources[0].tiles()[1..]
             .iter()
@@ -700,7 +662,7 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
 
     // a: a new filter over the whole log, the box still open.
     key(&mut app, KeyCode::Char('a'));
-    type_in(&mut app, "INFO");
+    type_text(&mut app, "INFO");
     key(&mut app, KeyCode::Enter);
     assert_eq!(labels(&app).len(), 3);
     assert!(app.overlays.is_open(BoxKind::Filters));

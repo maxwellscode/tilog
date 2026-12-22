@@ -380,56 +380,47 @@ fn a_hash_lists_the_markers_while_they_are_typed() {
     for (name, at) in [("deploy", "08:00"), ("drain", "08:05"), ("verify", "08:10")] {
         app.run_command_line(&format!("marker {name} {at}"));
     }
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
-    let type_in = |app: &mut App, text: &str| {
-        for c in text.chars() {
-            press(app, KeyCode::Char(c));
-        }
-    };
     let listed = |app: &App| app.prompt.candidates.items.clone();
 
     // Newest first, as in the markers box, and narrowing as more is typed.
-    type_in(&mut app, ":stats ");
+    type_text(&mut app, ":stats ");
     assert!(listed(&app).is_empty(), "nothing before the #");
-    type_in(&mut app, "#");
+    type_text(&mut app, "#");
     assert_eq!(listed(&app), ["#verify", "#drain", "#deploy"]);
-    type_in(&mut app, "d");
+    type_text(&mut app, "d");
     assert_eq!(listed(&app), ["#drain", "#deploy"]);
-    press(&mut app, KeyCode::Backspace);
+    key(&mut app, KeyCode::Backspace);
     assert_eq!(listed(&app).len(), 3, "Backspace widens it again");
-    type_in(&mut app, "x");
+    type_text(&mut app, "x");
     assert!(listed(&app).is_empty(), "no such marker: no list");
 
     // Enter puts the highlighted one in; Enter again runs the line.
-    press(&mut app, KeyCode::Backspace);
-    type_in(&mut app, "dr");
-    press(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Backspace);
+    type_text(&mut app, "dr");
+    key(&mut app, KeyCode::Enter);
     assert_eq!(app.prompt.input.text(), "stats #drain");
     assert!(!app.overlays.is_open(BoxKind::Stats));
-    press(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
     assert!(app.overlays.is_open(BoxKind::Stats), "the line ran");
-    press(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
 
     // Typed out in full, Enter runs it at once; after `..` the second of a phase is listed.
-    type_in(&mut app, ":goto #deploy");
+    type_text(&mut app, ":goto #deploy");
     assert!(listed(&app).is_empty(), "nothing left to choose");
-    type_in(&mut app, "..#");
+    type_text(&mut app, "..#");
     assert_eq!(listed(&app).len(), 3);
-    press(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
 
     // Every command that takes a time lists them, the alias too.
     for line in [":errors #", ":report #", ":write #", ":w -f #", ":g #"] {
-        type_in(&mut app, line);
+        type_text(&mut app, line);
         assert_eq!(listed(&app).len(), 3, "{line}");
-        press(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
     }
 
     // :marker names a new one: no list.
-    type_in(&mut app, ":marker #");
+    type_text(&mut app, ":marker #");
     assert!(listed(&app).is_empty());
-    press(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
     std::fs::remove_dir_all(&dir).unwrap();
 }

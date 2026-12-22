@@ -46,10 +46,6 @@ fn write_suggests_a_name_from_the_source_the_filter_and_the_time() {
     app.add_path(&paths[0]).unwrap();
     app.tab = 1;
     app.run_command_line("filter line from");
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
     key(&mut app, KeyCode::Char(':'));
     for c in "write ".chars() {
         key(&mut app, KeyCode::Char(c));
@@ -89,15 +85,6 @@ fn picking_a_command_with_optional_arguments_from_the_menu_waits_for_them() {
     let mut app = App::new();
     app.add_path(&logs("menuwait", 1).1[0]).unwrap();
     app.tab = 1;
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
-    let type_text = |app: &mut App, text: &str| {
-        for ch in text.chars() {
-            key(app, KeyCode::Char(ch));
-        }
-    };
 
     // `follow [-a]`: Enter on the menu entry puts the command in the prompt and waits, so
     // `-a` can still be typed.
@@ -133,41 +120,37 @@ fn earlier_searches_and_commands_come_back_with_up_and_down() {
     let mut app = App::new();
     app.add_path(&logs("recall", 1).1[0]).unwrap();
     app.tab = 1;
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let key = |app: &mut App, code: KeyCode, modifiers: KeyModifiers| {
-        app.on_key(KeyEvent::new(code, modifiers), &areas);
-    };
     let type_line = |app: &mut App, text: &str| {
         for ch in text.chars() {
-            key(app, KeyCode::Char(ch), KeyModifiers::NONE);
+            key_with(app, KeyCode::Char(ch), KeyModifiers::NONE);
         }
-        key(app, KeyCode::Enter, KeyModifiers::NONE);
+        key_with(app, KeyCode::Enter, KeyModifiers::NONE);
     };
 
     type_line(&mut app, "/ERROR");
     type_line(&mut app, "/timeout");
-    key(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
-    key(&mut app, KeyCode::Char('x'), KeyModifiers::NONE); // typed, then left for the history
-    key(&mut app, KeyCode::Up, KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Char('x'), KeyModifiers::NONE); // typed, then left for the history
+    key_with(&mut app, KeyCode::Up, KeyModifiers::NONE);
     assert_eq!(app.prompt.input.text(), "timeout");
-    key(&mut app, KeyCode::Up, KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Up, KeyModifiers::NONE);
     assert_eq!(app.prompt.input.text(), "ERROR");
-    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
-    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Down, KeyModifiers::NONE);
     assert_eq!(
         app.prompt.input.text(),
         "x",
         "what was typed comes back after the newest"
     );
-    key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Esc, KeyModifiers::NONE);
 
     // At `:` the arrows belong to the menu; Ctrl+P still reaches the history.
     type_line(&mut app, ":top");
-    key(&mut app, KeyCode::Char(':'), KeyModifiers::NONE);
-    key(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
+    key_with(&mut app, KeyCode::Char(':'), KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
     assert_eq!(app.prompt.input.text(), "top");
     // Searches and commands are kept apart.
-    key(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
+    key_with(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
     assert_eq!(app.prompt.input.text(), "top", "there is no older command");
 }
 
@@ -206,12 +189,8 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     app.run_command_line("filter line from");
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, code: KeyCode, modifiers: KeyModifiers| {
-        app.on_key(KeyEvent::new(code, modifiers), &areas);
-    };
 
-    press(&mut app, KeyCode::Char('g'), KeyModifiers::CONTROL);
+    key_with(&mut app, KeyCode::Char('g'), KeyModifiers::CONTROL);
     let stats_box = app.overlays.stats_box().expect("Ctrl+G opens the box");
     let labels: Vec<&str> = stats_box
         .rows
@@ -226,12 +205,12 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
         "31 characters and the newline"
     );
 
-    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
     assert!(
         app.overlays.is_open(BoxKind::Stats),
         "other keys leave the box open"
     );
-    press(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
     assert!(!app.overlays.is_open(BoxKind::Stats));
 
     app.run_command_line("stats 10m");
@@ -239,13 +218,13 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
         app.overlays.stats_box().unwrap().window,
         StatsWindow::Last(600_000)
     );
-    press(&mut app, KeyCode::Char('r'), KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Char('r'), KeyModifiers::NONE);
     assert_eq!(
         app.overlays.stats_box().unwrap().window,
         StatsWindow::Last(600_000),
         "r keeps the window"
     );
-    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     assert!(!app.overlays.is_open(BoxKind::Stats));
 
     // Since a marker: none yet, then one with a name, and one without.
@@ -272,7 +251,7 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
         })
     );
     assert_eq!(stats_box.rows[0].stats.lines, 1);
-    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    key_with(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     app.run_command_line("stats #hotfix");
     assert_eq!(
         error_text(&app),
@@ -301,19 +280,15 @@ fn tab_after_a_hash_completes_the_names_of_the_markers() {
     for name in ["deploy", "drain", "verify"] {
         app.run_command_line(&format!("marker {name}"));
     }
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
     let complete = |app: &mut App, typed: &str| -> (String, Vec<String>) {
-        app.on_key(
-            KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE),
-            &areas,
-        );
+        press(app, ':');
         app.prompt.input.set(typed);
-        app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &areas);
+        key(app, KeyCode::Tab);
         let shown = (
             app.prompt.input.text().to_string(),
             app.prompt.candidates.items.clone(),
         );
-        app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
+        key(app, KeyCode::Esc);
         shown
     };
 
@@ -339,12 +314,9 @@ fn tab_after_a_hash_completes_the_names_of_the_markers() {
 
     // Each match says when its marker is, as the command menu describes each command.
     app.run_command_line("marker dns 08:16");
-    app.on_key(
-        KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE),
-        &areas,
-    );
+    press(&mut app, ':');
     app.prompt.input.set("goto #d");
-    app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &areas);
+    key(&mut app, KeyCode::Tab);
     let candidates = &app.prompt.candidates;
     assert_eq!(candidates.items, ["#deploy", "#dns", "#drain"]);
     assert!(
@@ -361,10 +333,6 @@ fn f_makes_the_log_volume_box_follow_the_log() {
     let (dir, paths) = logs("statsfollow", 1);
     let mut app = App::new();
     app.add_path(&paths[0]).unwrap();
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
     let later = || std::time::Instant::now() + FOLLOW_EVERY;
 
     app.run_command_line("stats");
@@ -374,23 +342,23 @@ fn f_makes_the_log_volume_box_follow_the_log() {
         "not following: never counted again"
     );
 
-    press(&mut app, KeyCode::Char('f'));
+    key(&mut app, KeyCode::Char('f'));
     assert!(app.overlays.stats_box().unwrap().following);
     assert_eq!(info_text(&app), "log volume follows new lines (f toggles)");
     assert!(
         !app.follow_stats(later()),
         "no new lines and a window that doesn't move: nothing to count"
     );
-    press(&mut app, KeyCode::Char('r'));
+    key(&mut app, KeyCode::Char('r'));
     assert!(
         app.overlays.stats_box().unwrap().following,
         "r keeps following"
     );
 
     // A window that moves with the clock is counted again, but not before its time.
-    press(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
     app.run_command_line("stats 10m");
-    press(&mut app, KeyCode::Char('f'));
+    key(&mut app, KeyCode::Char('f'));
     assert!(!app.follow_stats(std::time::Instant::now()), "too soon");
     assert!(app.follow_stats(later()));
     assert!(
@@ -398,7 +366,7 @@ fn f_makes_the_log_volume_box_follow_the_log() {
         "still following"
     );
 
-    press(&mut app, KeyCode::Char('f'));
+    key(&mut app, KeyCode::Char('f'));
     assert_eq!(info_text(&app), "log volume stays as counted (f toggles)");
     assert!(!app.follow_stats(later()));
     std::fs::remove_dir_all(&dir).unwrap();
@@ -409,7 +377,6 @@ fn a_following_box_since_a_marker_says_how_long_ago_it_was() {
     let (dir, paths) = logs("statssince", 1);
     let mut app = App::new();
     app.add_path(&paths[0]).unwrap();
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 30)).unwrap();
     let mut title = |app: &App| -> (String, String) {
         terminal.draw(|frame| app.render(frame)).unwrap();
@@ -435,10 +402,7 @@ fn a_following_box_since_a_marker_says_how_long_ago_it_was() {
     assert!(!top.contains('+'), "counted once: no time since, {top}");
     assert!(header.contains("span"), "{header}");
 
-    app.on_key(
-        KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE),
-        &areas,
-    );
+    press(&mut app, 'f');
     let (top, _) = title(&app);
     // `+0s`, or more on a slow machine: the marker was set a moment ago.
     let since = top.split(" +").nth(1).unwrap_or_default();
@@ -451,10 +415,7 @@ fn a_following_box_since_a_marker_says_how_long_ago_it_was() {
     // A closed range has a fixed length: nothing ticks.
     app.run_command_line("marker verify");
     app.run_command_line("stats #deploy..#verify");
-    app.on_key(
-        KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE),
-        &areas,
-    );
+    press(&mut app, 'f');
     let (top, _) = title(&app);
     assert!(!top.contains(" +"), "{top}");
     std::fs::remove_dir_all(&dir).unwrap();

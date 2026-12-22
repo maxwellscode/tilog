@@ -1,5 +1,6 @@
 //! Tests of the whole application: keys, mouse and commands on real files, by topic.
-//! The helpers here make the logs they read.
+//! The helpers here make the logs they read and press keys and the mouse as a person would,
+//! on a screen of `SCREEN` (a test on another screen size has its own).
 
 use super::*;
 use crate::app::ask::Replace;
@@ -13,6 +14,44 @@ mod markers;
 mod screen;
 mod sessions;
 mod sources;
+
+/// The screen the helpers below press keys and click on.
+const SCREEN: Rect = Rect::new(0, 0, 120, 30);
+
+/// The key `code`, with `modifiers`.
+fn key_with(app: &mut App, code: KeyCode, modifiers: KeyModifiers) {
+    let areas = app.areas(SCREEN);
+    app.on_key(KeyEvent::new(code, modifiers), &areas);
+}
+
+/// The key `code`.
+fn key(app: &mut App, code: KeyCode) {
+    key_with(app, code, KeyModifiers::NONE);
+}
+
+/// The character key `ch`.
+fn press(app: &mut App, ch: char) {
+    key(app, KeyCode::Char(ch));
+}
+
+/// Each character of `text`, as typed.
+fn type_text(app: &mut App, text: &str) {
+    for ch in text.chars() {
+        press(app, ch);
+    }
+}
+
+/// The mouse event `kind` at `column`, `row`. Whether the screen is drawn again.
+fn mouse(app: &mut App, kind: MouseEventKind, column: u16, row: u16) -> bool {
+    let areas = app.areas(SCREEN);
+    let event = MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    app.on_mouse(event, &areas)
+}
 
 /// `count` small log files in a fresh temp directory.
 fn logs(tag: &str, count: usize) -> (std::path::PathBuf, Vec<String>) {

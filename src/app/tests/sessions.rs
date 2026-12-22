@@ -53,17 +53,16 @@ fn new_with_a_name_starts_a_session_of_that_name() {
 
     // :save picked from the menu starts from it, as it is called everywhere (its name, as
     // :load lists it): Enter again saves there.
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
     for code in [
         KeyCode::Char(':'),
         KeyCode::Char('s'),
         KeyCode::Char('a'),
         KeyCode::Tab,
     ] {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
+        key(&mut app, code);
     }
     assert_eq!(app.prompt.input.text(), format!("save {name}"));
-    app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
+    key(&mut app, KeyCode::Esc);
 
     // A name that can't be a file is said at once.
     app.run_command_line("new a*b");
@@ -78,10 +77,6 @@ fn new_with_a_name_starts_a_session_of_that_name() {
 fn new_asks_to_save_only_when_something_is_not_saved() {
     let (dir, paths) = logs("new", 2);
     let mut app = App::new();
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
     app.sources.push(Source::fake_stdin());
     for path in &paths {
         app.add_path(path).unwrap();
@@ -90,9 +85,9 @@ fn new_asks_to_save_only_when_something_is_not_saved() {
     // Nothing saved yet: it asks. Other keys leave the question; Esc keeps everything.
     app.run_command_line("new");
     assert_eq!(app.save_question, Some(Replace::New(None)));
-    press(&mut app, KeyCode::Char('j'));
+    key(&mut app, KeyCode::Char('j'));
     assert_eq!(app.save_question, Some(Replace::New(None)));
-    press(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
     assert_eq!(app.save_question, None);
     assert_eq!(
         (app.sources.len(), info_text(&app).as_str()),
@@ -101,15 +96,15 @@ fn new_asks_to_save_only_when_something_is_not_saved() {
 
     // y with no session to save into asks for a name; Esc there gives up the whole thing.
     app.run_command_line("new");
-    press(&mut app, KeyCode::Char('y'));
+    key(&mut app, KeyCode::Char('y'));
     assert_eq!(app.prompt.input.text(), "save ");
     assert_eq!(app.after_save, Some(Replace::New(None)));
-    press(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
     assert_eq!((app.after_save.clone(), app.sources.len()), (None, 3));
 
     // n starts fresh without saving. The pipe stays.
     app.run_command_line("new");
-    press(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::Char('n'));
     assert_eq!(app.sources.len(), 1);
     assert!(app.sources[0].is_stdin());
     assert_eq!(info_text(&app), "new session");
@@ -195,12 +190,9 @@ fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
     let mut app = App::new();
     let areas = app.areas(Rect::new(0, 0, 120, 30));
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    let press = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
 
     // The first one backs out of the open prompt and says how to quit.
-    press(&mut app, KeyCode::Char(':'));
+    key(&mut app, KeyCode::Char(':'));
     app.on_key(ctrl_c, &areas);
     assert!(!app.quit && app.prompt.open.is_none());
     assert!(
@@ -210,7 +202,7 @@ fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
     );
 
     // Another key in between starts over.
-    press(&mut app, KeyCode::Char('j'));
+    key(&mut app, KeyCode::Char('j'));
     app.on_key(ctrl_c, &areas);
     assert!(!app.quit);
 
@@ -222,7 +214,7 @@ fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
     assert!(!app.quit);
 
     // Twice in a row quits, from the help screen too.
-    press(&mut app, KeyCode::Char('?'));
+    key(&mut app, KeyCode::Char('?'));
     app.on_key(ctrl_c, &areas);
     assert!(!app.quit && !app.overlays.is_open(BoxKind::Help));
     app.on_key(ctrl_c, &areas);
@@ -285,12 +277,11 @@ fn a_session_can_be_a_file_anywhere() {
     );
 
     // Tab after a folder lists its session files (and folders), and says where.
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
     std::fs::write(team.join("notes.txt"), "not a session").unwrap();
     std::fs::write(team.join("prod.toml"), "").unwrap();
     app.open_prompt(Prompt::Command);
     app.prompt.input.set(&format!("load {}/", team.display()));
-    app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &areas);
+    key(&mut app, KeyCode::Tab);
     assert_eq!(
         app.prompt.candidates.items,
         ["deploy-watch.toml", "prod.toml"]

@@ -35,9 +35,6 @@ fn n_in_a_filter_pane_moves_the_main_pane_to_the_match() {
     }
     app.sources[0].set_focus(1);
 
-    let press = |app: &mut App, ch: char| {
-        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
-    };
     press(&mut app, 'n');
     let main = app.tile_ref(0).unwrap();
     assert!(
@@ -125,9 +122,6 @@ fn n_in_a_filter_of_a_stream_moves_the_main_pane_and_a_search_does_too() {
     app.tab = 1;
     app.run_command_line("filter needle");
     let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, ch: char| {
-        app.on_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), &areas);
-    };
     let main_shows = |app: &App, text: &str| {
         app.tile_ref(0)
             .unwrap()
@@ -179,10 +173,7 @@ fn a_search_in_a_file_filter_pane_also_moves_the_main_pane() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     app.highlight = Some(Highlight::literal("sdb1"));
-    app.on_key(
-        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
-        &areas,
-    );
+    press(&mut app, 'n');
 
     let main = app.tile_ref(0).unwrap();
     assert!(main.is_history_view());
@@ -204,10 +195,6 @@ fn errors_on_the_overview_lead_on_to_the_next_source_that_has_some() {
     stream_source(&mut app, &quiet);
     stream_source(&mut app, &quiet);
     stream_source(&mut app, &noisy);
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, c: char| {
-        app.on_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE), &areas);
-    };
 
     // The selected source has none: on to the next that has, past the one without.
     press(&mut app, ']');
@@ -354,12 +341,8 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
         app.pump_sources();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
 
-    press(&mut app, KeyCode::Char('E'));
+    key(&mut app, KeyCode::Char('E'));
     let open = app.overlays.errors_box().expect("E opens the box");
     let kinds: Vec<(&str, u64)> = open
         .summary
@@ -376,8 +359,8 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     );
 
     // The second kind, then Enter: a filter tile for it, and the box is gone.
-    press(&mut app, KeyCode::Char('j'));
-    press(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Char('j'));
+    key(&mut app, KeyCode::Enter);
     assert!(!app.overlays.is_open(BoxKind::Errors));
     let filters: Vec<String> = app.sources[0]
         .tiles()
@@ -390,7 +373,7 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     app.run_command_line("errors 3m");
     let open = app.overlays.errors_box().unwrap();
     assert_eq!(open.summary.entries(), 2, "08:04 and 08:06, from 08:04 on");
-    press(&mut app, KeyCode::Char('q'));
+    key(&mut app, KeyCode::Char('q'));
     assert!(!app.overlays.is_open(BoxKind::Errors));
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -445,10 +428,6 @@ fn on_the_overview_a_kind_is_filtered_for_only_where_it_was_found() {
         app.pump_sources();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let areas = app.areas(Rect::new(0, 0, 120, 30));
-    let press = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
     let filters = |app: &App| -> Vec<usize> {
         app.sources[..3]
             .iter()
@@ -456,7 +435,7 @@ fn on_the_overview_a_kind_is_filtered_for_only_where_it_was_found() {
             .collect()
     };
 
-    press(&mut app, KeyCode::Char('E'));
+    key(&mut app, KeyCode::Char('E'));
     let open = app.overlays.errors_box().expect("E opens the box");
     let kinds: Vec<(&str, u64, usize)> = open
         .summary
@@ -474,14 +453,14 @@ fn on_the_overview_a_kind_is_filtered_for_only_where_it_was_found() {
     );
 
     // Found in two sources: a filter tile on those two, the overview stays.
-    press(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
     assert_eq!(filters(&app), [1, 0, 1]);
     assert_eq!(app.tab, 0);
 
     // Found in one: its tab opens with the filter tile.
-    press(&mut app, KeyCode::Char('E'));
-    press(&mut app, KeyCode::Char('j'));
-    press(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Char('E'));
+    key(&mut app, KeyCode::Char('j'));
+    key(&mut app, KeyCode::Enter);
     assert_eq!(filters(&app), [1, 1, 1]);
     assert_eq!(app.tab, 2);
     std::fs::remove_dir_all(&dir).unwrap();
@@ -526,51 +505,38 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let screen = Rect::new(0, 0, 120, 30);
-    let areas = app.areas(screen);
-    let press = |app: &mut App, code: KeyCode| {
-        app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
-    };
-    let mouse = |app: &mut App, kind: MouseEventKind, column: u16, row: u16| {
-        let event = MouseEvent {
-            kind,
-            column,
-            row,
-            modifiers: KeyModifiers::NONE,
-        };
-        app.on_mouse(event, &areas);
-    };
     let selected = |app: &App| app.overlays.errors_box().unwrap().selected;
 
-    press(&mut app, KeyCode::Char('E'));
+    key(&mut app, KeyCode::Char('E'));
     let view = app.errors_view(screen).unwrap();
     assert_eq!(app.overlays.errors_box().unwrap().summary.kinds.len(), 41);
     assert!(view.list.visible < 41, "more kinds than fit");
 
     // l and h scroll the kinds sideways, as far as the long one goes, and back.
     assert!(view.max_shift > 0);
-    press(&mut app, KeyCode::Char('l'));
+    key(&mut app, KeyCode::Char('l'));
     assert_eq!(app.errors_view(screen).unwrap().shift, 8);
     for _ in 0..50 {
-        press(&mut app, KeyCode::Char('l'));
+        key(&mut app, KeyCode::Char('l'));
     }
     assert_eq!(app.errors_view(screen).unwrap().shift, view.max_shift);
     for _ in 0..50 {
-        press(&mut app, KeyCode::Char('h'));
+        key(&mut app, KeyCode::Char('h'));
     }
     assert_eq!(app.errors_view(screen).unwrap().shift, 0);
 
     // Space: a page on; b: back. G and g: the ends.
-    press(&mut app, KeyCode::Char(' '));
+    key(&mut app, KeyCode::Char(' '));
     assert_eq!(selected(&app), view.list.visible);
-    press(&mut app, KeyCode::Char('b'));
+    key(&mut app, KeyCode::Char('b'));
     assert_eq!(selected(&app), 0);
-    press(&mut app, KeyCode::Char('G'));
+    key(&mut app, KeyCode::Char('G'));
     assert_eq!(selected(&app), 40);
     assert_eq!(
         app.errors_view(screen).unwrap().list.top,
         41 - view.list.visible
     );
-    press(&mut app, KeyCode::Char('g'));
+    key(&mut app, KeyCode::Char('g'));
     assert_eq!(selected(&app), 0);
 
     // The wheel moves the highlight; the list doesn't jump while it stays in view.
@@ -589,7 +555,7 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
     assert_eq!(app.sources[0].tiles().len(), 2, "a filter tile for it");
 
     // A click outside the box closes it.
-    press(&mut app, KeyCode::Char('E'));
+    key(&mut app, KeyCode::Char('E'));
     mouse(&mut app, left, 0, 1);
     assert!(!app.overlays.is_open(BoxKind::Errors));
     std::fs::remove_dir_all(&dir).unwrap();
