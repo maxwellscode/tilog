@@ -97,6 +97,8 @@ The first public version.
   it.
 - "Every source" is `-a` everywhere: `:follow -a` and `:pause -a`, as `:filter -a` (it was
   `:follow all`).
+- The log volume box scrolls when it has more rows than fit (the keys of every box, and the
+  wheel); before, the rows past the bottom were cut off.
 - Every box moves as `less` does: `Space`/`b` page in the sources, filters and markers boxes
   too, and `?` shows the help from any box. A box closes with the key that opened it, so `f`
   closes the filters box as well.

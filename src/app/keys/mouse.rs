@@ -29,7 +29,8 @@ impl App {
                 return false;
             }
             match top {
-                BoxKind::Stats | BoxKind::Help => return false,
+                BoxKind::Help => return false,
+                BoxKind::Stats => self.on_stats_box_mouse(mouse, areas),
                 BoxKind::Errors => self.on_errors_box_mouse(mouse, areas),
                 BoxKind::Filters => self.on_filters_box_mouse(mouse, areas),
                 BoxKind::Sources => self.on_sources_box_mouse(mouse, areas),

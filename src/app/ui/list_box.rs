@@ -28,7 +28,7 @@ pub(in crate::app) struct ListBox {
     pub top: usize,
     pub visible: usize,
     /// How many lines the list has.
-    lines: usize,
+    pub lines: usize,
 }
 
 /// What a mouse event in a list box asks for.
@@ -87,6 +87,14 @@ impl ListBox {
             visible,
             lines,
         }
+    }
+
+    /// A box like `place`'s for a list without a highlight, that only scrolls: from line
+    /// `top`, as far as its last line at the bottom of the box.
+    pub fn scrolled(screen: Rect, width: u16, header: u16, lines: usize, top: usize) -> Self {
+        let mut list = Self::place(screen, width, header, lines, 0, 0);
+        list.top = top.min(lines.saturating_sub(list.visible));
+        list
     }
 
     /// The line of the list at `at`, if one is there.

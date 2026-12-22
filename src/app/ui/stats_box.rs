@@ -4,6 +4,7 @@
 //! source tab the share is of the main tile's lines (how much of the log a filter's lines are);
 //! on the overview, of all sources together.
 
+use super::list_box::ListBox;
 use super::style;
 use super::text::{ellipsize_end, thousands};
 use crate::app::stats::StatsRow;
@@ -40,19 +41,19 @@ const WARNING_COLOR: Color = Color::Indexed(208);
 /// A bar's last cell, by eighths filled.
 const EIGHTHS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'];
 
+/// The log volume box as it is laid out on a screen.
+pub(in crate::app) struct StatsView {
+    pub list: ListBox,
+    title: String,
+    tile_width: usize,
+    all_cells: Vec<[String; 8]>,
+}
+
 impl App {
-    pub(super) fn render_stats_box(&self, frame: &mut Frame) {
-        let Some(stats_box) = self.overlays.stats_box() else {
-            return;
-        };
-        let screen = frame.area();
-        // Centered over the tiles; the tab bar and the status line stay uncovered.
-        let room = Rect::new(
-            screen.x,
-            screen.y + 1,
-            screen.width,
-            screen.height.saturating_sub(2),
-        );
+    /// The log volume box laid out on `screen`, if it is open: centered over the tiles, as
+    /// wide as its tile names need, its rows scrolled to `StatsBox::top`.
+    pub(in crate::app) fn stats_view(&self, screen: Rect) -> Option<StatsView> {
+        let stats_box = self.overlays.stats_box()?;
         let window = self.window_text(&stats_box.window);
         // Following since a marker set now: how long ago, as the tab bar says it. It ticks
         // with the clock while the counts are kept up to date; a box counted once has none,
@@ -100,7 +101,7 @@ impl App {
             + BAR
             + GAPS
             + if note_width > 0 { note_width + 1 } else { 0 };
-        let max_inner = usize::from(room.width.saturating_sub(4 + BORDER_ROWS));
+        let max_inner = usize::from(screen.width.saturating_sub(4 + BORDER_ROWS));
         let tile_width = widest(0)
             .max("tile".len())
             .min(max_inner.saturating_sub(fixed))
@@ -110,17 +111,35 @@ impl App {
         let inner = (tile_width + fixed).max(title_room + 2 + FOLLOW_LABEL.len());
         let width = u16::try_from(inner)
             .unwrap_or(u16::MAX)
-            .saturating_add(BORDER_ROWS)
-            .min(room.width);
-        let rows = u16::try_from(stats_box.rows.len()).unwrap_or(u16::MAX);
-        let height = (rows + HEADER_ROWS + BORDER_ROWS).min(room.height);
-        let area = Rect::new(
-            room.x + (room.width - width) / 2,
-            room.y + (room.height - height) / 2,
+            .saturating_add(BORDER_ROWS);
+        let list = ListBox::scrolled(
+            screen,
             width,
-            height,
+            HEADER_ROWS,
+            stats_box.rows.len(),
+            stats_box.top,
         );
+        Some(StatsView {
+            list,
+            title,
+            tile_width,
+            all_cells,
+        })
+    }
 
+    pub(super) fn render_stats_box(&self, frame: &mut Frame) {
+        let (Some(stats_box), Some(view)) =
+            (self.overlays.stats_box(), self.stats_view(frame.area()))
+        else {
+            return;
+        };
+        let StatsView {
+            list,
+            title,
+            tile_width,
+            all_cells,
+        } = view;
+        let area = list.area;
         // The cells before the bar, the errors and warnings in their colors.
         let counted = |cells: [&str; 7], colored: bool| -> Vec<Span<'static>> {
             let [tile, lines, errors, warns, size, span, share] = cells;
@@ -149,7 +168,8 @@ impl App {
         let whole = whole_of(stats_box);
         let header = ["tile", "lines", "errors", "warns", "size", "span", "share"];
         let mut text = vec![Line::from(counted(header, false)).dark_gray()];
-        for (index, (stats_row, cells)) in stats_box.rows.iter().zip(&all_cells).enumerate() {
+        let in_view = stats_box.rows.iter().zip(&all_cells).enumerate();
+        for (index, (stats_row, cells)) in in_view.skip(list.top).take(list.visible) {
             let [tile, lines, errors, warns, size, span, share, note] =
                 cells.each_ref().map(String::as_str);
             // In a tab the main tile is the whole the others are measured against: a gray bar.
@@ -177,11 +197,18 @@ impl App {
             text.push(Line::from(spans));
         }
 
-        let keys = if stats_box.following {
-            " r re-evaluate · f stop following · q close "
+        let follow = if stats_box.following {
+            "f stop following"
         } else {
-            " r re-evaluate · f follow · q close "
+            "f follow"
         };
+        // Scrolling is only said when there are more rows than fit.
+        let scroll = if list.lines > list.visible {
+            "↑/↓ scroll · "
+        } else {
+            ""
+        };
+        let keys = format!(" {scroll}r re-evaluate · {follow} · q close ");
         let mut block = Block::bordered().title(title);
         // Following, it says so as a tile does: follow in the top right corner.
         if stats_box.following {

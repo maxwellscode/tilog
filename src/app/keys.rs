@@ -5,6 +5,7 @@
 //!   a text box. `Enter` runs it, `Esc` cancels.
 
 pub(in crate::app) mod list;
+use list::{ListKey, Step};
 mod manager;
 mod markers;
 mod mouse;
@@ -100,7 +101,7 @@ impl App {
         // The box on top gets the keys, unless a prompt it opened is in front of it.
         if self.prompt.open.is_none() {
             match self.overlays.top() {
-                Some(BoxKind::Stats) => return self.on_stats_box_key(key),
+                Some(BoxKind::Stats) => return self.on_stats_box_key(key, areas),
                 Some(BoxKind::Errors) => return self.on_errors_box_key(key, areas),
                 Some(BoxKind::Filters) => return self.on_filters_box_key(key, areas),
                 Some(BoxKind::Sources) => return self.on_sources_box_key(key, areas),
@@ -187,23 +188,20 @@ impl App {
         };
     }
 
+    /// The help moves as every box does (see `list`), a line at a time; Enter goes down as in
+    /// a tile, `f` a page as in `less`, and `?` closes it as it opened it.
     fn on_help_key(&mut self, key: KeyEvent, areas: &Areas) {
         let (visible, max) = Self::help_room(areas);
-
-        match key.code {
-            KeyCode::Char('q' | '?') | KeyCode::Esc => self.overlays.close(BoxKind::Help),
-            KeyCode::Char('j') | KeyCode::Down | KeyCode::Enter => self.help_scroll += 1,
-            KeyCode::Char('k') | KeyCode::Up => {
-                self.help_scroll = self.help_scroll.saturating_sub(1);
+        let step = match (ListKey::of(&key), key.code) {
+            (Some(ListKey::Close | ListKey::Help), _) => {
+                return self.overlays.close(BoxKind::Help);
             }
-            KeyCode::Char(' ' | 'f') | KeyCode::PageDown => self.help_scroll += visible,
-            KeyCode::Char('b') | KeyCode::PageUp => {
-                self.help_scroll = self.help_scroll.saturating_sub(visible);
-            }
-            KeyCode::Char('g') | KeyCode::Home => self.help_scroll = 0,
-            KeyCode::Char('G') | KeyCode::End => self.help_scroll = max,
-            _ => {}
-        }
-        self.help_scroll = self.help_scroll.min(max);
+            (Some(ListKey::Move(step)), _) => step,
+            (Some(ListKey::Choose), _) => Step::Down,
+            (None, KeyCode::Char('f')) => Step::PageDown,
+            (None, _) => return,
+        };
+        // The first line in view goes from the first line to the one that shows the last.
+        self.help_scroll = step.from(self.help_scroll, max + 1, visible);
     }
 }

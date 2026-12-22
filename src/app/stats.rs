@@ -9,9 +9,11 @@
 use crate::app::overlay::{BoxKind, Overlay};
 use std::time::{Duration, Instant};
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 
-use super::{App, NO_SOURCE};
+use super::keys::list::{ListKey, Step};
+use super::ui::list_box::ListMouse;
+use super::{App, Areas, NO_SOURCE};
 use crate::command::StatsWindow;
 use crate::source::Source;
 use crate::tile::{Stats, Tile, Window};
@@ -25,6 +27,8 @@ pub(super) struct StatsBox {
     pub rows: Vec<StatsRow>,
     /// `f`: counted again while open, at most every `FOLLOW_EVERY`.
     pub following: bool,
+    /// The first row in view, when there are more than fit.
+    pub top: usize,
     /// When it was counted, and the sources' activity then: no new lines, nothing to count.
     counted_at: Instant,
     activity: u64,
@@ -76,6 +80,7 @@ impl App {
             }
         };
         self.overlays.open(Overlay::Stats(StatsBox {
+            top: 0,
             window,
             scope,
             rows,
@@ -133,12 +138,17 @@ impl App {
 
     /// Keys while the box is open: `r` counts again, `f` follows the log or stops, `q`, Esc
     /// and Ctrl+G close it.
-    pub(super) fn on_stats_box_key(&mut self, key: KeyEvent) {
+    pub(super) fn on_stats_box_key(&mut self, key: KeyEvent, areas: &Areas) {
+        match ListKey::of(&key) {
+            Some(ListKey::Move(step)) => return self.scroll_stats(step, areas),
+            Some(ListKey::Close) => return self.overlays.close(BoxKind::Stats),
+            Some(ListKey::Help) => return self.open_help(),
+            Some(ListKey::Choose) | None => {}
+        }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
+            // The key that opened the box closes it.
             KeyCode::Char('g') if ctrl => self.overlays.close(BoxKind::Stats),
-            KeyCode::Char('q') | KeyCode::Esc => self.overlays.close(BoxKind::Stats),
-            KeyCode::Char('?') => self.open_help(),
             KeyCode::Char('r') => self.recount(),
             KeyCode::Char('f') => {
                 let Some(open) = self.overlays.stats_box_mut() else {
@@ -151,6 +161,33 @@ impl App {
                     self.info("log volume stays as counted (f toggles)");
                 }
             }
+            _ => {}
+        }
+    }
+}
+
+impl App {
+    /// The rows scroll when there are more than fit: `step` from the first one in view.
+    fn scroll_stats(&mut self, step: Step, areas: &Areas) {
+        let Some(list) = self.stats_view(areas.screen).map(|view| view.list) else {
+            return;
+        };
+        // The first row in view goes from the first row to the one that shows the last.
+        let positions = list.lines.saturating_sub(list.visible) + 1;
+        if let Some(open) = self.overlays.stats_box_mut() {
+            open.top = step.from(list.top, positions, list.visible);
+        }
+    }
+
+    /// The wheel scrolls the rows; a click outside the box closes it.
+    pub(in crate::app) fn on_stats_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
+        let Some(list) = self.stats_view(areas.screen).map(|view| view.list) else {
+            return;
+        };
+        match list.mouse(mouse) {
+            ListMouse::Down => self.scroll_stats(Step::Down, areas),
+            ListMouse::Up => self.scroll_stats(Step::Up, areas),
+            ListMouse::Outside => self.overlays.close(BoxKind::Stats),
             _ => {}
         }
     }
