@@ -32,7 +32,7 @@ impl App {
         // +1: the border is not text.
         let row_in_tile = usize::from(row.saturating_sub(rect.y + 1)).min(height - 1);
         let column_in_tile = usize::from(column.saturating_sub(rect.x + 1)).min(width - 1);
-        // Where that row of the screen was when the tile was last drawn: a wrapped line
+        // What that row of the screen shows, as the tile was last laid out: a wrapped line
         // takes several rows, and each starts further into the line.
         let (seq, col) = tile.point_at(row_in_tile, column_in_tile)?;
         Some(Point { seq, col })

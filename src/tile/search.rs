@@ -136,7 +136,7 @@ impl TileMut<'_> {
     /// pane, and returns where it is in the source, so the main tile can show it too.
     pub fn step_match(&mut self, forward: bool, height: usize) -> Option<MatchStep> {
         let anchor = self
-            .first_drawn_seq()
+            .first_shown_seq()
             .unwrap_or_else(|| self.by_ref().top_seq(height));
         let view = self.content.matches_mut()?;
         let (index, wrapped) = view.step(forward, anchor)?;

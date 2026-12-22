@@ -4,15 +4,16 @@
 //!
 //! The pieces live in submodules, each adding methods: `scroll` (moving the view), `search`
 //! (finding text, stepping through filter matches), `window` (showing a stretch of the file that
-//! is not its live end), `title`, and `content` (the kinds of tiles).
+//! is not its live end), `layout` (which line is on which row of the
+//! screen), `title`, and `content` (the kinds of tiles).
 
 mod content;
 mod entry;
 mod errors;
 mod frozen;
+mod layout;
 mod matches;
-mod rows;
-pub use rows::Drawn;
+pub use layout::{Layout, Look};
 pub use stats::{Stats, Window, bytes_text, span_text};
 mod scroll;
 mod search;
@@ -24,7 +25,6 @@ mod title;
 mod window;
 mod write;
 
-use std::cell::{Cell, RefCell};
 use std::ops::{Deref, DerefMut, Range};
 
 use anyhow::Result;
@@ -34,7 +34,6 @@ use crate::filter_view::FilterView;
 use crate::group::GroupRule;
 use crate::lines::Lines;
 use crate::log::Log;
-use crate::short;
 use crate::stream_filter::StreamFilterView;
 use crate::viewport::Viewport;
 
@@ -42,9 +41,6 @@ pub use search::{Find, Link};
 
 use content::Content;
 use frozen::Bounded;
-
-/// The height assumed for a tile that has not been drawn yet.
-const DEFAULT_HEIGHT: usize = 20;
 
 /// The most rows one selection copies, so dragging over a huge log can't stall the program.
 const MAX_COPY_ROWS: usize = 200_000;
@@ -61,19 +57,8 @@ pub struct Tile {
     error_row: Option<u64>,
     /// Rows to highlight in the main tile: the place a filter's `n` / `N` brought you to.
     marked: Option<Range<u64>>,
-    /// How many rows the tile was last drawn with, so `pause` can freeze the view without
-    /// being told the size of the screen.
-    shown_height: Cell<usize>,
-    /// Whether the tile was last drawn in the short view (`crate::short`), so that a mouse
-    /// selection copies the text that was on screen.
-    short: Cell<bool>,
-    /// The same for wrapped lines (`rows`).
-    wrap: Cell<bool>,
-    /// What each row of the screen showed when the tile was last drawn: the line, and the
-    /// column the row starts at (see `rows`).
-    drawn: RefCell<Vec<(u64, usize, usize)>>,
-    /// While wrapping: how many of the newest lines fit on the screen whole (`rows`).
-    bottom_lines: Cell<usize>,
+    /// What the tile shows, worked out before it is drawn (see `layout`).
+    layout: Layout,
     /// While the view is not following: the end the lines had when it stopped (see `frozen`).
     frozen_end: Option<u64>,
 }
@@ -154,11 +139,7 @@ impl Tile {
             match_row: None,
             error_row: None,
             marked: None,
-            shown_height: Cell::new(DEFAULT_HEIGHT),
-            short: Cell::new(false),
-            wrap: Cell::new(false),
-            drawn: RefCell::new(Vec::new()),
-            bottom_lines: Cell::new(1),
+            layout: Layout::default(),
             frozen_end: None,
         }
     }
@@ -235,19 +216,9 @@ impl Tile {
 impl TileRef<'_> {
     /// The text rows to draw in a tile `height` rows tall, made safe to draw.
     pub fn visible(self, height: usize) -> Vec<String> {
-        self.shown_height.set(height.max(1));
         let lines = self.bounded();
         let rows = lines.range(self.view.top(&lines, self.lines_tall(height)), height);
         rows.iter().map(|row| printable(row)).collect()
-    }
-
-    /// `rows` as the view the tile was last drawn with shows them.
-    fn in_view(self, rows: Vec<String>) -> Vec<String> {
-        if self.short.get() {
-            short::rows(rows, self.log.label_cols())
-        } else {
-            rows
-        }
     }
 
     /// Sequence number of the first line on screen, for a tile `height` rows tall.

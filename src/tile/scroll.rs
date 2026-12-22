@@ -26,7 +26,7 @@ impl TileRef<'_> {
     /// (Lines that are scrolled off screen vertically can't be measured, for a filter tile
     /// they'd have to be read from disk first.)
     pub fn max_hscroll(self, height: usize, width: usize) -> usize {
-        if self.wrap.get() {
+        if self.wraps() {
             return 0;
         }
         let longest = self
@@ -85,7 +85,7 @@ impl TileMut<'_> {
     /// Stops following, with the view where it is now.
     pub fn pause(&mut self) {
         self.stop_where_shown();
-        let tall = self.lines_tall(self.shown_height.get());
+        let tall = self.lines_tall(self.height());
         self.tile.view.scroll_up(
             &Bounded::of(&self.tile.content, self.log, self.tile.frozen_end),
             tall,
@@ -110,7 +110,7 @@ impl TileMut<'_> {
         };
         let lines = self.by_ref().lines();
         if (lines.first_seq()..lines.end_seq()).contains(&seq) {
-            let height = self.shown_height.get();
+            let height = self.height();
             self.show_row(seq, height);
         } else {
             self.marked = None;
@@ -133,9 +133,9 @@ impl Tile {
     /// fewer of them. Leaving it starts from the line that was at the top of the screen, so
     /// the text doesn't jump.
     fn stop_where_shown(&mut self) {
-        if self.wrap.get()
+        if self.wraps()
             && self.view.is_following()
-            && let Some(seq) = self.first_drawn_seq()
+            && let Some(seq) = self.first_shown_seq()
         {
             self.view.jump_to(seq);
         }
@@ -143,11 +143,6 @@ impl Tile {
 
     pub fn scroll_left(&mut self, n: usize) {
         self.hscroll = self.hscroll.saturating_sub(n);
-    }
-
-    /// How many rows the tile had when it was last drawn.
-    pub fn height(&self) -> usize {
-        self.shown_height.get()
     }
 
     /// A frozen view (see `frozen`) is cut off at the end the lines had. Showing a line beyond

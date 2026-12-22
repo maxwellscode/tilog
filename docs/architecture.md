@@ -68,6 +68,12 @@ classDiagram
         content: Content
         view: Viewport
         hscroll: usize
+        layout: Layout
+    }
+    class Layout {
+        look: Look(height, width, short, wrap)
+        shown: Vec~String~
+        rows: Vec~ScreenRow~
     }
     class Content {
         <<enum>>
@@ -110,6 +116,7 @@ classDiagram
     TileRef ..> Tile
     TileRef ..> Log : looks at
     Tile *-- Content
+    Tile *-- Layout : lay_out(look)
     Content ..> Lines : lines(log)
     Content ..> Matches : matches()
     Matches --|> Lines
@@ -134,6 +141,9 @@ the man page and Tab completion all read it.
 - **The loop paces itself** (`app/pace.rs`). New lines are drawn at most every 100 ms, the first
   one after a quiet moment and all input at once. Nothing to do: it looks at the clock and at
   lines held back every 100 ms, so idle stays near zero.
+- **Layout, then drawing.** `App::draw` first lays out the tiles on show (`App::lay_out`: which
+  line, from which column, is on which row), then `App::render` draws with `&self`. Nothing in
+  `app/ui` changes the app, and a click maps to a line through the same layout that was drawn.
 - **A frame is one write**: the screen is drawn through a 256 KiB buffer (`app::screen`).
 - **A file filter keeps about 10 bytes a match** (`entry_index.rs`): the offset and a 16-bit line
   count, with a running row sum every 64 entries; the first row of an entry is worked out from

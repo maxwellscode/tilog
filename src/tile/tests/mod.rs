@@ -47,6 +47,16 @@ impl Alone {
         TileMut::new(&mut self.tile, &mut self.log)
     }
 
+    /// Lays the tile out as for a screen on which it is `height` rows tall.
+    fn lay_out(&mut self, height: usize) {
+        self.on_mut().lay_out(Look {
+            height,
+            width: 80,
+            short: false,
+            wrap: false,
+        });
+    }
+
     /// Like `Source::pump`.
     fn pump(&mut self) -> bool {
         self.tile.hold_still(&self.log);

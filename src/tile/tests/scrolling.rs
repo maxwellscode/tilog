@@ -120,7 +120,7 @@ fn a_small_file_is_loaded_completely() {
     wait_for_lines(&mut tile, 2);
     assert_eq!(tile.on().visible(10), ["a", "b"]);
     assert!(!tile.on().title("x").contains("more above"));
-    tile.on().visible(1); // drawn once at this height, as on screen
+    tile.lay_out(1);
     tile.on_mut().jump_to_line(2);
     assert_eq!(tile.on().visible(1), ["b"]);
     std::fs::remove_file(&path).unwrap();
@@ -131,6 +131,7 @@ fn pausing_freezes_the_view_where_it_is() {
     let (path, _) = numbered_file("pause", 200);
     let mut tile = Alone::file(&path, 1000).unwrap();
     wait_for_lines(&mut tile, 200);
+    tile.lay_out(10);
     let rows = tile.on().visible(10);
     assert!(tile.is_following());
 
@@ -190,7 +191,7 @@ fn scrolling_down_to_the_end_of_a_paused_view_resumes_following() {
     let (path, _) = numbered_file("frozenscroll", 30);
     let mut tile = Alone::file(&path, 100).unwrap();
     wait_for_lines(&mut tile, 30);
-    tile.on().visible(10);
+    tile.lay_out(10);
     tile.on_mut().scroll_up(10, 5);
     tile.pump();
     let mut file = std::fs::OpenOptions::new()

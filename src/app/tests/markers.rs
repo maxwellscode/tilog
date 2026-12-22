@@ -18,7 +18,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     app.tab = 1;
     let screen = Rect::new(0, 0, 100, 30);
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
-    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
     let areas = app.areas(screen);
     let press = |app: &mut App, code: KeyCode| {
         app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
@@ -38,7 +38,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     }
     app.run_command_line("markers");
     assert_eq!(app.overlays.markers_box().unwrap().highlighted, 0);
-    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
     let text: String = terminal
         .backend()
         .buffer()
@@ -139,7 +139,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(stats_box.rows[0].stats.lines, 0);
     // The box says when each marker is, so that a phase the wrong way round shows.
     app.overlays.open(Overlay::Stats(stats_box));
-    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
     let text: String = terminal
         .backend()
         .buffer()
@@ -164,7 +164,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(stats_box.rows[0].stats.lines, 5, "08:10 to 08:14");
     app.run_command_line("stats 08:30..2026-10-03T08:33");
     assert_eq!(app.overlays.stats_box().unwrap().rows[0].stats.lines, 3);
-    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
     let text: String = terminal
         .backend()
         .buffer()
@@ -262,7 +262,7 @@ fn the_line_where_a_marker_is_carries_its_name() {
     app.run_command_line("marker deploy 08:41");
     app.run_command_line("marker verify 08:50");
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 40)).unwrap();
-    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
     let buffer = terminal.backend().buffer();
     let rows: Vec<String> = (0..40)
         .map(|y| (0..80).map(|x| buffer[(x, y)].symbol()).collect())
@@ -305,7 +305,7 @@ fn on_the_overview_a_marker_or_a_time_moves_every_source() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
-    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
     assert_eq!(app.tab, 0);
 
     app.run_command_line("marker deploy 08:20");

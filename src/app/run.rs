@@ -88,7 +88,7 @@ impl App {
                 queue!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
                 terminal.hide_cursor()?;
                 terminal.draw(|frame| {
-                    self.render(frame);
+                    self.draw(frame);
                     if self.no_color {
                         ui::mono::strip_colors(frame.buffer_mut());
                     }

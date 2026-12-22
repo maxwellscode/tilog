@@ -148,7 +148,7 @@ fn goto_time_finds_a_line_outside_the_loaded_ones_and_the_nearest_after() {
     let path = timed_file("goto", 3000); // 08:00:00 .. 08:49:59, only the newest 100 loaded
     let mut tile = Alone::file(&path, 100).unwrap();
     wait_for_lines(&mut tile, 100);
-    tile.on().visible(10); // drawn once, so the tile knows its height
+    tile.lay_out(10);
 
     let landed = tile
         .on_mut()
@@ -179,7 +179,7 @@ fn goto_time_finds_a_line_outside_the_loaded_ones_and_the_nearest_after() {
     .unwrap();
     let mut small = Alone::file(&path, 100).unwrap();
     wait_for_lines(&mut small, 3);
-    small.on().visible(10);
+    small.lay_out(10);
     let landed = small
         .on_mut()
         .jump_to_time(&When::parse("08:00:05").unwrap())
@@ -206,7 +206,7 @@ fn goto_time_works_in_a_filter_and_says_when_there_are_no_times() {
         tile.pump();
         std::thread::sleep(Duration::from_millis(10));
     }
-    tile.on().visible(10);
+    tile.lay_out(10);
     // 08:05:00 is line 300: the first matching entry at or after it.
     let landed = tile
         .on_mut()
@@ -272,7 +272,7 @@ fn goto_line_marks_the_row_with_context_above_it() {
     let (path, _) = numbered_file("gotoline", 100);
     let mut tile = Alone::file(&path, 1000).unwrap();
     wait_for_lines(&mut tile, 100);
-    tile.on().visible(12);
+    tile.lay_out(12);
 
     tile.on_mut().jump_to_line(40);
     let rows = tile.on().visible(12);
@@ -305,7 +305,7 @@ fn stepping_in_a_long_filter_starts_from_where_the_pane_was_scrolled_to() {
         tile.pump();
         std::thread::sleep(Duration::from_millis(10));
     }
-    tile.on().visible(10);
+    tile.lay_out(10);
 
     // A new filter pane follows the end, so stepping starts from the top of what is shown.
     assert_eq!(
@@ -314,6 +314,7 @@ fn stepping_in_a_long_filter_starts_from_where_the_pane_was_scrolled_to() {
     );
     // From the start of the pane, stepping goes one entry at a time.
     tile.on_mut().jump_to_start();
+    tile.lay_out(10);
     assert_eq!(
         tile.on_mut().step_match(true, 10).unwrap().at,
         Link::Offset(offsets[0])
@@ -326,6 +327,7 @@ fn stepping_in_a_long_filter_starts_from_where_the_pane_was_scrolled_to() {
     // Scroll far down (a page at a time, as a person would), then step: it continues from the
     // top of the view, not from entry 1.
     tile.on_mut().scroll_down(10, 120);
+    tile.lay_out(10);
     let top = tile.on().top_seq(10) as usize;
     assert_eq!(top, 120);
     let step = tile.on_mut().step_match(true, 10).unwrap();
@@ -337,6 +339,7 @@ fn stepping_in_a_long_filter_starts_from_where_the_pane_was_scrolled_to() {
     assert_eq!(step.index, top);
     // `N` from a scrolled view goes to the entry before the top.
     tile.on_mut().scroll_down(10, 30);
+    tile.lay_out(10);
     let top = tile.on().top_seq(10) as usize;
     let back = tile.on_mut().step_match(false, 10).unwrap();
     assert_eq!(back.index, top - 1);

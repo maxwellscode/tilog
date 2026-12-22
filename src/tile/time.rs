@@ -53,11 +53,11 @@ impl TileRef<'_> {
         let skip = self.log.label_cols();
         let time_of =
             |row: &String| timestamp::parse(&row.chars().skip(skip).collect::<String>(), now);
-        let height = self.shown_height.get();
-        // The lines on screen when the tile was last drawn (with wrapped lines, fewer than its
+        let height = self.height();
+        // The lines on screen when the tile was last laid out (with wrapped lines, fewer than its
         // rows); before it ever was, the lines the view starts with.
         let top = self
-            .first_drawn_seq()
+            .first_shown_seq()
             .unwrap_or_else(|| self.top_seq(height));
         let rows = self.bounded().range(top, height);
         let marked = self
@@ -75,7 +75,7 @@ impl TileMut<'_> {
     /// loaded are found too); anything else is searched in the rows it holds.
     pub fn jump_to_time(&mut self, when: &When) -> Result<Landed> {
         let now = timestamp::now_ms();
-        let height = self.shown_height.get();
+        let height = self.height();
         if let (Content::Main { .. }, Some(path)) = (&self.content, self.log.path()) {
             let path = path.to_string();
             return self.jump_to_time_in_file(&path, when, now, height);

@@ -386,8 +386,8 @@ fn a_following_box_since_a_marker_says_how_long_ago_it_was() {
     let mut app = App::new();
     app.add_path(&paths[0]).unwrap();
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 30)).unwrap();
-    let mut title = |app: &App| -> (String, String) {
-        terminal.draw(|frame| app.render(frame)).unwrap();
+    let mut title = |app: &mut App| -> (String, String) {
+        terminal.draw(|frame| app.draw(frame)).unwrap();
         let rows: Vec<String> = (0..30)
             .map(|y| {
                 (0..120)
@@ -406,12 +406,12 @@ fn a_following_box_since_a_marker_says_how_long_ago_it_was() {
 
     app.run_command_line("marker deploy");
     app.run_command_line("stats #deploy");
-    let (top, header) = title(&app);
+    let (top, header) = title(&mut app);
     assert!(!top.contains('+'), "counted once: no time since, {top}");
     assert!(header.contains("span"), "{header}");
 
     press(&mut app, 'f');
-    let (top, _) = title(&app);
+    let (top, _) = title(&mut app);
     // `+0s`, or more on a slow machine: the marker was set a moment ago.
     let since = top.split(" +").nth(1).unwrap_or_default();
     assert!(
@@ -424,7 +424,7 @@ fn a_following_box_since_a_marker_says_how_long_ago_it_was() {
     app.run_command_line("marker verify");
     app.run_command_line("stats #deploy..#verify");
     press(&mut app, 'f');
-    let (top, _) = title(&app);
+    let (top, _) = title(&mut app);
     assert!(!top.contains(" +"), "{top}");
     std::fs::remove_dir_all(&dir).unwrap();
 }

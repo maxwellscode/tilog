@@ -71,7 +71,7 @@ fn a_line_is_copied_with_its_stack_trace_in_full() {
     app.highlight = Some(crate::highlight::Highlight::new("Read timed", false, false).unwrap());
     let screen = Rect::new(0, 0, 100, 30);
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
-    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
     let areas = app.areas(screen);
     app.on_key(
         KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),

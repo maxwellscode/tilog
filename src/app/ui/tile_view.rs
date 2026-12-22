@@ -6,7 +6,7 @@ use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
 use crate::log::Log;
 use crate::theme::{self, Theme};
-use crate::tile::{Drawn, TileRef};
+use crate::tile::TileRef;
 use ratatui::Frame;
 use ratatui::layout::Margin;
 use ratatui::layout::Rect;
@@ -67,42 +67,37 @@ impl App {
         let height = usize::from(area.height.saturating_sub(BORDER_ROWS));
         let width = usize::from(area.width.saturating_sub(BORDER_ROWS));
 
-        let drawn = tile.draw_rows(height, width, self.short, self.wrap);
-        let text = self.styled_rows(index, tile, &drawn, width);
+        let layout = tile.layout();
+        let text = self.styled_rows(index, tile, width);
         let text = self.with_question(tile.log(), text, height);
         let block = self.frame_of(tile, name, area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
-        render_scrollbars(frame, tile, area, (height, width), (drawn.x, drawn.max_x));
+        render_scrollbars(frame, tile, area, (height, width), (layout.x, layout.max_x));
     }
 
-    /// The rows of `drawn`, colored, each the piece of its line it shows (`width` columns),
+    /// The rows of the tile as it is laid out, colored, each the piece of its line it shows (`width` columns),
     /// with the mouse selection and the marked entry drawn on them.
-    fn styled_rows(
-        &self,
-        index: usize,
-        tile: TileRef,
-        drawn: &Drawn,
-        width: usize,
-    ) -> Vec<Line<'static>> {
+    fn styled_rows(&self, index: usize, tile: TileRef, width: usize) -> Vec<Line<'static>> {
         let highlight = self.active_highlight();
         // The text selected with the mouse in this tile, row by row.
         let selection = self.selection.filter(|selection| selection.tile == index);
         let current = tile.marked_rows();
-        let labels = self.marker_labels(tile, drawn);
+        let layout = tile.layout();
+        let labels = self.marker_labels(tile);
         // A line wrapped over several rows has its label on its first row on screen.
         let mut labelled = std::collections::HashSet::new();
-        drawn
+        layout
             .rows
             .iter()
             .map(|row| {
                 let seq = row.seq;
                 let marked = selection.and_then(|selection| selection.columns_in(seq));
                 let line = theme::render_row(
-                    &drawn.shown[row.line],
+                    &layout.shown[row.line],
                     &self.theme,
                     highlight,
                     tile.log().label_cols(),
-                    row.from + drawn.x,
+                    row.from + layout.x,
                     width - row.indent,
                     marked,
                 );
@@ -115,7 +110,8 @@ impl App {
                 // looks at the full line: what the short view leaves out can be the match.
                 let searched = current.is_none()
                     && tile.match_row() == Some(seq)
-                    && highlight.is_some_and(|highlight| highlight.is_match(&drawn.full[row.line]));
+                    && highlight
+                        .is_some_and(|highlight| highlight.is_match(&layout.full[row.line]));
                 let line = if searched || current.as_ref().is_some_and(|rows| rows.contains(&seq)) {
                     self.marked_row(line, width)
                 } else {

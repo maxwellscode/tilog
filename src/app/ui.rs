@@ -29,19 +29,18 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 impl App {
+    /// Draws everything. The tiles must have been laid out for these `areas` (see `App::draw`).
     /// `&self` means: read-only borrow. The App stays valid after the call.
-    pub(super) fn render(&self, frame: &mut Frame) {
-        let areas = self.areas(frame.area());
-
+    pub(super) fn render(&self, frame: &mut Frame, areas: &Areas) {
         self.render_tabbar(frame, areas.tabbar);
         match self.current_source() {
             None => {
-                self.render_overview(frame, &areas);
-                self.paint_border(frame, &areas);
+                self.render_overview(frame, areas);
+                self.paint_border(frame, areas);
             }
             Some(source) => {
-                self.render_source(frame, source, &areas);
-                self.paint_border(frame, &areas);
+                self.render_source(frame, source, areas);
+                self.paint_border(frame, areas);
             }
         }
         self.render_status(frame, areas.status);
@@ -57,8 +56,8 @@ impl App {
                 BoxKind::Help => {}
             }
         }
-        self.render_menu(frame, &areas);
-        self.render_candidates(frame, &areas);
+        self.render_menu(frame, areas);
+        self.render_candidates(frame, areas);
         if self.overlays.is_open(BoxKind::Help) {
             self.render_help(frame);
         }

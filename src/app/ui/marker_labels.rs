@@ -4,17 +4,18 @@
 
 use super::style;
 use crate::app::App;
-use crate::tile::{Drawn, TileRef};
+use crate::tile::TileRef;
 use crate::timestamp;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use std::collections::HashMap;
 
 impl App {
-    /// The markers' names on the lines of `drawn` where they are, by line (`drawn.full`).
-    pub(super) fn marker_labels(&self, tile: TileRef, drawn: &Drawn) -> HashMap<usize, String> {
+    /// The markers' names on the lines of the tile where they are, by line (`Layout::full`).
+    pub(super) fn marker_labels(&self, tile: TileRef) -> HashMap<usize, String> {
+        let layout = tile.layout();
         let mut labels: HashMap<usize, String> = HashMap::new();
-        let Some(first) = drawn.rows.first() else {
+        let Some(first) = layout.rows.first() else {
             return labels;
         };
         if self.markers.is_empty() {
@@ -24,7 +25,7 @@ impl App {
         // The time of the line before the first one on screen: a marker after it and at or
         // before a line's time is at that line.
         let mut before = tile.time_before(first.seq, now);
-        for (index, line) in drawn.full.iter().enumerate() {
+        for (index, line) in layout.full.iter().enumerate() {
             let Some(time) = timestamp::parse(line, now) else {
                 continue;
             };

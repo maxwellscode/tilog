@@ -228,21 +228,21 @@ fn goto_with_a_sign_moves_by_that_much_from_the_time_shown() {
     app.tab = 1;
     // Drawing tells the tile how tall it is, as on the screen.
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
-    let mut draw = |app: &App| {
-        terminal.draw(|frame| app.render(frame)).unwrap();
+    let mut draw = |app: &mut App| {
+        terminal.draw(|frame| app.draw(frame)).unwrap();
     };
-    draw(&app);
+    draw(&mut app);
 
     app.run_command_line("goto 08:30");
     assert_eq!(info_text(&app), "jumped to 08:30:00");
-    draw(&app);
+    draw(&mut app);
     app.run_command_line("goto -5m");
     assert_eq!(
         info_text(&app),
         "jumped to 08:25:00",
         "from the time shown, not the newest"
     );
-    draw(&app);
+    draw(&mut app);
     app.run_command_line("goto +90s");
     assert_eq!(
         info_text(&app),
@@ -272,13 +272,13 @@ fn sync_shows_the_same_moment_in_every_source_with_their_clock_offsets() {
     app.sources[1].set_clock_offset_ms(-2 * 3_600_000);
     app.tab = 1;
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
-    let mut draw = |app: &App| {
-        terminal.draw(|frame| app.render(frame)).unwrap();
+    let mut draw = |app: &mut App| {
+        terminal.draw(|frame| app.draw(frame)).unwrap();
     };
-    draw(&app);
+    draw(&mut app);
 
     app.run_command_line("goto 08:30");
-    draw(&app);
+    draw(&mut app);
     app.run_command_line("sync");
     assert_eq!(
         info_text(&app),

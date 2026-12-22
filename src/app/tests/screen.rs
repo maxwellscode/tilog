@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::overlay::BoxKind;
+use crate::tile::Look;
 
 #[test]
 fn typing_answers_the_question_of_the_selected_tile_on_the_overview() {
@@ -202,22 +203,30 @@ fn tiles_of_the_overview_resize_with_keys_and_mouse() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+fn look(height: usize, width: usize, short: bool, wrap: bool) -> Look {
+    Look {
+        height,
+        width,
+        short,
+        wrap,
+    }
+}
+
 #[test]
 fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     let mut app = App::new();
     let line =
         "2026-10-03T08:14:03.412Z  INFO 1 --- [exec-2] c.e.shop.OrderController : Order created";
     stream_source(&mut app, &[line.to_string()]);
-    let shown = |app: &App| {
-        app.sources[0]
-            .main()
-            .draw_rows(10, 200, app.short, false)
-            .shown
+    let shown = |app: &mut App| {
+        let look = look(10, 200, app.short, false);
+        app.sources[0].tile_mut(0).unwrap().lay_out(look);
+        app.sources[0].main().layout().shown.clone()
     };
     let copied = |app: &App| app.sources[0].main().text_between(0, 0);
     // Full lines unless asked: nothing is left out by default.
     assert!(!app.short);
-    assert_eq!(shown(&app), [line]);
+    assert_eq!(shown(&mut app), [line]);
     assert_eq!(copied(&app), [line]);
 
     press(&mut app, 't');
@@ -225,7 +234,7 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     assert_eq!(info_text(&app), "short lines (t toggles)");
     assert!(app.snapshot().short, "sessions and --continue keep it");
     let short = "08:14:03 INFO OrderController: Order created";
-    assert_eq!(shown(&app), [short]);
+    assert_eq!(shown(&mut app), [short]);
     assert_eq!(copied(&app), [short]);
 }
 
@@ -249,7 +258,8 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
 
     // Following: the newest line is on the last row, the long line before it fills three.
     let mut tile = app.sources[0].tile_mut(0).unwrap();
-    let drawn = tile.by_ref().draw_rows(5, 10, false, true);
+    tile.lay_out(look(5, 10, false, true));
+    let drawn = tile.layout();
     let text: Vec<String> = drawn
         .rows
         .iter()
@@ -281,12 +291,14 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
 
     // Scrolling up starts from what was on screen, not from where ten cut lines would start.
     tile.scroll_up(5, 1);
-    let drawn = tile.by_ref().draw_rows(5, 10, false, true);
+    tile.lay_out(look(5, 10, false, true));
+    let drawn = tile.layout();
     assert_eq!(drawn.rows[0].seq, base + 6);
 
     // A marked line that wrapped lines above would push off the screen is shown at the top.
     tile.jump_to_line(9);
-    let drawn = tile.by_ref().draw_rows(5, 10, false, true);
+    tile.lay_out(look(5, 10, false, true));
+    let drawn = tile.layout();
     assert!(
         drawn.rows.iter().any(|row| row.seq == base + 8),
         "{:?}",
@@ -295,12 +307,13 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
 
     // Scrolling down reaches the end, and the view follows again.
     tile.scroll_down(5, 1);
-    tile.by_ref().draw_rows(5, 10, false, true);
+    tile.lay_out(look(5, 10, false, true));
     tile.scroll_down(5, 1);
     assert!(tile.is_following());
 
     // Cut again: one row per line, from the top the view had.
-    let drawn = tile.by_ref().draw_rows(5, 10, false, false);
+    tile.lay_out(look(5, 10, false, false));
+    let drawn = tile.layout();
     assert_eq!(drawn.rows.len(), 5);
     assert!(drawn.max_x > 0);
 }
@@ -329,10 +342,10 @@ fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
-    let mut draw = |app: &App| {
-        terminal.draw(|frame| app.render(frame)).unwrap();
+    let mut draw = |app: &mut App| {
+        terminal.draw(|frame| app.draw(frame)).unwrap();
     };
-    draw(&app);
+    draw(&mut app);
     let areas = app.areas(Rect::new(0, 0, 100, 30));
     let mouse = |kind, column| MouseEvent {
         kind,
@@ -347,7 +360,7 @@ fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
     app.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), 99), &areas);
     for _ in 0..60 {
         app.drag_scroll(&areas);
-        draw(&app);
+        draw(&mut app);
     }
     app.drag_scroll(&areas);
 

@@ -18,7 +18,7 @@ fn a_stream_filter_knows_where_its_entries_are_in_the_source() {
     tile.pump(); // the last entry is released when nothing follows it
     std::thread::sleep(Duration::from_millis(200));
     tile.pump();
-    tile.on().visible(10);
+    tile.lay_out(10);
 
     let first = tile.on_mut().step_match(true, 10).unwrap();
     assert_eq!((first.at, first.rows, first.index), (Link::Seq(seq), 1, 0));
