@@ -18,9 +18,6 @@ const SCAN_LIMIT: u64 = 1_000_000;
 /// How many of the newest rows are looked at to find out what day the log is on.
 const NEWEST_ROWS: usize = 500;
 
-/// How many rows above the screen are looked at for the time of the line before it.
-const BEFORE_ROWS: u64 = 200;
-
 /// How many rows are looked at to find one with a time: a long stack trace has none.
 const PROBE_LIMIT: u64 = 256;
 
@@ -33,12 +30,23 @@ pub struct Landed {
     pub past_end: bool,
 }
 
-/// The row of a moment, as `rows_at` found it.
-pub(super) struct FoundMoment {
-    target: i64,
-    row: u64,
-    /// Where that line starts in the file: another line at this row has another.
-    offset: u64,
+/// What `rows_at` found out, kept from one drawing to the next. Lines are named by where they
+/// start in the file as well as by their row: another line at the same row starts elsewhere.
+#[derive(Default)]
+pub(super) struct Moments {
+    places: Vec<(i64, Place)>,
+    /// The rows before this one (and where it starts) have no time, as far as was looked: a log
+    /// without times is not searched for one again and again.
+    untimed: Option<(u64, u64)>,
+}
+
+/// Where a moment is among the rows of a tile.
+#[derive(Clone, Copy)]
+enum Place {
+    /// At this row, which starts there.
+    Row(u64, u64),
+    /// Before the first row, which starts there. It stays so while rows are only dropped there.
+    Before(u64),
 }
 
 /// Reads the time of a row (`Log::time_of`).
@@ -79,14 +87,10 @@ pub(super) fn newest_time(lines: &dyn Lines, most: u64, time_of: &TimeOf) -> Opt
     None
 }
 
-/// The first row at or after `target`, if there is a row before it.
-fn bisect(lines: &dyn Lines, target: i64, time_of: &TimeOf) -> Option<u64> {
+/// The first row at or after `target`. Row `low` is before it.
+fn bisect(lines: &dyn Lines, mut low: u64, target: i64, time_of: &TimeOf) -> Option<u64> {
     let end = lines.end_seq();
-    // `low` is a row before the moment; from `high` on, none is.
-    let (mut low, time) = first_timed(lines, lines.first_seq(), end, time_of)?;
-    if time >= target {
-        return None;
-    }
+    // From `high` on, no row is before the moment.
     let mut high = end;
     while low + 1 < high {
         let middle = low + (high - low) / 2;
@@ -101,55 +105,93 @@ fn bisect(lines: &dyn Lines, target: i64, time_of: &TimeOf) -> Option<u64> {
 }
 
 impl TileRef<'_> {
-    /// The time of the nearest line before row `seq` that has one, looking a little way up
-    /// (`None` above the first line, or if none of those rows has a time).
-    pub fn time_before(self, seq: u64, now: i64) -> Option<i64> {
-        let lines = self.bounded();
-        let from = seq.saturating_sub(BEFORE_ROWS).max(lines.first_seq());
-        if from >= seq {
-            return None;
-        }
-        lines
-            .range(from, (seq - from) as usize)
-            .iter()
-            .rev()
-            .find_map(|row| self.log.time_of(row, now))
-    }
-
     /// For each moment the first row at or after it, among the rows the tile holds. A moment
     /// before all of them (it may be further back) or after them (it is yet to come) has none.
     ///
     /// The rows are taken as sorted by time, as logs are, and bisected. This is asked each time
-    /// the tile is drawn, and a filter reads its rows from disk, so what was found is kept, and
-    /// looked for again only when its row is no longer the same line.
-    pub fn rows_at(self, moments: impl Iterator<Item = When>, now: i64) -> Vec<u64> {
+    /// the tile is drawn, and a filter reads its rows from disk, so what was found is kept: as
+    /// long as it holds, which is known without reading a line, nothing is looked for.
+    pub fn rows_at(self, moments: impl Iterator<Item = When>, now: i64) -> Vec<Option<u64>> {
         let lines = self.bounded();
         let (first, end) = (lines.first_seq(), lines.end_seq());
         let time_of = |row: &str| self.log.time_of(row, now);
-        let Some(newest) = newest_time(&lines, PROBE_LIMIT, &time_of) else {
-            return Vec::new();
-        };
+        let offset_of = |row| self.content.offset_of(self.log, row);
         let mut kept = self.moments.borrow_mut();
-        kept.retain(|found| self.content.offset_of(self.log, found.row) == Some(found.offset));
-        let rows = moments.filter_map(|when| {
-            let target = when.resolve(newest);
-            if target > newest {
-                return None;
-            }
-            if let Some(found) = kept.iter().find(|found| found.target == target) {
-                return Some(found.row);
-            }
-            let row = bisect(&lines, target, &time_of)?;
-            if let Some(offset) = self.content.offset_of(self.log, row) {
-                kept.push(FoundMoment {
-                    target,
-                    row,
-                    offset,
+        let Moments { places, untimed } = &mut *kept;
+        // Only read when a moment needs it: one without a date, or one that has no place yet.
+        let mut newest = None;
+        let mut newest = || {
+            *newest.get_or_insert_with(|| {
+                let searched =
+                    untimed.filter(|(row, at)| *row < end && offset_of(*row) == Some(*at));
+                let from = searched.map_or(first, |(row, _)| row);
+                let time = newest_time(&lines, PROBE_LIMIT.min(end - from), &time_of);
+                // The last row is looked at again: it may be a line that is still being written.
+                *untimed = match (time, end.checked_sub(1)) {
+                    (None, Some(last)) => offset_of(last).map(|at| (last, at)),
+                    _ => None,
+                };
+                time
+            })
+        };
+
+        let mut still = Vec::new();
+        let rows = moments
+            .map(|when| {
+                let target = match when.moment() {
+                    Some(moment) => moment,
+                    None => when.resolve(newest()?),
+                };
+                let known = places.iter().find(|(moment, _)| *moment == target);
+                let holds = known.filter(|(_, place)| match *place {
+                    Place::Row(row, at) => offset_of(row) == Some(at),
+                    Place::Before(at) => offset_of(first).is_some_and(|first| first >= at),
                 });
-            }
-            Some(row)
-        });
-        rows.filter(|row| (first..end).contains(row)).collect()
+                let place = match holds {
+                    Some((_, place)) => *place,
+                    // Yet to come: looked for again with every line.
+                    None if target > newest()? => return None,
+                    None => {
+                        let (row, time) = first_timed(&lines, first, end, &time_of)?;
+                        if time >= target {
+                            Place::Before(offset_of(first)?)
+                        } else {
+                            let row = bisect(&lines, row, target, &time_of)?;
+                            Place::Row(row, offset_of(row)?)
+                        }
+                    }
+                };
+                still.push((target, place));
+                match place {
+                    Place::Row(row, _) => (first..end).contains(&row).then_some(row),
+                    Place::Before(_) => None,
+                }
+            })
+            .collect();
+        *places = still;
+        rows
+    }
+
+    /// Can `:goto` land on the moment? It has a line among the rows of the tile, or in the part
+    /// of the file that is not loaded, with an earlier one before it.
+    pub fn has_moment(self, when: When) -> bool {
+        let now = timestamp::now_ms();
+        if self.rows_at(std::iter::once(when), now) != [None] {
+            return true;
+        }
+        let (Content::Main { .. }, Some(path)) = (&self.content, self.log.path()) else {
+            return false;
+        };
+        let live = self.log.lines();
+        let time_of = |row: &str| self.log.time_of(row, now);
+        let Some(newest) = newest_time(live, PROBE_LIMIT, &time_of) else {
+            return false;
+        };
+        let target = when.resolve(newest);
+        let first = history::read_from(path, live.floor(), PROBE_LIMIT as usize)
+            .ok()
+            .and_then(|(rows, _)| rows.iter().find_map(|(_, row)| time_of(row)));
+        first.is_some_and(|first| first < target) && target <= newest
     }
 
     /// Where `:goto -5m` counts from: the time of the marked line (where a jump, `]` or `n`

@@ -624,3 +624,76 @@ fn the_scroll_bar_shows_where_the_markers_are() {
     assert!(!bar(&mut app, 250).contains('#'));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_hash_key_goes_from_marker_to_marker_newest_first() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-hash-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("rollout.log");
+    // More lines than are loaded: the first marker is in the part that is only on disk.
+    let content: String = (0..30_000)
+        .map(|n| {
+            let (hour, minute, second) = (n / 3600, n / 60 % 60, n % 60);
+            format!("2026-10-03 {hour:02}:{minute:02}:{second:02} INFO line {n}\n")
+        })
+        .collect();
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.sources[0].total_lines() < 10_000 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    key(&mut app, KeyCode::Char('#'));
+    assert_eq!(
+        error_text(&app),
+        "no markers yet: set one with :marker deploy"
+    );
+    app.run_command_line("marker now");
+    key(&mut app, KeyCode::Char('#'));
+    assert_eq!(
+        error_text(&app),
+        "no marker has a line here: :markers shows their times"
+    );
+
+    for marker in [
+        "drain 2026-10-03 00:10:00",
+        "verify 2026-10-03 08:10:00",
+        "deploy 2026-10-03 08:00:00",
+    ] {
+        app.run_command_line(&format!("marker {marker}"));
+    }
+    let press = |app: &mut App| {
+        key(app, KeyCode::Char('#'));
+        info_text(app)
+    };
+    assert_eq!(press(&mut app), "#verify 08:10:00 (1 of 3, # for the next)");
+    assert_eq!(press(&mut app), "#deploy 08:00:00 (2 of 3, # for the next)");
+    assert_eq!(press(&mut app), "#drain 00:10:00 (3 of 3, # for the next)");
+    assert!(app.sources[0].main().is_history_view(), "read from disk");
+    let at = app.sources[0].main().marked_rows().unwrap();
+    let line = app.sources[0].main().text_between(at.start, at.start);
+    assert_eq!(line, ["2026-10-03 00:10:00 INFO line 600"]);
+    assert_eq!(press(&mut app), "#verify 08:10:00 (1 of 3, # for the next)");
+    press(&mut app);
+    key(&mut app, KeyCode::Char('G'));
+    assert_eq!(
+        press(&mut app),
+        "#verify 08:10:00 (1 of 3, # for the next)",
+        "from the live end"
+    );
+
+    // On the overview too.
+    app.tab = 0;
+    for name in ["drain", "deploy"] {
+        app.run_command_line(&format!("marker clear {name}"));
+    }
+    assert_eq!(press(&mut app), "#verify 08:10:00 (the only one here)");
+    std::fs::remove_dir_all(dir).unwrap();
+}

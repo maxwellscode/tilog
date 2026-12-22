@@ -99,6 +99,10 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
                 "next / previous error line (ERROR, level=error, [crit], HTTP 5xx, ...); on the overview on through every source",
             ),
             (
+                "#",
+                "jump to the newest marker, again for the one before it (:marker deploy sets one, :markers lists them)",
+            ),
+            (
                 "c",
                 "copy the line n/N or a jump marked, with its stack trace, in full (or double click a line)",
             ),

@@ -185,6 +185,10 @@ Next and previous error line (\fBERROR\fR, \fBlevel=error\fR, \fB[crit]\fR, HTTP
 On the overview, the last error of one source leads on to the first of the next, so they walk
 through every log; the merged timeline has them in time order.
 .TP
+.B #
+Jump to the newest marker (see \fB:marker\fR), pressed again to the one before it, and after the
+oldest to the newest again. Markers without a line in the log are left out.
+.TP
 .B c
 Copy the line that \fBn N\fR, \fB] [\fR or a jump marked, with the lines that belong to it
 (a stack trace), in full even when lines are drawn short. A double click on a line does the

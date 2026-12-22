@@ -59,6 +59,8 @@ impl App {
             // Between error lines.
             KeyCode::Char(']') => self.next_error(true, height),
             KeyCode::Char('[') => self.next_error(false, height),
+            // From marker to marker.
+            KeyCode::Char('#') => self.step_marker(),
             KeyCode::Char('N') => self.next_occurrence(false, height, main_height),
 
             // Leaving: back from a tab to the overview; quitting from the overview.

@@ -1,6 +1,6 @@
 //! The markers in the log: the line where a marker is (the first one at or after its time)
 //! carries its name, `#deploy`, at the right edge, so the phases of a rollout show while
-//! scrolling. Only the lines on screen are looked at, and only when there are markers.
+//! scrolling.
 //!
 //! The scroll bar has a `#` where each of those lines is: how far back the deploy was, and
 //! whether what is on screen came before or after it.
@@ -11,59 +11,30 @@ use crate::tile::TileRef;
 use crate::timestamp;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use std::collections::HashMap;
 
 impl App {
-    /// The markers' names on the lines of the tile where they are, by line (`Layout::full`).
-    /// `offset_ms` is the clock offset of its source.
-    pub(super) fn marker_labels(&self, tile: TileRef, offset_ms: i64) -> HashMap<usize, String> {
-        let layout = tile.layout();
-        let mut labels: HashMap<usize, String> = HashMap::new();
-        let Some(first) = layout.rows.first() else {
-            return labels;
-        };
-        if self.markers.is_empty() {
-            return labels;
-        }
-        let now = timestamp::now_ms();
-        // The time of the line before the first one on screen: a marker after it and at or
-        // before a line's time is at that line.
-        let mut before = tile.time_before(first.seq, now);
-        for (index, line) in layout.full.iter().enumerate() {
-            let Some(time) = tile.log().time_of(line, now) else {
-                continue;
-            };
-            for marker in self.markers.iter() {
-                // A time without a date is the one before this line's time, as `:goto` reads it.
-                let at = marker.at.in_clock_of(offset_ms).resolve(time);
-                if at <= time && before.is_some_and(|before| before < at) {
-                    let label = labels.entry(index).or_default();
-                    if !label.is_empty() {
-                        label.push(' ');
-                    }
-                    label.push('#');
-                    label.push_str(&marker.name);
-                }
-            }
-            before = Some(time);
-        }
-        labels
-    }
-
-    /// The rows of the scroll bar, `height` in all, that stand for the line of a marker. Only
-    /// the lines that can be scrolled to count, as for the bar itself.
-    pub(super) fn marker_rows(&self, tile: TileRef, offset_ms: i64, height: usize) -> Vec<usize> {
+    /// The markers that have a line in the tile, each with that row. `offset_ms` is the clock
+    /// offset of its source.
+    pub(super) fn marker_rows(&self, tile: TileRef, offset_ms: i64) -> Vec<(&str, u64)> {
         if self.markers.is_empty() {
             return Vec::new();
         }
-        let now = timestamp::now_ms();
         let moments = self.markers.iter();
         let moments = moments.map(|marker| marker.at.in_clock_of(offset_ms));
-        tile.rows_at(moments, now)
-            .into_iter()
-            .filter_map(|row| tile.bar_row(row, height))
+        let rows = tile.rows_at(moments, timestamp::now_ms());
+        let names = self.markers.iter().map(|marker| marker.name.as_str());
+        names
+            .zip(rows)
+            .filter_map(|(name, row)| Some((name, row?)))
             .collect()
     }
+}
+
+/// What the line of row `seq` is labelled with: `#deploy`, or every marker that is there.
+pub(super) fn label_at(markers: &[(&str, u64)], seq: u64) -> Option<String> {
+    let here = markers.iter().filter(|(_, row)| *row == seq);
+    let names: Vec<String> = here.map(|(name, _)| format!("#{name}")).collect();
+    (!names.is_empty()).then(|| names.join(" "))
 }
 
 /// `line` with `label` at its right edge, `width` columns in all: the text under the label is

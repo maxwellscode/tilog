@@ -142,6 +142,11 @@ impl Markers {
         self.jump = Some(jump);
     }
 
+    /// The marker the last jump went to.
+    pub fn last_jump(&self) -> Option<&str> {
+        self.jump.as_ref().map(|jump| jump.name.as_str())
+    }
+
     /// The lines the last jump marked, if it was to the marker `name` (any marker: `None`).
     /// They are forgotten here.
     pub fn take_jump(&mut self, name: Option<&str>) -> Option<MarkerJump> {

@@ -1,6 +1,6 @@
 //! One tile: its border, text, scrollbars.
 
-use super::marker_labels::with_label;
+use super::marker_labels::{label_at, with_label};
 use super::style;
 use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
@@ -69,21 +69,25 @@ impl App {
         let width = usize::from(area.width.saturating_sub(BORDER_ROWS));
 
         let layout = tile.layout();
-        let text = self.styled_rows(index, tile, width);
+        let clock = self.source_of(index).map_or(0, Source::clock_offset_ms);
+        let markers = self.marker_rows(tile, clock);
+        let text = self.styled_rows(index, tile, width, &markers);
         let text = self.with_question(tile.log(), text, height);
         let offset = self.source_of(index).and_then(|s| self.offset_label(s));
         let block = self.frame_of(tile, name, offset, area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
         render_scrollbars(frame, tile, area, (height, width), (layout.x, layout.max_x));
-        if tile.vertical_extent(height).is_some() {
-            let offset = self.source_of(index).map_or(0, Source::clock_offset_ms);
+        if !markers.is_empty() && tile.vertical_extent(height).is_some() {
             let style = if self.no_color {
                 Style::new().reversed().not_dim()
             } else {
                 style::MARKER_LABEL.not_dim()
             };
             // Over the thumb, which is there to be seen on either side of it.
-            for row in self.marker_rows(tile, offset, height) {
+            for row in markers
+                .iter()
+                .filter_map(|(_, row)| tile.bar_row(*row, height))
+            {
                 let at = (area.right() - 1, area.y + 1 + row as u16);
                 frame.buffer_mut()[at].set_symbol("#").set_style(style);
             }
@@ -116,15 +120,19 @@ impl App {
     }
 
     /// The rows of the tile as it is laid out, colored, each the piece of its line it shows (`width` columns),
-    /// with the mouse selection and the marked entry drawn on them.
-    fn styled_rows(&self, index: usize, tile: TileRef, width: usize) -> Vec<Line<'static>> {
+    /// with the mouse selection, the marked entry and the names of the `markers` drawn on them.
+    fn styled_rows(
+        &self,
+        index: usize,
+        tile: TileRef,
+        width: usize,
+        markers: &[(&str, u64)],
+    ) -> Vec<Line<'static>> {
         let highlight = self.active_highlight();
         // The text selected with the mouse in this tile, row by row.
         let selection = self.selection.in_tile(index);
         let current = tile.marked_rows();
         let layout = tile.layout();
-        let offset = self.source_of(index).map_or(0, Source::clock_offset_ms);
-        let labels = self.marker_labels(tile, offset);
         // A line wrapped over several rows has its label on its first row on screen.
         let mut labelled = std::collections::HashSet::new();
         layout
@@ -158,9 +166,9 @@ impl App {
                 } else {
                     line
                 };
-                match labels.get(&row.line) {
-                    Some(label) if labelled.insert(row.line) => {
-                        with_label(line, label, width, self.no_color)
+                match label_at(markers, seq) {
+                    Some(label) if labelled.insert(seq) => {
+                        with_label(line, &label, width, self.no_color)
                     }
                     _ => line,
                 }

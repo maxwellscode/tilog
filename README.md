@@ -48,6 +48,7 @@ tilog --continue                             # what was open when tilog last qui
 | `/text`, `n N` | search, next and previous match |
 | `&text` | a filter tile with the matching lines; in it, `n N` show each match in its place in the log |
 | `] [` | next and previous error |
+| `#` | the newest marker (`:marker deploy`), then the ones before it |
 | `c`, double click | copy the marked line, or the one clicked, with its stack trace |
 | `1`-`9`, `0`, `Tab` | a source, the overview, the next tile |
 | `:` | commands, with a menu: `:goto 08:16`, `:write`, `:merge`, `:save` ... |

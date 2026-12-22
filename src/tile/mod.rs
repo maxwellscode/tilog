@@ -24,7 +24,7 @@ mod time;
 mod title;
 mod window;
 
-use time::FoundMoment;
+use time::Moments;
 mod write;
 
 use std::cell::RefCell;
@@ -65,7 +65,7 @@ pub struct Tile {
     /// While the view is not following: the end the lines had when it stopped (see `frozen`).
     frozen_end: Option<u64>,
     /// The rows of the markers, for the scroll bar (see `TileRef::rows_at`).
-    moments: RefCell<Vec<FoundMoment>>,
+    moments: RefCell<Moments>,
 }
 
 /// A tile and the log it looks at, to read from. It derefs to the tile, for what can be said

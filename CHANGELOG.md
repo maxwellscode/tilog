@@ -55,6 +55,7 @@ The first public version.
 - `:clear` always empties the view, so only new lines show; `:close filters` closes the filter tiles.
 - `:add` takes wildcards in the file name: `:add /var/log/nginx/*.log`.
 - `:offset` rebuilds the merged timeline at once instead of waiting for the next `:merge`.
+- `#` jumps to the newest marker, and pressed again to the one before it.
 - The scroll bar has a `#` where each marker is, so it shows how far back the deploy was.
 - `:offset` counts for markers too: `:stats #deploy` and the others start at the same moment in a
   log written in another time zone. The tile's title shows it (`:offset -1h`).

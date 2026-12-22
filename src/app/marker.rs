@@ -116,6 +116,53 @@ impl App {
         });
     }
 
+    /// `#`: jumps to the newest marker, pressed again to the one before it, and after the oldest
+    /// to the newest again. Markers without a line in the log (last week's log has none for
+    /// today's) are left out. Back at the live end it starts at the newest again.
+    pub(super) fn step_marker(&mut self) {
+        if self.markers.is_empty() {
+            self.error("no markers yet: set one with :marker deploy");
+            return;
+        }
+        let following = self.target().is_none_or(|tile| tile.is_following());
+        let order = self.markers.in_box_order().into_iter();
+        let there: Vec<&Marker> = order
+            .map(|index| &self.markers[index])
+            .filter(|marker| self.can_go_to(marker))
+            .collect();
+        if there.is_empty() {
+            self.error("no marker has a line here: :markers shows their times");
+            return;
+        }
+        let last = self.markers.last_jump().filter(|_| !following);
+        let last = there
+            .iter()
+            .position(|marker| Some(marker.name.as_str()) == last);
+        let next = last.map_or(0, |last| (last + 1) % there.len());
+        let (name, time) = (there[next].name.clone(), self.marker_clock(there[next]));
+        let place = match there.len() {
+            1 => "the only one here".to_string(),
+            all => format!("{} of {all}, # for the next", next + 1),
+        };
+        self.goto_marker(&name);
+        if self.notice.as_ref().is_none_or(|notice| !notice.is_error) {
+            self.info(format!("#{name} {time} ({place})"));
+        }
+    }
+
+    /// Does the marker have a line in the focused tile, or on the overview in any source?
+    fn can_go_to(&self, marker: &Marker) -> bool {
+        if self.tab > 0 {
+            let at = marker.at.in_clock_of(self.here_offset_ms());
+            return self.target().is_some_and(|tile| tile.has_moment(at));
+        }
+        let mut sources = self.sources.iter().filter(|source| !source.is_merged());
+        sources.any(|source| {
+            let at = marker.at.in_clock_of(source.clock_offset_ms());
+            source.main().has_moment(at)
+        })
+    }
+
     /// Takes away the line that jumping to the marker `name` marked (any marker: `None`), if
     /// it is still marked: a marker that is gone leaves nothing behind.
     fn unmark_jump(&mut self, name: Option<&str>) {
