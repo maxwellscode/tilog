@@ -21,6 +21,8 @@ pub(in crate::app) struct MarkerJump {
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::app) struct Marker {
     pub name: String,
+    /// One moment, in UTC, for every log: also for a marker set at a time of one of them, whose
+    /// clock may be another. (Only one from an older session can be a time without a date.)
     pub at: When,
     /// Set without a time, at the moment it was typed: the tab bar can count the time since
     /// then. A time typed for it (`:marker rollout 08:16`) is a time of the log, which may be
@@ -43,8 +45,8 @@ impl Marker {
         let mut at = When::parse(&saved.at)?;
         // A live marker has a date, so it is a moment of its own (whatever `resolve` is given).
         let now = saved.live.then(|| at.resolve(0));
-        if let Some(now) = now {
-            at = When::shared(now);
+        if let Some(moment) = at.moment() {
+            at = When::shared(moment);
         }
         Some(Self {
             name: saved.name.clone(),

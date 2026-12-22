@@ -59,6 +59,9 @@ The first public version.
 - The scroll bar has a `#` where each marker is, so it shows how far back the deploy was.
 - `:offset` counts for markers too: `:stats #deploy` and the others start at the same moment in a
   log written in another time zone. The tile's title shows it (`:offset -1h`).
+- A marker set at a typed time (`:marker deploy 08:16`) and one set now are on one clock, the tab
+  bar's: `:markers` has them in the right order with the right gaps. In a log with an `:offset`,
+  the box also shows each marker's time as that log writes it.
 - Markers work in the merged timeline as in any tab, and its times are on one clock there: the
   offsets of its sources are counted in, and the title says which tab has one.
 - `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all

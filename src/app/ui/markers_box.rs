@@ -48,7 +48,10 @@ impl App {
                 let marker = &self.markers[index];
                 [
                     format!("#{}", ellipsize_end(&marker.name, NAME)),
-                    self.marker_time(marker),
+                    match self.marker_here(marker) {
+                        Some(here) => format!("{}  {here}", self.marker_time(marker)),
+                        None => self.marker_time(marker),
+                    },
                 ]
             })
             .collect();

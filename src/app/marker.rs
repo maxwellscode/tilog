@@ -22,6 +22,9 @@ pub(super) use list::{Marker, Markers};
 /// The name of a marker set without one: `:marker`, then `:stats marker`.
 pub(crate) const DEFAULT_NAME: &str = "marker";
 
+/// A log whose newest line is younger than this is being written.
+const LIVE_MS: i64 = 3_600_000;
+
 /// The markers box (`:markers`), while it is open.
 #[derive(Debug, Default)]
 pub(super) struct MarkersBox {
@@ -36,7 +39,7 @@ impl App {
         let marker = match at {
             Some(at) => Marker {
                 name: name.clone(),
-                at,
+                at: self.moment_here(at),
                 now: None,
             },
             None => {
@@ -48,19 +51,37 @@ impl App {
                 }
             }
         };
-        let time = self.marker_time(&marker);
+        let (time, here) = (self.marker_time(&marker), self.marker_here(&marker));
         // The newest is last: it is the one the tab bar shows.
         self.markers.set(marker);
         // Moved: the line it marked before is not where it is any more.
         self.unmark_jump(Some(&name));
-        self.info(format!(
-            "#{name} set at {time} (:stats #{name} counts from it)"
-        ));
+        self.info(match here {
+            Some(here) => format!("#{name} set at {time} ({here})"),
+            None => format!("#{name} set at {time} (:stats #{name} counts from it)"),
+        });
         // Added from the box (`a`): the new one is highlighted there.
         let row = self.markers.newest_row();
         if let Some(markers_box) = self.overlays.markers_box_mut() {
             markers_box.highlighted = row;
         }
+    }
+
+    /// The moment a time means that was typed as the log at hand writes it (`:marker x 19:30`):
+    /// with its clock offset, and without a date on the day of its newest line. A log that is
+    /// being written is at the present, also when its newest line is some minutes old.
+    fn moment_here(&self, typed: When) -> When {
+        let offset = self.here_offset_ms();
+        let now = timestamp::now_ms() - offset;
+        let newest = self
+            .sources
+            .get(self.here())
+            .and_then(|source| source.main().newest_in_log())
+            .map_or(now, |newest| match now - newest {
+                0..LIVE_MS => now,
+                _ => newest,
+            });
+        When::shared(typed.resolve(newest) + offset)
     }
 
     /// `:marker clear rollout`, or every marker with `:marker clear`.
@@ -139,7 +160,11 @@ impl App {
             .iter()
             .position(|marker| Some(marker.name.as_str()) == last);
         let next = last.map_or(0, |last| (last + 1) % there.len());
-        let (name, time) = (there[next].name.clone(), self.marker_clock(there[next]));
+        let name = there[next].name.clone();
+        let time = match self.marker_here(there[next]) {
+            Some(here) => format!("{}, {here}", self.marker_time(there[next])),
+            None => self.marker_clock(there[next]),
+        };
         let place = match there.len() {
             1 => "the only one here".to_string(),
             all => format!("{} of {all}, # for the next", next + 1),
@@ -226,8 +251,11 @@ impl App {
             Some(to) => Some(self.moment_time(to)?),
             None => None,
         };
+        // A marker and a typed time are compared in one clock, the log's.
+        let offset = self.here_offset_ms();
+        let in_log = |when: When| when.in_clock_of(offset).moment();
         if let (Some(to), Some(to_written)) = (to, &between.to)
-            && let (Some(start), Some(end)) = (from.moment(), to.moment())
+            && let (Some(start), Some(end)) = (in_log(from), in_log(to))
             && end < start
         {
             self.error(format!(
@@ -255,6 +283,10 @@ impl App {
     pub(super) fn range_text(&self, between: &Between) -> String {
         let at = |moment: &Moment| match moment {
             Moment::Marker(name) => match self.markers.named(name) {
+                // A log with a clock of its own: the zone says that this is not a time of it.
+                Some(marker) if self.marker_here(marker).is_some() => {
+                    format!("#{name} {}", self.marker_time(marker))
+                }
                 Some(marker) => format!("#{name} {}", self.marker_clock(marker)),
                 None => format!("#{name}"),
             },
@@ -305,13 +337,23 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// When a marker is: `14:05:12 UTC` (in the clock of the tab bar) for one set now, the
-    /// time as typed for one set at a time of the log.
+    /// When a marker is: `14:05:12 UTC`, in the clock of the tab bar.
     pub(super) fn marker_time(&self, marker: &Marker) -> String {
-        match marker.now {
-            Some(now) => self.clock.show(now),
+        match marker.at.moment() {
+            Some(moment) => self.clock.show(moment),
             None => marker.at.clock_text(),
         }
+    }
+
+    /// The same moment as the log at hand writes it, `15:05:12 in this log`, if its clock is
+    /// another (`:offset`): the time to look for in its lines.
+    pub(super) fn marker_here(&self, marker: &Marker) -> Option<String> {
+        let offset = self.here_offset_ms();
+        let moment = marker.at.moment().filter(|_| offset != 0)?;
+        Some(format!(
+            "{} in this log",
+            timestamp::utc_clock(moment - offset)
+        ))
     }
 
     /// `marker_time` without the clock's zone, `14:05:12`, where the tab bar's clock says it.
@@ -328,7 +370,7 @@ impl App {
         Some(match marker.now {
             Some(_) if self.markers.absolute => format!("#{name} {}", self.marker_clock(marker)),
             Some(_) => format!("#{name} +{}", Self::marker_age(marker, now_ms)),
-            None => format!("#{name} {}", marker.at.clock_text()),
+            None => format!("#{name} {}", self.marker_clock(marker)),
         })
     }
 

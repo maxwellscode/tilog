@@ -1,7 +1,7 @@
 //! Markers: the markers box, `#marker` in place of a time, and the marker's name on its line.
 
 use super::*;
-use crate::app::overlay::{BoxKind, Overlay};
+use crate::app::overlay::BoxKind;
 use crate::command::{Between, Moment, StatsWindow};
 
 #[test]
@@ -19,6 +19,10 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     let screen = Rect::new(0, 0, 100, 30);
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
     terminal.draw(|frame| app.draw(frame)).unwrap();
+    // A time is on the day of the log's newest line, so the lines have to be there.
+    while app.sources[0].total_lines() < 60 {
+        app.pump_sources();
+    }
     let areas = app.areas(screen);
     let press = |app: &mut App, code: KeyCode| {
         app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
@@ -133,21 +137,13 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     );
     let written = std::fs::read_to_string(&out).unwrap();
     assert!(written.starts_with("2026-10-03 08:10:00") && written.lines().count() == 10);
-    // The other way round is read as written: it counts nothing.
+    // The other way round counts nothing, so it says what to write instead.
     app.run_command_line("stats #deploy..#drain");
-    let stats_box = app.overlays.take_stats_box().expect("the box opens");
-    assert_eq!(stats_box.rows[0].stats.lines, 0);
-    // The box says when each marker is, so that a phase the wrong way round shows.
-    app.overlays.open(Overlay::Stats(stats_box));
-    terminal.draw(|frame| app.draw(frame)).unwrap();
-    let text: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(|cell| cell.symbol())
-        .collect();
-    assert!(text.contains("#deploy 08:20:00 to #drain 08:10:00"));
+    assert!(app.overlays.take_stats_box().is_none());
+    assert_eq!(
+        error_text(&app),
+        "#deploy..#drain ends before it starts: use #drain..#deploy"
+    );
     app.overlays.close(BoxKind::Stats);
     // With dates, a phase that ends before it starts is said at once.
     app.run_command_line("marker late 2026-10-03 08:30");
@@ -695,5 +691,61 @@ fn the_hash_key_goes_from_marker_to_marker_newest_first() {
         app.run_command_line(&format!("marker clear {name}"));
     }
     assert_eq!(press(&mut app), "#verify 08:10:00 (the only one here)");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// The clock of a Raspberry Pi in UTC+1 again: a marker typed as its log writes the time and one
+/// set now are on one clock, so the box has them in the right order with the right gap.
+#[test]
+fn a_typed_marker_and_one_set_now_are_on_one_clock() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-marker-clock-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pi.log");
+    let content: String = (0..60)
+        .map(|m| format!("2026-10-03 19:{m:02}:00 INFO minute {m}\n"))
+        .collect();
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    while app.sources[0].total_lines() < 60 {
+        app.pump_sources();
+    }
+    app.run_command_line("offset -1h");
+    // Set live at 18:21:17 UTC, when the pi's clock said 19:21:17.
+    app.markers.restore(&[crate::session::SavedMarker {
+        name: "t1".into(),
+        at: "2026-10-03 18:21:17".into(),
+        live: true,
+    }]);
+    app.run_command_line("marker typed 18:30");
+    assert_eq!(
+        info_text(&app),
+        "#typed set at 17:30:00 UTC (18:30:00 in this log)"
+    );
+    app.run_command_line("markers");
+    let lines: Vec<String> = app
+        .markers_box_lines()
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect();
+    let row = |text: &str| lines.iter().position(|line| line.contains(text)).unwrap();
+    let (live, typed) = (
+        row("18:21:17 UTC  19:21:17 in this log"),
+        row("17:30:00 UTC  18:30:00 in this log"),
+    );
+    assert!(live < typed, "the latest first: {lines:#?}");
+    assert!(lines[live + 1].ends_with("51m 17s"), "{lines:#?}");
+    app.overlays.close(BoxKind::Markers);
+
+    // Between them are the lines the pi wrote from 18:30:00 to 19:21:17.
+    app.run_command_line("stats #typed..#t1");
+    assert_eq!(app.overlays.stats_box().unwrap().rows[0].stats.lines, 22);
+    app.overlays.close(BoxKind::Stats);
+    // A marker and a time of the log, too: 19:21:17 there is before 19:30.
+    app.run_command_line("stats #t1..2026-10-03T19:30");
+    assert_eq!(app.overlays.stats_box().unwrap().rows[0].stats.lines, 8);
     std::fs::remove_dir_all(dir).unwrap();
 }

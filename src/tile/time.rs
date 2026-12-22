@@ -172,6 +172,14 @@ impl TileRef<'_> {
         rows
     }
 
+    /// The time of the newest line of the log, whatever the tile shows of it.
+    pub fn newest_in_log(self) -> Option<i64> {
+        let now = timestamp::now_ms();
+        newest_time(self.log.lines(), PROBE_LIMIT, &|row| {
+            self.log.time_of(row, now)
+        })
+    }
+
     /// Can `:goto` land on the moment? It has a line among the rows of the tile, or in the part
     /// of the file that is not loaded, with an earlier one before it.
     pub fn has_moment(self, when: When) -> bool {
@@ -182,13 +190,12 @@ impl TileRef<'_> {
         let (Content::Main { .. }, Some(path)) = (&self.content, self.log.path()) else {
             return false;
         };
-        let live = self.log.lines();
-        let time_of = |row: &str| self.log.time_of(row, now);
-        let Some(newest) = newest_time(live, PROBE_LIMIT, &time_of) else {
+        let Some(newest) = self.newest_in_log() else {
             return false;
         };
         let target = when.resolve(newest);
-        let first = history::read_from(path, live.floor(), PROBE_LIMIT as usize)
+        let time_of = |row: &str| self.log.time_of(row, now);
+        let first = history::read_from(path, self.log.lines().floor(), PROBE_LIMIT as usize)
             .ok()
             .and_then(|(rows, _)| rows.iter().find_map(|(_, row)| time_of(row)));
         first.is_some_and(|first| first < target) && target <= newest

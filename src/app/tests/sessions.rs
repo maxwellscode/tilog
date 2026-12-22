@@ -170,9 +170,10 @@ fn what_is_open_at_quit_comes_back_with_continue() {
     assert_eq!(third.markers.len(), 2, "rollout and the new one");
     let marker = &third.markers[1];
     assert_eq!(
-        (marker.name.as_str(), marker.at.text(), marker.now),
-        ("marker", "08:16:00".to_string(), None)
+        (marker.name.as_str(), marker.at, marker.now),
+        ("marker", again.markers[1].at, None)
     );
+    assert!(marker.at.moment().is_some(), "with its day");
     third.run_command_line("marker clear");
     third.remember_in(&state).unwrap();
     let mut fourth = App::new();

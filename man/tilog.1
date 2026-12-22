@@ -341,7 +341,9 @@ or only lines matching the regular expression start one.
 .TP
 \fB:marker\fR [\fIname\fR] [\fItime\fR] | \fBclear\fR [\fIname\fR]
 Set a marker, a named moment such as a phase of a rollout: now (\fB:marker deploy\fR), or at a
-time of the log (\fB:marker deploy 08:16\fR, read like \fB:goto\fR). Without a name it is called
+time of the log (\fB:marker deploy 08:16\fR, as its lines write it). Either way it is one moment
+for every source, and shown in the clock of the tab bar; in a log with an \fB:offset\fR also as
+that log writes it. Without a name it is called
 \fBmarker\fR. A name starts with a letter; setting it again moves it. Written with a \fB#\fR, a
 marker stands where a time could: \fB:goto #deploy\fR, \fB:stats #deploy\fR, and for a phase,
 \fB:stats #deploy..#verify\fR and \fB:write #deploy..#verify\fR \fIfile\fR. After a \fB#\fR,

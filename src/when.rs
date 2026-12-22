@@ -19,8 +19,8 @@ pub struct When {
     day_start: Option<i64>,
     /// Milliseconds since midnight.
     time_of_day: i64,
-    /// Read from this machine's clock (`:marker deploy`), not from a log or typed: the same
-    /// moment in every log, whatever its clock says then (see `in_clock_of`).
+    /// A moment in UTC, as a marker is, not a time as some log writes it: the same in every log,
+    /// whatever its clock says then (see `in_clock_of`).
     shared: bool,
 }
 
@@ -68,7 +68,7 @@ impl When {
         }
     }
 
-    /// The moment `ms` of this machine's clock.
+    /// The moment `ms` in UTC, for every log.
     pub fn shared(ms: i64) -> Self {
         Self {
             shared: true,
