@@ -87,9 +87,10 @@ The first public version.
   given, with its filters.
 - The errors box scrolls like a tile: `Space`/`b` a page, `d`/`u` half of one, the wheel, and a
   click to choose a kind (a second click filters for it); `h`/`l` scroll a long kind sideways.
-- `:save` picked from the menu starts from the file of the session that is open, so it is easy to
-  rename or move; a file in the sessions folder is still called by its name, and `:load prod`
-  says which file it read.
+- A session is called one way everywhere: by its name when it is in the sessions folder, else by
+  its file (`~/ops/watch.toml`). The status line, `:save` picked from the menu (it starts from the
+  session that is open, easy to rename or move) and Tab after `:load` all use it; `:load prod`
+  and `:save` say which file they read or wrote.
 - `:filters` (or `f` in the sources box): the filter tiles of a source in a box, with what each
   looks for, its matches and whether it reads the whole log. As in the sources box: Enter focuses
   one in its tab, `a` adds one, `e` changes what it looks for in its place, `d d` closes it and `J`/`K` move

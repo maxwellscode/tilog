@@ -155,16 +155,12 @@ impl App {
         let space = if spec.takes_args() { " " } else { "" };
         // `edit` starts from the path it changes: a new path is usually a small change to it.
         // `write` starts from a name made of the source, the filter and the time. `save` from
-        // the file of the session that is loaded, where it saves: changing the name or the
-        // folder saves it elsewhere.
+        // the session that is open, as it is called everywhere (its name, or its file when it
+        // is not in the sessions folder): another name or a path saves it elsewhere.
         let path = match spec.name() {
             "edit" => self.edit_text(self.here()).unwrap_or_default(),
             "write" => self.suggested_file(),
-            "save" => self
-                .session_name
-                .as_deref()
-                .and_then(session::shown_file)
-                .unwrap_or_default(),
+            "save" => self.session_name.clone().unwrap_or_default(),
             _ => String::new(),
         };
         self.prompt
