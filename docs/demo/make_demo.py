@@ -198,6 +198,7 @@ def record(binary):
         keys("q")
         keys("E", literal=True); snap(2.6, 0.8)      # E: the errors since the start, by kind
         keys("q")
+        keys("G"); time.sleep(0.3)                   # the live end, where the markers are
         type_command("markers"); snap(2.6, 0.5)      # :markers: every marker, Enter jumps to it
         stills["markers"] = len(frames) - 1
         keys("q"); keys("q"); snap(1.0, 0.5)         # back to the overview
