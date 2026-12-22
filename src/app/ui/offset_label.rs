@@ -9,8 +9,11 @@ use crate::source::Source;
 use crate::tile::TileRef;
 use ratatui::layout::{Position, Rect};
 
-/// Columns kept for the border and the start of the title, however long the label is.
-const TITLE_RESERVE: usize = 18;
+/// Columns of a title besides the name and the labels: the corners, spaces, the number on the
+/// overview and some border between them.
+const TITLE_EXTRAS: usize = 10;
+/// A label has this many columns, however long the name is.
+const LABEL_MIN: usize = 12;
 
 /// Whether the view follows the newest line, as the label at the right end of the title.
 pub(super) fn mode_text(tile: TileRef) -> &'static str {
@@ -32,13 +35,15 @@ impl App {
             return None;
         }
         let source = self.source_of(index)?;
-        let label = if source.is_merged() {
-            self.member_offsets(source)?
-        } else {
-            source.offset_label()?
-        };
-        let room = usize::from(area.width).saturating_sub(TITLE_RESERVE + mode_text(tile).len());
-        Some(format!(" {} ", ellipsize_end(&label, room)))
+        if !source.is_merged() {
+            return source.offset_label().map(|label| format!(" {label} "));
+        }
+        // The list may be long: it leaves the name its room.
+        let label = self.member_offsets(source)?;
+        let name = self.title_of(source).chars().count();
+        let room =
+            usize::from(area.width).saturating_sub(name + TITLE_EXTRAS + mode_text(tile).len());
+        Some(format!(" {} ", ellipsize_end(&label, room.max(LABEL_MIN))))
     }
 
     fn member_offsets(&self, timeline: &Source) -> Option<String> {

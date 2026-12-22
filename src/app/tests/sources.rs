@@ -569,11 +569,19 @@ fn a_merged_timeline_is_named_so_and_the_sources_box_says_its_tabs() {
     let tabs = |app: &App| app.member_list(app.sources.last().unwrap());
     assert_eq!(tabs(&app), "1, 3");
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 30)).unwrap();
+    let mut text = |app: &mut App| -> String {
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let cells = terminal.backend().buffer().content();
+        cells.iter().map(|cell| cell.symbol()).collect()
+    };
+    let shown = text(&mut app);
+    assert!(shown.contains("┌ <merged 1: 3:> ─"), "its tile: {shown}");
+    app.tab = 0;
+    let shown = text(&mut app);
+    assert!(shown.contains("┌ 4: <merged 1: 3:> ─"), "{shown}");
     app.run_command_line("sources");
-    terminal.draw(|frame| app.draw(frame)).unwrap();
-    let cells = terminal.backend().buffer().content();
-    let text: String = cells.iter().map(|cell| cell.symbol()).collect();
-    assert!(text.contains("<merged> 1, 3 "), "{text}");
+    let text = text(&mut app);
+    assert!(text.contains("4 <merged 1: 3:>  "), "{text}");
     key(&mut app, KeyCode::Esc);
 
     // Moved with J/K, a source takes its tab number along; the timeline keeps it.

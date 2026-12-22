@@ -87,7 +87,7 @@ impl App {
 
         for (index, (source, rect)) in self.sources.iter().zip(&areas.tiles).enumerate() {
             // Numbered like the tab of the same source, so a tile can be matched to its tab.
-            let title = format!("{}: {}", index + 1, self.name_of(source));
+            let title = format!("{}: {}", index + 1, self.title_of(source));
             self.render_tile(
                 frame,
                 index,
@@ -99,7 +99,7 @@ impl App {
         }
     }
 
-    /// A source's name in a tab or a tile title: `<merged>` for the merged timeline, which is
+    /// A source's name in the tab bar: `<merged>` for the merged timeline, which is
     /// no file or command of that name.
     pub(in crate::app) fn name_of(&self, source: &Source) -> String {
         if !source.is_merged() {
@@ -108,11 +108,25 @@ impl App {
         format!("<{}>", source.name())
     }
 
+    /// `name_of` where there is room for the tabs the merged timeline is made of, a tile's title
+    /// and the sources box: `<merged 1: 2: 4:>`, numbered as the tabs are.
+    pub(super) fn title_of(&self, source: &Source) -> String {
+        if !source.is_merged() {
+            return self.name_of(source);
+        }
+        let tabs: String = self
+            .member_tabs(source)
+            .iter()
+            .map(|tab| format!(" {tab}:"))
+            .collect();
+        format!("<{}{tabs}>", source.name())
+    }
+
     fn render_source(&self, frame: &mut Frame, source: &Source, areas: &Areas) {
         // The main tile is titled with where the source comes from (the tab already shows the
         // short name). A merged timeline has no single location.
         let location = match (source.is_merged(), source.rotated()) {
-            (true, _) => self.name_of(source),
+            (true, _) => self.title_of(source),
             (false, 0) => source.path().to_string(),
             (false, 1) => format!("{} + 1 rotated", source.path()),
             (false, older) => format!("{} + {older} rotated", source.path()),
