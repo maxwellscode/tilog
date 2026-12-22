@@ -1,6 +1,6 @@
 //! The filters box (`:filters`, or `f` in the sources box): the filter tiles of one source,
-//! what each looks for and how much it found. As in the sources box, Enter opens one, `a` adds
-//! one, `e` changes what it looks for, `d d` closes it and `J`/`K` move it.
+//! what each looks for and how much it found. As in the sources box: Enter focuses one in its
+//! tab, `a` adds one, `e` changes what it looks for, `d d` closes it and `J`/`K` move it.
 
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
@@ -119,7 +119,7 @@ impl App {
     }
 
     /// The mouse while the box is open: a click picks a row (a click on the highlighted row
-    /// opens it), the wheel moves the highlight, a click outside closes the box.
+    /// focuses its tile), the wheel moves the highlight, a click outside closes the box.
     pub(super) fn on_filters_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
         let Some(open) = &self.filters_box else {
             return;
@@ -143,7 +143,7 @@ impl App {
         }
     }
 
-    /// Enter: the tab of the source, with filter tile `tile` selected. The boxes close.
+    /// Enter: the tab of the source, with filter tile `tile` focused. The boxes close.
     fn open_filter_tile(&mut self, source: usize, tile: usize) {
         self.filters_box = None;
         self.sources_box = None;

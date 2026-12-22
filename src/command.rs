@@ -276,7 +276,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["filters"],
         usage: ":filters",
-        help: "list the source's filter tiles, to open, add, change, close or move one (f in S)",
+        help: "list the source's filter tiles, to focus, add, change, close or move one (f in S)",
         takes: Takes::Nothing,
         build: |args| args.is_empty().then_some(Command::Filters),
     },

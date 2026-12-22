@@ -117,7 +117,7 @@ impl App {
         }
 
         let title = format!(" Filters · {} ", self.name_of(source));
-        let keys = " ↑/↓ select · Enter open · a add · e change · d d close · J/K move · q close ";
+        let keys = " ↑/↓ select · Enter focus · a add · e change · d d close · J/K move · q close ";
         let block = Block::bordered()
             .title(title)
             .title_bottom(Line::from(keys).dark_gray())

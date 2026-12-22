@@ -91,8 +91,8 @@ The first public version.
   rename or move; a file in the sessions folder is still called by its name, and `:load prod`
   says which file it read.
 - `:filters` (or `f` in the sources box): the filter tiles of a source in a box, with what each
-  looks for, its matches and whether it reads the whole log. As in the sources box, Enter opens
-  one, `a` adds one, `e` changes what it looks for in its place, `d d` closes it and `J`/`K` move
+  looks for, its matches and whether it reads the whole log. As in the sources box: Enter focuses
+  one in its tab, `a` adds one, `e` changes what it looks for in its place, `d d` closes it and `J`/`K` move
   it.
 - The prompt edits as a shell does: Ctrl+W (or Alt+Backspace) deletes back to the last `/` or
   space, Ctrl+U and Ctrl+K to the start and the end, Ctrl+A/Ctrl+E and Home/End move there.
