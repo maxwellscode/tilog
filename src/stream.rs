@@ -9,7 +9,7 @@ use std::io::{BufReader, PipeReader, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::{Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,11 +18,12 @@ mod ending;
 
 use self::ending::{explain_exit, last_line_of, ssh_refusal};
 use crate::askpass::{Remembered, Server};
+use crate::batch::{self, Batcher};
 use crate::diag;
 use crate::line::CappedLine;
 use crate::overlap::Overlap;
 use crate::spec::{CommandSpec, Restart};
-use crate::tail::{CHANNEL_BOUND, Status, TailMsg};
+use crate::tail::{Status, TailMsg};
 
 /// The wait before restarting doubles each time, up to this many seconds.
 const MAX_BACKOFF_SECS: u64 = 30;
@@ -97,7 +98,7 @@ fn kill_group(child: &mut Child) {
 
 /// Starts supervising `spec`. Lines and status changes arrive on the returned channel.
 pub fn spawn(spec: CommandSpec, initial_lines: usize) -> (Receiver<TailMsg>, StreamGuard) {
-    let (tx, rx) = mpsc::sync_channel(CHANNEL_BOUND);
+    let (tx, rx) = batch::channel();
     let shared = Arc::new(Shared {
         stop: AtomicBool::new(false),
         child: Mutex::new(None),
@@ -426,21 +427,26 @@ fn forward_output(
     let mut reader = BufReader::new(output);
     let mut line = CappedLine::new();
     let mut last_output = String::new();
-    let send = |lines: Vec<String>| {
-        lines
-            .into_iter()
-            .all(|text| tx.send(TailMsg::Line { offset: 0, text }).is_ok())
-    };
+    // A batch at a time, and what was collected goes out once everything read so far is used up:
+    // the next read may wait for the command, and the lines must not wait with it.
+    let mut batch = Batcher::new(tx.clone());
+    let send =
+        |batch: &mut Batcher, lines: Vec<String>| lines.into_iter().all(|text| batch.push(0, text));
     loop {
         line.clear();
         match line.read_from(&mut reader) {
-            Ok(0) | Err(_) => return send(overlap.flush()).then_some(last_output),
+            Ok(0) | Err(_) => {
+                let sent = send(&mut batch, overlap.flush());
+                return (sent && batch.flush()).then_some(last_output);
+            }
             Ok(_) => {
                 let text = line.to_text();
                 if merged && !text.trim().is_empty() {
                     last_output.clone_from(&text);
                 }
-                if !send(overlap.take(text)) {
+                if !send(&mut batch, overlap.take(text))
+                    || (reader.buffer().is_empty() && !batch.flush())
+                {
                     return None;
                 }
             }
@@ -451,6 +457,7 @@ fn forward_output(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::batch::Unbatched;
     use crate::spec::SourceSpec;
     use std::os::unix::process::ExitStatusExt;
     use std::process::ExitStatus;
@@ -485,9 +492,10 @@ mod tests {
     }
 
     /// The next message, as a short string: `line:text`, `status:...`.
-    fn next(rx: &Receiver<TailMsg>) -> String {
+    fn next(rx: &mut Unbatched) -> String {
         match rx.recv_timeout(WAIT).expect("no message in time") {
             TailMsg::Line { text, .. } => format!("line:{text}"),
+            TailMsg::Lines(_) => unreachable!("taken apart by Unbatched"),
             TailMsg::Rotated => "rotated".to_string(),
             TailMsg::Status(Status::Connecting) => "connecting".to_string(),
             TailMsg::Status(Status::Connected) => "connected".to_string(),
@@ -534,7 +542,8 @@ mod tests {
     #[test]
     fn reads_lines_and_ends_when_a_command_finishes_successfully() {
         let (rx, _guard) = spawn(raw("printf 'a\\nb\\npartial'"), 100);
-        let seen: Vec<String> = (0..6).map(|_| next(&rx)).collect();
+        let mut rx = Unbatched::new(rx);
+        let seen: Vec<String> = (0..6).map(|_| next(&mut rx)).collect();
         assert_eq!(
             seen,
             [
@@ -551,14 +560,15 @@ mod tests {
     #[test]
     fn a_failing_command_is_restarted_and_its_stderr_explains_why() {
         let (rx, _guard) = spawn(raw("echo out; echo oops >&2; exit 3"), 100);
-        assert_eq!(next(&rx), "connecting");
-        assert_eq!(next(&rx), "connected");
-        assert_eq!(next(&rx), "line:out");
-        assert_eq!(next(&rx), "retrying:exit 3: oops");
+        let mut rx = Unbatched::new(rx);
+        assert_eq!(next(&mut rx), "connecting");
+        assert_eq!(next(&mut rx), "connected");
+        assert_eq!(next(&mut rx), "line:out");
+        assert_eq!(next(&mut rx), "retrying:exit 3: oops");
         // One second later it runs again, with a marker in the log first.
         let mut messages = Vec::new();
         for _ in 0..4 {
-            messages.push(next(&rx));
+            messages.push(next(&mut rx));
         }
         assert!(
             messages
@@ -578,7 +588,8 @@ mod tests {
             true,
         );
         let (rx, _guard) = spawn(spec, 10);
-        let events: Vec<String> = (0..5).map(|_| next(&rx)).collect();
+        let mut rx = Unbatched::new(rx);
+        let events: Vec<String> = (0..5).map(|_| next(&mut rx)).collect();
         assert!(
             events
                 .iter()
@@ -601,8 +612,9 @@ mod tests {
             .is_err()
         {
             let (rx, _guard) = spawn(spec, 10);
-            assert_eq!(next(&rx), "connecting");
-            assert!(next(&rx).starts_with("ended:cannot start docker"));
+            let mut rx = Unbatched::new(rx);
+            assert_eq!(next(&mut rx), "connecting");
+            assert!(next(&mut rx).starts_with("ended:cannot start docker"));
         }
     }
 
@@ -610,8 +622,9 @@ mod tests {
     fn merged_streams_carry_stderr_lines_too() {
         let spec = CommandSpec::raw_for_test("echo to-out; echo to-err >&2", true);
         let (rx, _guard) = spawn(spec, 10);
+        let mut rx = Unbatched::new(rx);
         let mut lines: Vec<String> = (0..5)
-            .map(|_| next(&rx))
+            .map(|_| next(&mut rx))
             .filter(|m| m.starts_with("line:"))
             .collect();
         lines.sort();
@@ -641,7 +654,8 @@ mod tests {
             pid_file.display()
         );
         let (rx, guard) = spawn(raw(&script), 10);
-        while next(&rx) != "line:started" {}
+        let mut rx = Unbatched::new(rx);
+        while next(&mut rx) != "line:started" {}
 
         let shell = std::fs::read_to_string(&pid_file)
             .unwrap()

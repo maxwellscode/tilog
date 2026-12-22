@@ -88,7 +88,21 @@ impl CappedLine {
 
     /// The text of the line as a `String` (invalid UTF-8 becomes `�`).
     pub fn to_text(&self) -> String {
-        String::from_utf8_lossy(&self.text()).into_owned()
+        match self.text() {
+            // Already a copy: no need to copy it again.
+            Cow::Owned(bytes) => String::from_utf8(bytes)
+                .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+            Cow::Borrowed(bytes) => lossy(bytes),
+        }
+    }
+}
+
+/// `bytes` as a `String`, invalid UTF-8 becoming `�`. Checks the bytes first with the fast
+/// check, and takes the slower, careful way only when they are not valid.
+pub fn lossy(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => String::from_utf8_lossy(bytes).into_owned(),
     }
 }
 

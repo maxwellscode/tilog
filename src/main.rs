@@ -1,5 +1,6 @@
 mod app;
 mod askpass;
+mod batch;
 mod buffer;
 mod cli;
 mod clipboard;

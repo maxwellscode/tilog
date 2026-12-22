@@ -20,6 +20,7 @@ mod keys;
 mod manager;
 pub(super) mod marker;
 mod overlay;
+mod pace;
 mod recall;
 mod report;
 mod resize;

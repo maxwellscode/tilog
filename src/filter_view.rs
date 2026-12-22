@@ -10,10 +10,13 @@ use crate::filter::{EntryMatch, Filter};
 use crate::group::GroupRule;
 use crate::line::CappedLine;
 use crate::lines::Lines;
-use crate::tail::{self, CHANNEL_BOUND, LineSink};
+use crate::tail::{self, LineSink};
 
 /// How many matching entries the scanner collects before sending them to the UI in one message.
 const BATCH: usize = 4096;
+
+/// How many batches of matches may wait for the screen: 64 KiB each at most, so 4 MiB in all.
+const SCAN_BOUND: usize = 64;
 
 /// Per UI tick, handle at most this many messages, so a big backlog can't freeze the UI.
 const MAX_MESSAGES_PER_PUMP: usize = 64;
@@ -192,7 +195,7 @@ impl FilterView {
     }
 
     fn start_limited(path: &str, filter: Filter, rule: GroupRule, limit: usize) -> Result<Self> {
-        let (tx, rx) = mpsc::sync_channel(CHANNEL_BOUND);
+        let (tx, rx) = mpsc::sync_channel(SCAN_BOUND);
         let sink = FilterSink {
             state: filter.start_entry(),
             filter: filter.clone(),

@@ -2,11 +2,12 @@ use std::fs::{self, File, Metadata};
 use std::io::{self, BufReader, Seek, SeekFrom};
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Duration;
 
 use crate::askpass::Ask;
+use crate::batch::{self, Batcher};
 use crate::line::CappedLine;
 use anyhow::{Context, Result};
 use notify::{RecursiveMode, Watcher};
@@ -21,11 +22,6 @@ const ROTATION_GRACE: Duration = Duration::from_millis(500);
 
 /// How soon to look again when the sink asked for a quick re-check (see `LineSink`).
 const QUICK_POLL: Duration = Duration::from_millis(150);
-
-/// How many messages a thread may have queued for the UI before it has to wait.
-/// A bounded channel gives *backpressure*: reading a huge file can never flood memory faster
-/// than the UI consumes it.
-pub const CHANNEL_BOUND: usize = 1024;
 
 /// What a following thread does with the lines it reads. The thread loop is the same for every
 /// consumer; the sink decides what happens to each line. (Roughly a Java interface with a
@@ -284,6 +280,8 @@ pub enum TailMsg {
     /// A complete line, and the byte offset it starts at. (Lines of a command have no file
     /// offset; theirs is 0.)
     Line { offset: u64, text: String },
+    /// Lines read in one go, each with its offset (see `batch`).
+    Lines(Vec<(u64, String)>),
     /// The file was truncated or replaced (log rotation). The lines already received stay, but
     /// they no longer come from the file at the path: older lines can't be read from disk.
     Rotated,
@@ -309,24 +307,28 @@ pub enum Status {
     },
 }
 
-/// The main tile's sink: forwards each line, with its offset, as a message.
+/// The main tile's sink: forwards the lines, with their offsets, a batch at a time. What was
+/// collected goes out at the end of the file at the latest.
 struct MessageSink {
-    tx: SyncSender<TailMsg>,
+    batch: Batcher,
 }
 
 impl LineSink for MessageSink {
     fn line(&mut self, offset: u64, line: &[u8]) -> bool {
-        let text = String::from_utf8_lossy(line).into_owned();
-        // `send` fails only if the receiver was dropped, i.e. the UI has quit.
-        self.tx.send(TailMsg::Line { offset, text }).is_ok()
+        // Fails only if the receiver was dropped, i.e. the UI has quit.
+        self.batch.push(offset, crate::line::lossy(line))
     }
 
     fn reset(&mut self) -> bool {
-        self.tx.send(TailMsg::Rotated).is_ok()
+        self.batch.send(TailMsg::Rotated)
+    }
+
+    fn caught_up(&mut self) -> bool {
+        self.batch.flush()
     }
 
     fn failed(&mut self, why: String) {
-        let _ = self.tx.send(TailMsg::Status(Status::Ended { why }));
+        let _ = self.batch.send(TailMsg::Status(Status::Ended { why }));
     }
 }
 
@@ -336,21 +338,28 @@ impl LineSink for MessageSink {
 /// `pub` makes the function visible outside this module. Everything else is private by default.
 pub fn spawn(path: &str, start: u64) -> Result<Receiver<TailMsg>> {
     // A channel has two ends: `tx` (transmitter) sends, `rx` (receiver) receives.
-    let (tx, rx) = mpsc::sync_channel(CHANNEL_BOUND);
-    follow_file_from(path, start, MessageSink { tx })?;
+    let (tx, rx) = batch::channel();
+    follow_file_from(
+        path,
+        start,
+        MessageSink {
+            batch: Batcher::new(tx),
+        },
+    )?;
     Ok(rx)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::batch::Unbatched;
     use std::fs::OpenOptions;
     use std::io::Write;
 
     const WAIT: Duration = Duration::from_secs(2);
 
     /// The next line, with its offset. Fails the test on a reset or a timeout.
-    fn next_line(rx: &Receiver<TailMsg>) -> (u64, String) {
+    fn next_line(rx: &mut Unbatched) -> (u64, String) {
         match rx.recv_timeout(WAIT).expect("no message in time") {
             TailMsg::Line { offset, text } => (offset, text),
             other => panic!(
@@ -368,18 +377,18 @@ mod tests {
         let path = std::env::temp_dir().join(format!("tilog-tail-test-{}.log", std::process::id()));
         std::fs::write(&path, "a\nb\n").unwrap();
 
-        let rx = spawn(path.to_str().unwrap(), 0).unwrap();
-        assert_eq!(next_line(&rx), (0, "a".to_string()));
-        assert_eq!(next_line(&rx), (2, "b".to_string()));
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 0).unwrap());
+        assert_eq!(next_line(&mut rx), (0, "a".to_string()));
+        assert_eq!(next_line(&mut rx), (2, "b".to_string()));
 
         let mut f = OpenOptions::new().append(true).open(&path).unwrap();
         f.write_all(b"c\npart").unwrap();
-        assert_eq!(next_line(&rx), (4, "c".to_string()));
+        assert_eq!(next_line(&mut rx), (4, "c".to_string()));
         // "part" has no newline yet, so nothing may arrive.
         assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
 
         f.write_all(b"ial\n").unwrap();
-        assert_eq!(next_line(&rx), (6, "partial".to_string()));
+        assert_eq!(next_line(&mut rx), (6, "partial".to_string()));
 
         std::fs::remove_file(&path).unwrap();
     }
@@ -389,9 +398,9 @@ mod tests {
         let path = std::env::temp_dir().join(format!("tilog-tail-from-{}.log", std::process::id()));
         std::fs::write(&path, "skipped\nfirst\nsecond\n").unwrap();
 
-        let rx = spawn(path.to_str().unwrap(), 8).unwrap(); // right after "skipped\n"
-        assert_eq!(next_line(&rx), (8, "first".to_string()));
-        assert_eq!(next_line(&rx), (14, "second".to_string()));
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 8).unwrap()); // right after "skipped\n"
+        assert_eq!(next_line(&mut rx), (8, "first".to_string()));
+        assert_eq!(next_line(&mut rx), (14, "second".to_string()));
         std::fs::remove_file(&path).unwrap();
     }
 
@@ -400,9 +409,9 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("tilog-tail-trunc-{}.log", std::process::id()));
         std::fs::write(&path, "one\ntwo\nthree\n").unwrap();
-        let rx = spawn(path.to_str().unwrap(), 0).unwrap();
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 0).unwrap());
         for _ in 0..3 {
-            next_line(&rx);
+            next_line(&mut rx);
         }
 
         std::fs::write(&path, "new\n").unwrap(); // shorter than before
@@ -410,7 +419,7 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(3)).unwrap(),
             TailMsg::Rotated
         ));
-        assert_eq!(next_line(&rx), (0, "new".to_string()));
+        assert_eq!(next_line(&mut rx), (0, "new".to_string()));
         std::fs::remove_file(&path).unwrap();
     }
 
@@ -419,8 +428,8 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("tilog-tail-rewrite-{}.log", std::process::id()));
         std::fs::write(&path, "short\n").unwrap();
-        let rx = spawn(path.to_str().unwrap(), 0).unwrap();
-        next_line(&rx);
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 0).unwrap());
+        next_line(&mut rx);
 
         // Longer than before by the time it is looked at: the length alone can't tell.
         std::fs::write(&path, "a much longer first line\n").unwrap();
@@ -429,7 +438,7 @@ mod tests {
             TailMsg::Rotated
         ));
         assert_eq!(
-            next_line(&rx),
+            next_line(&mut rx),
             (0, "a much longer first line".to_string()),
             "the whole line, not its end"
         );
@@ -443,12 +452,13 @@ mod tests {
     }
 
     /// The next message, whatever it is, as `line:text` or `rotated`.
-    fn next_event(rx: &Receiver<TailMsg>) -> String {
+    fn next_event(rx: &mut Unbatched) -> String {
         match rx
             .recv_timeout(Duration::from_secs(4))
             .expect("no message in time")
         {
             TailMsg::Line { text, .. } => format!("line:{text}"),
+            TailMsg::Lines(_) => unreachable!("taken apart by Unbatched"),
             TailMsg::Rotated => "rotated".to_string(),
             TailMsg::Status(_) => "status".to_string(),
             TailMsg::Ask(_) => "ask".to_string(),
@@ -460,9 +470,9 @@ mod tests {
         let dir = temp_dir("rename");
         let path = dir.join("app.log");
         std::fs::write(&path, "a\nb\n").unwrap();
-        let rx = spawn(path.to_str().unwrap(), 0).unwrap();
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 0).unwrap());
         assert_eq!(
-            (next_event(&rx), next_event(&rx)),
+            (next_event(&mut rx), next_event(&mut rx)),
             ("line:a".into(), "line:b".into())
         );
 
@@ -475,7 +485,7 @@ mod tests {
         old.write_all(b"late\n").unwrap();
 
         // The line written to the old file is not lost, then the new file starts over.
-        let seen: Vec<String> = (0..4).map(|_| next_event(&rx)).collect();
+        let seen: Vec<String> = (0..4).map(|_| next_event(&mut rx)).collect();
         assert_eq!(seen, ["line:late", "rotated", "line:c", "line:d"]);
 
         // And the new file is followed from now on.
@@ -485,7 +495,7 @@ mod tests {
             .unwrap()
             .write_all(b"e\n")
             .unwrap();
-        assert_eq!(next_event(&rx), "line:e");
+        assert_eq!(next_event(&mut rx), "line:e");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -494,15 +504,15 @@ mod tests {
         let dir = temp_dir("gap");
         let path = dir.join("app.log");
         std::fs::write(&path, "a\n").unwrap();
-        let rx = spawn(path.to_str().unwrap(), 0).unwrap();
-        assert_eq!(next_event(&rx), "line:a");
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 0).unwrap());
+        assert_eq!(next_event(&mut rx), "line:a");
 
         // Between the rename and the new file there is no file at the path at all.
         std::fs::rename(&path, dir.join("app.log.1")).unwrap();
         thread::sleep(Duration::from_millis(1500));
         std::fs::write(&path, "fresh\n").unwrap();
         assert_eq!(
-            (next_event(&rx), next_event(&rx)),
+            (next_event(&mut rx), next_event(&mut rx)),
             ("rotated".into(), "line:fresh".into())
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -513,14 +523,14 @@ mod tests {
         let dir = temp_dir("deleted");
         let path = dir.join("app.log");
         std::fs::write(&path, "a\n").unwrap();
-        let rx = spawn(path.to_str().unwrap(), 0).unwrap();
-        assert_eq!(next_event(&rx), "line:a");
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 0).unwrap());
+        assert_eq!(next_event(&mut rx), "line:a");
         std::fs::remove_file(&path).unwrap();
         // Nothing arrives, and nothing breaks: the thread keeps waiting for the file.
         assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err());
         std::fs::write(&path, "back\n").unwrap();
         assert_eq!(
-            (next_event(&rx), next_event(&rx)),
+            (next_event(&mut rx), next_event(&mut rx)),
             ("rotated".into(), "line:back".into())
         );
         std::fs::remove_dir_all(&dir).unwrap();

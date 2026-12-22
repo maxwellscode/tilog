@@ -79,8 +79,17 @@ impl SourceContent {
         // batch: the channel is smaller than a batch, and the UI must come straight back for
         // the next chunk instead of idling.
         let mut taken = 0;
-        for _ in 0..MAX_LINES_PER_PUMP {
+        while taken < MAX_LINES_PER_PUMP {
             match self.rx.try_recv() {
+                Ok(TailMsg::Lines(lines)) => {
+                    taken += lines.len();
+                    if let Some(fresh) = fresh.as_deref_mut() {
+                        fresh.extend(lines.iter().map(|(_, text)| text.clone()));
+                    }
+                    for (offset, text) in lines {
+                        self.lines.push(offset, text);
+                    }
+                }
                 Ok(TailMsg::Line { offset, text }) => {
                     taken += 1;
                     if let Some(fresh) = fresh.as_deref_mut() {

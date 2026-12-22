@@ -1,6 +1,7 @@
 //! The main loop: take in what the sources delivered, draw the screen when something changed,
 //! and wait for a key, the mouse or the next lines.
 
+use super::pace::Pace;
 use super::{App, selection, ui};
 use crate::source::Source;
 use crate::timestamp;
@@ -39,12 +40,14 @@ impl App {
         // Redrawing costs more than everything else the program does while idle.
         let mut drawn = Drawn::default();
         let mut input_seen = true;
+        let mut pace = Pace::default();
         // A closed terminal or a `kill` ends the loop too, so the sources are dropped and
         // their commands stopped, as after `q`.
         while !self.quit && !crate::signals::stop_requested() {
             // Take in what the background threads delivered. While there is a backlog (a big
             // file being loaded), don't idle: come straight back for the next chunk.
             let busy = self.pump_sources();
+            pace.pumped(busy, Instant::now());
             self.sample_rates();
             input_seen |= self.expire_notice(Instant::now());
             input_seen |= self.follow_stats(Instant::now());
@@ -57,8 +60,10 @@ impl App {
                 input_seen |= drag_scrolled;
             }
 
+            // New lines are drawn a frame apart at most; input at once (see `pace`).
             let now = Drawn::of(&self);
-            if input_seen || now != drawn {
+            let behind = now != drawn;
+            if (input_seen || behind) && pace.may_draw(input_seen, Instant::now()) {
                 // One frame at a time: a terminal that knows synchronized output shows it whole,
                 // and the cursor (in the `:` prompt) is hidden while the changes are written,
                 // or it would flicker across the screen with every new line. `draw` shows it
@@ -74,15 +79,15 @@ impl App {
                 execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
                 drawn = now;
                 input_seen = false;
+                pace.drew(Instant::now());
             }
 
-            // Otherwise wait for input at most 100 ms, then loop again to check for new data.
-            let timeout = if busy {
-                Duration::ZERO
-            } else if drag_scrolled {
-                selection::DRAG_SCROLL_EVERY
+            // Wait for input, then loop again to check for new lines.
+            let wait = pace.wait(busy, Drawn::of(&self) != drawn, Instant::now());
+            let timeout = if drag_scrolled {
+                wait.min(selection::DRAG_SCROLL_EVERY)
             } else {
-                Duration::from_millis(100)
+                wait
             };
             if event::poll(timeout)? {
                 let size = terminal.size()?;
