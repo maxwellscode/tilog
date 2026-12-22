@@ -52,11 +52,11 @@ impl App {
             (0, 0) => self.error("no other source to show it in: :add one first"),
             (0, _) => self.error("the other sources have no times to go to"),
             (moved, 0) => self.info(format!(
-                "{} at {clock} (:follow all goes back to live)",
+                "{} at {clock} (:follow -a goes back to live)",
                 sources(moved)
             )),
             (moved, without) => self.info(format!(
-                "{} at {clock}, {} without times (:follow all goes back to live)",
+                "{} at {clock}, {} without times (:follow -a goes back to live)",
                 sources(moved),
                 sources(without)
             )),
@@ -91,11 +91,11 @@ impl App {
             (0, 0) => self.error(NO_SOURCE),
             (0, _) => self.error("the sources have no times to go to"),
             (moved, 0) => self.info(format!(
-                "{} at {clock} (:follow all goes back to live)",
+                "{} at {clock} (:follow -a goes back to live)",
                 sources(moved)
             )),
             (moved, without) => self.info(format!(
-                "{} at {clock}, {} without times (:follow all goes back to live)",
+                "{} at {clock}, {} without times (:follow -a goes back to live)",
                 sources(moved),
                 sources(without)
             )),

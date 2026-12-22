@@ -308,7 +308,7 @@ fn on_the_overview_a_marker_or_a_time_moves_every_source() {
     app.run_command_line("goto #deploy");
     assert_eq!(
         info_text(&app),
-        "2 sources at 08:20:00 (:follow all goes back to live)"
+        "2 sources at 08:20:00 (:follow -a goes back to live)"
     );
     let marked = |app: &App| -> Vec<bool> {
         app.sources
@@ -324,10 +324,10 @@ fn on_the_overview_a_marker_or_a_time_moves_every_source() {
     assert_eq!(marked(&app), [false, false]);
 
     // A time does the same; in a source tab only that tile moves.
-    app.run_command_line("follow all");
+    app.run_command_line("follow -a");
     app.run_command_line("goto 08:30");
     assert!(info_text(&app).starts_with("2 sources at 08:30:00"));
-    app.run_command_line("follow all");
+    app.run_command_line("follow -a");
     app.tab = 1;
     app.run_command_line("goto 08:30");
     assert_eq!(info_text(&app), "jumped to 08:30:00");

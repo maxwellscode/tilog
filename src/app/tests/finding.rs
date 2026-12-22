@@ -75,7 +75,7 @@ fn follow_all_resumes_following_in_every_tile_of_every_source() {
     );
 
     app.tab = 0;
-    app.run_command_line("follow all");
+    app.run_command_line("follow -a");
     for source in &app.sources {
         assert!(source.tiles().iter().all(|tile| tile.is_following()));
     }
@@ -98,11 +98,11 @@ fn filter_a_opens_the_filter_on_every_source_and_pause_all_freezes_them() {
         );
     }
 
-    app.run_command_line("pause all");
+    app.run_command_line("pause -a");
     for source in &app.sources {
         assert!(source.tiles().iter().all(|tile| !tile.is_following()));
     }
-    app.run_command_line("follow all");
+    app.run_command_line("follow -a");
     assert!(
         app.sources
             .iter()
@@ -295,7 +295,7 @@ fn sync_shows_the_same_moment_in_every_source_with_their_clock_offsets() {
     app.run_command_line("sync");
     assert_eq!(
         info_text(&app),
-        "1 source at 08:30:00 (:follow all goes back to live)"
+        "1 source at 08:30:00 (:follow -a goes back to live)"
     );
     let db_time = app.sources[1].main().shown_time().unwrap();
     assert_eq!(timestamp::utc_clock(db_time), "10:30:00");

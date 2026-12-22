@@ -22,11 +22,11 @@ use crate::when::When;
 pub enum Command {
     Help,
     Quit,
-    /// Follow the newest line: the focused tile, or with `all` every tile of every source.
+    /// Follow the newest line: the focused tile, or with `-a` every tile of every source.
     Follow {
         all: bool,
     },
-    /// Stop following, where the view is: the focused tile, or with `all` every tile.
+    /// Stop following, where the view is: the focused tile, or with `-a` every tile of every source.
     Pause {
         all: bool,
     },
@@ -313,23 +313,23 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         names: &["follow", "f"],
-        usage: ":follow [all]",
-        help: "follow the newest line (all: every tile)",
+        usage: ":follow [-a]",
+        help: "follow the newest line (-a: every tile of every source)",
         takes: Takes::Nothing,
         build: |args| match args {
             [] => Some(Command::Follow { all: false }),
-            ["all"] => Some(Command::Follow { all: true }),
+            ["-a"] => Some(Command::Follow { all: true }),
             _ => None,
         },
     },
     Spec {
         names: &["pause", "p"],
-        usage: ":pause [all]",
-        help: "stop following here (all: every tile)",
+        usage: ":pause [-a]",
+        help: "stop following here (-a: every tile of every source)",
         takes: Takes::Nothing,
         build: |args| match args {
             [] => Some(Command::Pause { all: false }),
-            ["all"] => Some(Command::Pause { all: true }),
+            ["-a"] => Some(Command::Pause { all: true }),
             _ => None,
         },
     },
@@ -841,8 +841,8 @@ mod tests {
             })
         );
         assert_eq!(parse("/pause"), Ok(Command::Pause { all: false }));
-        assert_eq!(parse("/pause all"), Ok(Command::Pause { all: true }));
-        assert_eq!(parse("/pause x"), Err(ParseError::Usage(":pause [all]")));
+        assert_eq!(parse("/pause -a"), Ok(Command::Pause { all: true }));
+        assert_eq!(parse("/pause x"), Err(ParseError::Usage(":pause [-a]")));
         // Every window is highlighted already, so the flag makes no sense there.
         assert!(parse("/highlight -a x").is_err());
     }
@@ -919,10 +919,10 @@ mod tests {
     #[test]
     fn follow_takes_an_optional_all() {
         assert_eq!(parse("/follow"), Ok(Command::Follow { all: false }));
-        assert_eq!(parse("/follow all"), Ok(Command::Follow { all: true }));
+        assert_eq!(parse("/follow -a"), Ok(Command::Follow { all: true }));
         assert_eq!(
             parse("/follow some"),
-            Err(ParseError::Usage(":follow [all]"))
+            Err(ParseError::Usage(":follow [-a]"))
         );
     }
 
@@ -946,7 +946,7 @@ mod tests {
         );
         assert!(
             spec("follow").takes_args() && spec("pause").takes_args(),
-            "optional `[all]`"
+            "optional `[-a]`"
         );
     }
 

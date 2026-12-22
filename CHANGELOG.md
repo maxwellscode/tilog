@@ -94,6 +94,8 @@ The first public version.
   looks for, its matches and whether it reads the whole log. As in the sources box: Enter focuses
   one in its tab, `a` adds one, `e` changes what it looks for in its place, `d d` closes it and `J`/`K` move
   it.
+- "Every source" is `-a` everywhere: `:follow -a` and `:pause -a`, as `:filter -a` (it was
+  `:follow all`).
 - Every box moves as `less` does: `Space`/`b` page in the sources, filters and markers boxes
   too, and `?` shows the help from any box. A box closes with the key that opened it, so `f`
   closes the filters box as well.

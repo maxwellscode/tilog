@@ -99,15 +99,15 @@ fn picking_a_command_with_optional_arguments_from_the_menu_waits_for_them() {
         }
     };
 
-    // `follow [all]`: Enter on the menu entry puts the command in the prompt and waits, so
-    // `all` can still be typed.
+    // `follow [-a]`: Enter on the menu entry puts the command in the prompt and waits, so
+    // `-a` can still be typed.
     key(&mut app, KeyCode::Char(':'));
     type_text(&mut app, "follow");
     key(&mut app, KeyCode::Enter);
     assert!(app.prompt.open.is_some(), "the prompt is still open");
     assert_eq!(app.prompt.input.text(), "follow ");
     assert!(app.notice.is_none(), "nothing ran yet");
-    type_text(&mut app, "all");
+    type_text(&mut app, "-a");
     key(&mut app, KeyCode::Enter);
     assert!(app.prompt.open.is_none());
     assert!(

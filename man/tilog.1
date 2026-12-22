@@ -298,8 +298,9 @@ or after that time is shown. On the overview, a time or a marker moves every sou
 marked one, else the first shown): \fB\-5m\fR goes five minutes back, \fB+30s\fR thirty seconds
 on; \fBh\fR, \fBm\fR, \fBs\fR and \fBms\fR work.
 .TP
-\fB:follow\fR [\fBall\fR], \fB:pause\fR [\fBall\fR]
-Follow the newest line, or stop where you are, in the focused tile or in every tile. A paused
+\fB:follow\fR [\fB\-a\fR], \fB:pause\fR [\fB\-a\fR]
+Follow the newest line, or stop where you are, in the focused tile or (\fB\-a\fR, as for
+\fB:filter\fR) in every tile of every source. A paused
 view shows the lines it had; what arrives meanwhile appears when following resumes.
 .TP
 .B :clear
@@ -368,7 +369,7 @@ log volume box does.
 .B :sync
 Every other source shows the moment of the marked line (where \fB]\fR, \fBn\fR or \fB:goto\fR
 landed), or of the first line on screen with a time; clock offsets are taken into account.
-\fB:follow all\fR goes back to live.
+\fB:follow -a\fR goes back to live.
 .TP
 \fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR
 Shift this source's timestamps (clock skew, time zones) for the merged timeline, which is built

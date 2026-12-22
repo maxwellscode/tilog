@@ -71,7 +71,7 @@ impl App {
                 for source in &mut self.sources {
                     source.pause_all();
                 }
-                self.info("paused everywhere (:follow all resumes)");
+                self.info("paused everywhere (:follow -a resumes)");
             }
             Command::Pause { all: false } => match self.with_target(Tile::pause) {
                 Some(()) => self.info("paused (F or :follow resumes)"),
