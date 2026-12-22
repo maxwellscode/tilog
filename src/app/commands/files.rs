@@ -6,6 +6,7 @@ use crate::command::Between;
 use crate::completion;
 use crate::config;
 use crate::source::Source;
+use crate::spec::COMPRESSIONS;
 use crate::timestamp;
 
 impl App {
@@ -51,7 +52,10 @@ impl App {
     pub(in crate::app) fn suggested_file(&self) -> String {
         let index = self.here();
         let name = self.sources.get(index).map_or("tilog", Source::name);
-        let name = name.strip_suffix(".gz").unwrap_or(name);
+        let name = COMPRESSIONS
+            .iter()
+            .find_map(|(ending, _)| name.strip_suffix(ending))
+            .unwrap_or(name);
         let name = name.strip_suffix(".log").unwrap_or(name);
         let filter = self.target().and_then(|tile| Some(tile.filter()?.label()));
         let mut parts: Vec<String> = [Some(name.to_string()), filter]

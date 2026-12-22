@@ -162,7 +162,7 @@ impl Tile {
         // Rows of a merged timeline start with a source label, which is shown but not searched.
         let first_seq = log.lines().first_seq();
         let mut view = StreamFilterView::new(filter, rule, log.label_cols(), first_seq);
-        for line in log.lines().iter() {
+        for line in log.lines().finished() {
             view.feed(line);
         }
         Self::new(Content::StreamFilter(view))

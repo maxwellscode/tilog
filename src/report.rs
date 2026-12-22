@@ -317,7 +317,9 @@ pub fn run(
             Some(argv) => read_command(&argv, terminal, &mut each)?,
             None => bail!("a report reads files, ssh, docker and kube sources, not cmd:"),
         },
-        SourceSpec::Stdin => bail!("a report needs a file or a source to read, not -"),
+        SourceSpec::Stdin | SourceSpec::Pipe(_) => {
+            bail!("a report needs a file or a source to read, not a pipe")
+        }
         SourceSpec::Merged => bail!("a report reads one source"),
     }
     progress(read);

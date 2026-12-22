@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::mem;
 
 use crate::lines::Lines;
 
@@ -42,6 +43,10 @@ pub struct RingBuffer {
     rotated_at: Option<u64>,
     /// Bytes of text held (see `BYTE_BUDGET`).
     bytes: usize,
+    /// The newest line has no line ending yet: the next one to arrive is the whole of it.
+    unfinished: bool,
+    /// Lines were pushed out to make room (since the last `clear`).
+    dropped: bool,
 }
 
 impl RingBuffer {
@@ -61,11 +66,20 @@ impl RingBuffer {
             floor_pending: false,
             rotated_at: None,
             bytes: 0,
+            unfinished: false,
+            dropped: false,
         }
     }
 
     /// Adds the newest line, evicting the oldest ones if the buffer is full.
+    /// After an unfinished line, this is the same line again, and takes its place.
     pub fn push(&mut self, offset: u64, text: String) {
+        if mem::take(&mut self.unfinished)
+            && let Some(part) = self.lines.pop_back()
+        {
+            self.bytes -= part.text.len();
+            self.received -= 1;
+        }
         if self.floor_pending {
             self.floor = offset;
             self.floor_pending = false;
@@ -82,6 +96,25 @@ impl RingBuffer {
         }
     }
 
+    /// Adds the newest line as far as it was written: it has no line ending yet.
+    pub fn push_unfinished(&mut self, offset: u64, text: String) {
+        self.push(offset, text);
+        self.unfinished = true;
+    }
+
+    /// The text of the newest line, if it is unfinished.
+    pub fn unfinished(&self) -> Option<&str> {
+        self.lines
+            .back()
+            .filter(|_| self.unfinished)
+            .map(|line| line.text.as_str())
+    }
+
+    /// Were older lines pushed out to make room for newer ones?
+    pub fn has_dropped(&self) -> bool {
+        self.dropped
+    }
+
     /// Changes how many lines fit. Shrinking evicts the oldest lines at once.
     pub fn set_capacity(&mut self, capacity: usize) {
         self.capacity = capacity.max(1);
@@ -95,6 +128,7 @@ impl RingBuffer {
             self.bytes -= line.text.len(); // and the String is dropped (freed) right here
         }
         self.first_seq += 1;
+        self.dropped = true;
     }
 
     /// Puts older lines (in file order, oldest first) in front of the current ones.
@@ -117,6 +151,8 @@ impl RingBuffer {
         self.first_seq = self.end_seq();
         self.lines.clear();
         self.bytes = 0;
+        self.unfinished = false;
+        self.dropped = false;
         self.floor_pending = true;
     }
 
@@ -125,6 +161,7 @@ impl RingBuffer {
     /// more: what is at the path now is a different file. The next lines start it over.
     pub fn rotated(&mut self) {
         self.rotated_at = Some(self.end_seq());
+        self.unfinished = false; // its end was never written
         self.floor = 0;
         self.floor_pending = false;
     }
@@ -133,9 +170,11 @@ impl RingBuffer {
         self.lines.len()
     }
 
-    /// The text of every line held, oldest first.
-    pub fn iter(&self) -> impl Iterator<Item = &str> {
-        self.lines.iter().map(|line| line.text.as_str())
+    /// The text of every line held, oldest first, without an unfinished one: that one is still
+    /// to come.
+    pub fn finished(&self) -> impl Iterator<Item = &str> {
+        let count = self.lines.len() - usize::from(self.unfinished().is_some());
+        self.lines.iter().take(count).map(|line| line.text.as_str())
     }
 
     /// How many lines have been received since the buffer was created.
@@ -220,6 +259,29 @@ mod tests {
 
     fn buffer(capacity: usize) -> RingBuffer {
         RingBuffer::with_origin(capacity, 0)
+    }
+
+    #[test]
+    fn an_unfinished_line_is_replaced_by_the_whole_one() {
+        let mut buf = buffer(3);
+        buf.push(0, "a".into());
+        buf.push_unfinished(2, "hal".into());
+        assert_eq!((buf.len(), buf.received()), (2, 2));
+        assert_eq!(buf.finished().collect::<Vec<_>>(), ["a"]);
+        buf.push_unfinished(2, "half a".into());
+        buf.push(2, "half a line".into());
+        assert_eq!((buf.len(), buf.received(), buf.end_seq()), (2, 2, 2));
+        assert_eq!(buf.range(0, 9), ["a", "half a line"]);
+        assert_eq!(buf.unfinished(), None);
+
+        // After a rotation the next line is another one, and the unfinished one stays.
+        buf.push_unfinished(14, "cut o".into());
+        buf.rotated();
+        buf.push(0, "new".into());
+        assert_eq!(buf.range(0, 9), ["half a line", "cut o", "new"]);
+        assert!(buf.has_dropped());
+        buf.clear();
+        assert!(!buf.has_dropped());
     }
 
     #[test]

@@ -76,7 +76,7 @@ impl CommandSpec {
                 argv
             }
             Kind::Raw { command, .. } => words(&["sh", "-c", command]),
-            Kind::Gzip { path } => words(&["gzip", "-dc", "--", path]),
+            Kind::Compressed { path, tool } => words(&[tool, "-dc", "--", path]),
             // After a reconnect, only what is new: the older files were read the first time.
             Kind::Rotated {
                 host: Some(host),
@@ -145,7 +145,7 @@ impl CommandSpec {
                 argv.push(pod.clone());
                 argv
             }
-            Kind::Gzip { path } => words(&["gzip", "-dc", "--", path]),
+            Kind::Compressed { path, tool } => words(&[tool, "-dc", "--", path]),
             Kind::Rotated { host, path, older } => {
                 let rotated = if rotated > 0 { rotated } else { *older };
                 let script =

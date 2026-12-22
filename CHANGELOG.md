@@ -10,8 +10,11 @@ The first public version.
 ### Added
 
 - Sources: files, standard input (`kubectl logs -f pod | tilog`), `ssh:host:/path`, `docker:name`,
-  `kube:pod`, `cmd:...`, compressed `.gz` files, and docker or kubectl on another host over ssh
+  `kube:pod`, `cmd:...`, compressed files (`.gz`, `.xz`, `.zst`, `.bz2`),
+  named pipes and `<(command)`, and docker or kubectl on another host over ssh
   (`ssh:host:docker:name`). Named sources in `~/.config/tilog/config.toml`.
+- A file that does not exist yet is waited for, as `tail -F` does. A last line without a line
+  ending is shown as far as it was written, also over ssh and from a pipe.
 - Tabs per source and an overview; a merged timeline of several sources by timestamp; saved sessions.
 - A filter tile per source, live and file-backed, with whole entries for stack traces; `n` / `N`
   step through its matches and the main tile shows each one in its place in the file.

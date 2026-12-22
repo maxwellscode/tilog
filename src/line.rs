@@ -11,12 +11,19 @@
 //! all see the text as a person reads it, not `\x1b[32mINFO\x1b[0m`.
 
 use std::borrow::Cow;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, BufReader, Read};
+use std::os::fd::AsFd;
+use std::time::Duration;
 
 use crate::tail::trim_eol;
 
 /// The most bytes of one line that are kept.
 pub const MAX_LINE_BYTES: usize = 64 * 1024;
+
+/// How long a writer must have been quiet in the middle of a line before the line is shown as far
+/// as it goes. Long enough not to show the halves of a line that is written in two goes. (Shorter
+/// than a filter waits for the end of an entry, so the line can still be part of it.)
+pub const UNFINISHED_QUIET: Duration = Duration::from_millis(120);
 
 /// A line being assembled. A writer may be in the middle of a line, so `read_from` can be called
 /// again to add what has been written since, until `is_complete`.
@@ -49,24 +56,52 @@ impl CappedLine {
     fn read_capped(&mut self, reader: &mut impl BufRead, cap: usize) -> io::Result<usize> {
         let mut used_total = 0;
         loop {
-            let chunk = reader.fill_buf()?;
-            if chunk.is_empty() {
-                return Ok(used_total);
-            }
-            let newline = memchr::memchr(b'\n', chunk);
-            let used = newline.map_or(chunk.len(), |i| i + 1);
-            // Keep what fits; the line ending is not part of the text.
-            let text_len = newline.unwrap_or(used);
-            let keep = text_len.min(cap.saturating_sub(self.bytes.len()));
-            self.bytes.extend_from_slice(&chunk[..keep]);
-            self.cut += (text_len - keep) as u64;
-            reader.consume(used);
+            let used = self.take_chunk(reader, cap)?;
             used_total += used;
-            if newline.is_some() {
-                self.complete = true;
+            if used == 0 || self.complete {
                 return Ok(used_total);
             }
         }
+    }
+
+    /// Like `read_from`, for a pipe, where the next read waits for the writer. When the writer
+    /// stops in the middle of a line, `unfinished` is given the text so far (again when it has
+    /// grown), and then the rest is waited for.
+    pub fn read_from_pipe<R: Read + AsFd>(
+        &mut self,
+        reader: &mut BufReader<R>,
+        mut unfinished: impl FnMut(String),
+    ) -> io::Result<usize> {
+        let mut used_total = 0;
+        loop {
+            if used_total > 0
+                && reader.buffer().is_empty()
+                && !has_news_within(reader.get_ref(), UNFINISHED_QUIET)
+            {
+                unfinished(self.to_text());
+            }
+            let used = self.take_chunk(reader, MAX_LINE_BYTES)?;
+            used_total += used;
+            if used == 0 || self.complete {
+                return Ok(used_total);
+            }
+        }
+    }
+
+    /// Adds what the reader has at hand, up to the next `\n`. Returns how many bytes of the
+    /// input were used: 0 at its end.
+    fn take_chunk(&mut self, reader: &mut impl BufRead, cap: usize) -> io::Result<usize> {
+        let chunk = reader.fill_buf()?;
+        let newline = memchr::memchr(b'\n', chunk);
+        let used = newline.map_or(chunk.len(), |i| i + 1);
+        // Keep what fits; the line ending is not part of the text.
+        let text_len = newline.unwrap_or(used);
+        let keep = text_len.min(cap.saturating_sub(self.bytes.len()));
+        self.bytes.extend_from_slice(&chunk[..keep]);
+        self.cut += (text_len - keep) as u64;
+        reader.consume(used);
+        self.complete = newline.is_some();
+        Ok(used)
     }
 
     /// Does the line end with its `\n`? (Otherwise the writer is still in the middle of it.)
@@ -95,6 +130,24 @@ impl CappedLine {
             Cow::Borrowed(bytes) => lossy(bytes),
         }
     }
+}
+
+/// Waits until `input` has something to read, or has ended, for at most `wait`. `false` if it
+/// stayed quiet.
+fn has_news_within(input: &impl AsFd, wait: Duration) -> bool {
+    use std::os::fd::AsRawFd;
+    let mut poll = libc::pollfd {
+        fd: input.as_fd().as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let millis = i32::try_from(wait.as_millis()).unwrap_or(i32::MAX);
+    #[allow(unsafe_code)]
+    // SAFETY: `poll` is one valid `pollfd`, as the count of 1 says, and it outlives the call; its
+    // descriptor is open, because `input` is borrowed.
+    let ready = unsafe { libc::poll(&raw mut poll, 1, millis) };
+    // An error (a signal came) counts as news: the read that follows tells.
+    ready != 0
 }
 
 /// `bytes` as text, invalid UTF-8 becoming `�`: borrowed when they are valid. Like

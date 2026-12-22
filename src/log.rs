@@ -4,6 +4,7 @@
 
 mod login;
 
+use std::io::ErrorKind;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
@@ -12,7 +13,6 @@ use anyhow::{Context, Result};
 use crate::buffer::RingBuffer;
 use crate::diag;
 use crate::history;
-use crate::lines::Lines;
 use crate::merge::{self, MemberInit, Merger};
 use crate::pipe;
 use crate::spec::CommandSpec;
@@ -47,6 +47,9 @@ pub struct Log {
     feed: Feed,
     /// The command's state, if this is a command.
     status: Option<Status>,
+    /// This reads something finite from its start (a pipe, a compressed file), of which only the
+    /// newest lines are kept. When that left some out, the title says so.
+    from_start: bool,
     /// A question `ssh` is waiting to have answered (see `login`).
     asking: Option<Asking>,
 }
@@ -77,6 +80,7 @@ impl Log {
             capacity,
             feed,
             status,
+            from_start: false,
             asking: None,
         }
     }
@@ -84,39 +88,60 @@ impl Log {
     /// Follows the file `path`, keeping the newest `capacity` lines.
     ///
     /// Opens the file *at its end*: it finds where the last `capacity` lines begin by reading
-    /// backwards, and starts there. A multi-gigabyte file opens as fast as a small one.
+    /// backwards, and starts there. A multi-gigabyte file opens as fast as a small one. A file
+    /// that isn't there yet is waited for.
     pub fn file(path: &str, capacity: usize) -> Result<Self> {
-        let start =
-            history::tail_start(path, capacity).with_context(|| format!("cannot open {path}"))?;
+        let (start, status) = match history::tail_start(path, capacity) {
+            Err(e) if e.kind() == ErrorKind::NotFound && tail::may_appear(path) => {
+                (0, Some(Status::Waiting))
+            }
+            found => (found.with_context(|| format!("cannot open {path}"))?, None),
+        };
         let feed = Feed::Reader {
             path: Some(path.to_string()),
             rx: tail::spawn(path, start)?,
             _guard: None,
         };
-        Ok(Self::new(capacity, feed, None))
+        Ok(Self::new(capacity, feed, status))
     }
 
     /// Runs a command (ssh, docker, kubectl, ...), keeps its newest `capacity` lines, and
     /// restarts it when it drops.
     pub fn command(spec: CommandSpec, capacity: usize) -> Self {
+        let from_start = spec.compressed_path().is_some();
         let (rx, guard) = stream::spawn(spec, capacity);
         let feed = Feed::Reader {
             path: None,
             rx,
             _guard: Some(guard),
         };
-        Self::new(capacity, feed, Some(Status::Connecting))
+        Self {
+            from_start,
+            ..Self::new(capacity, feed, Some(Status::Connecting))
+        }
     }
 
     /// Reads standard input, keeping the newest `capacity` lines. Fails if stdin is a terminal,
     /// or is already a source.
     pub fn stdin(capacity: usize) -> Result<Self> {
+        Ok(Self::piped(pipe::spawn()?, capacity))
+    }
+
+    /// Reads the pipe at `path`, keeping the newest `capacity` lines.
+    pub fn pipe(path: &str, capacity: usize) -> Result<Self> {
+        Ok(Self::piped(pipe::open(path)?, capacity))
+    }
+
+    fn piped(rx: Receiver<TailMsg>, capacity: usize) -> Self {
         let feed = Feed::Reader {
             path: None,
-            rx: pipe::spawn()?,
+            rx,
             _guard: None,
         };
-        Ok(Self::new(capacity, feed, Some(Status::Connected)))
+        Self {
+            from_start: true,
+            ..Self::new(capacity, feed, Some(Status::Connected))
+        }
     }
 
     /// Interleaves several logs by timestamp. Starts with the lines they already have in
@@ -213,6 +238,11 @@ impl Log {
                     fresh(&text);
                     self.lines.push(offset, text);
                 }
+                // Only shown: filters and timelines get the line once it is whole.
+                Ok(TailMsg::Unfinished { offset, text }) => {
+                    taken += 1;
+                    self.lines.push_unfinished(offset, text);
+                }
                 Ok(TailMsg::Rotated) => self.lines.rotated(),
                 Ok(TailMsg::Status(status)) => self.status = Some(status),
                 Ok(TailMsg::Ask(ask)) => {
@@ -281,9 +311,14 @@ impl Log {
         &self.lines
     }
 
-    /// Every line held, oldest first.
+    /// Every line held, oldest first (not an unfinished one: it is still to come).
     pub fn snapshot(&self) -> Vec<String> {
-        self.lines.range(self.lines.first_seq(), self.lines.len())
+        self.lines.finished().map(str::to_string).collect()
+    }
+
+    /// Did the log begin with lines that are no longer held, and can't be read again?
+    pub fn has_lost_its_start(&self) -> bool {
+        self.from_start && self.lines.has_dropped()
     }
 
     /// The file being read, if it is one.
@@ -312,7 +347,7 @@ impl Log {
         self.lines.len() >= self.capacity + HISTORY_MAX
     }
 
-    /// The command's state, `None` for a file.
+    /// The command's state, `None` for a file (unless it was waited for).
     pub fn status(&self) -> Option<&Status> {
         self.status.as_ref()
     }
@@ -324,6 +359,7 @@ impl Log {
             _ if self.is_asking() => Some("waiting for your answer".to_string()),
             None | Some(Status::Connected) => None,
             Some(Status::Connecting) => Some("connecting…".to_string()),
+            Some(Status::Waiting) => Some("waiting for the file".to_string()),
             Some(Status::Retrying { in_secs, why }) => {
                 Some(format!("⟳ retry in {in_secs}s ({})", shorten(why, MAX_WHY)))
             }

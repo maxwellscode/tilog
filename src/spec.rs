@@ -28,6 +28,8 @@ pub enum SourceSpec {
     Merged,
     /// Standard input, written `-`: `kubectl logs -f pod | tilog`.
     Stdin,
+    /// A named pipe, or the one of `<(command)`. `parse` takes it for a file; opening it tells.
+    Pipe(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -59,10 +61,11 @@ enum Kind {
         /// What runs there: a `Docker` or a `Kube`.
         inner: Box<Kind>,
     },
-    /// A compressed log (`app.log.2.gz`), read with `gzip -dc`. It has an end: it is not
-    /// followed and not restarted.
-    Gzip {
+    /// A compressed log (`app.log.2.gz`), read with the `tool` for it, as `gzip -dc`. It has an
+    /// end: it is not followed and not restarted.
+    Compressed {
         path: String,
+        tool: &'static str,
     },
     /// A log rotated by logrotate, with `older` of its older files read first (`app.log.1`,
     /// `app.log.2.gz`, ...), here or over ssh on `host`. Only as many lines as the tile keeps
@@ -87,7 +90,7 @@ pub enum Restart {
 
 impl SourceSpec {
     /// Anything that isn't `ssh:`, `docker:`, `kube:`/`k8s:` or `cmd:` is a file path (or a
-    /// compressed one, `.gz`).
+    /// compressed one, `.gz`, `.xz`, `.zst` or `.bz2`).
     pub fn parse(text: &str) -> Result<Self> {
         let text = text.trim();
         if text == "-" {
@@ -101,11 +104,11 @@ impl SourceSpec {
                 },
                 "kube" | "k8s" => parse_kube(rest)?,
                 "cmd" => parse_raw(rest)?,
-                _ => return Ok(file_or_gzip(text)),
+                _ => return Ok(file_or_compressed(text)),
             };
             return Ok(Self::Command(CommandSpec { kind }));
         }
-        Ok(file_or_gzip(text))
+        Ok(file_or_compressed(text))
     }
 
     /// This log with `older` of its rotated files read first; `0` for the log alone. Only a
@@ -159,7 +162,7 @@ impl SourceSpec {
     /// The text `parse` turns back into this spec.
     pub fn describe(&self) -> String {
         match self {
-            Self::File(path) => path.clone(),
+            Self::File(path) | Self::Pipe(path) => path.clone(),
             Self::Command(command) => command.describe(),
             Self::Merged => "merge:".to_string(),
             Self::Stdin => "-".to_string(),
@@ -167,17 +170,32 @@ impl SourceSpec {
     }
 }
 
-/// A path is a file, unless it is compressed: those are unpacked by `gzip`, because tilog reads
-/// plain text.
-fn file_or_gzip(path: &str) -> SourceSpec {
-    if path.to_ascii_lowercase().ends_with(".gz") {
-        return SourceSpec::Command(CommandSpec {
-            kind: Kind::Gzip {
-                path: path.to_string(),
-            },
-        });
+/// A path is a file, unless it is compressed: those are unpacked by the tool for them, because
+/// tilog reads plain text.
+fn file_or_compressed(path: &str) -> SourceSpec {
+    let path = path.to_string();
+    match compression(&path) {
+        Some((_, tool)) => SourceSpec::Command(CommandSpec {
+            kind: Kind::Compressed { path, tool },
+        }),
+        None => SourceSpec::File(path),
     }
-    SourceSpec::File(path.to_string())
+}
+
+/// The endings of compressed logs, and the tool that unpacks each. They all take `-dc`.
+pub const COMPRESSIONS: [(&str, &str); 4] = [
+    (".gz", "gzip"),
+    (".xz", "xz"),
+    (".zst", "zstd"),
+    (".bz2", "bzip2"),
+];
+
+/// How `path` is compressed, going by its ending, in small or capital letters.
+fn compression(path: &str) -> Option<(&'static str, &'static str)> {
+    let path = path.to_ascii_lowercase();
+    COMPRESSIONS
+        .into_iter()
+        .find(|(ending, _)| path.ends_with(ending))
 }
 
 fn parse_ssh(rest: &str) -> Result<Kind> {
@@ -289,7 +307,7 @@ impl CommandSpec {
                 .next()
                 .unwrap_or("command")
                 .to_string(),
-            Kind::Gzip { path } => path.rsplit('/').next().unwrap_or(path).to_string(),
+            Kind::Compressed { path, .. } => path.rsplit('/').next().unwrap_or(path).to_string(),
             Kind::Rotated { host, path, .. } => {
                 let file = path
                     .rsplit('/')
@@ -328,7 +346,7 @@ impl CommandSpec {
                 format!("kube:{}", parts.join("/"))
             }
             Kind::Raw { command, .. } => format!("cmd:{command}"),
-            Kind::Gzip { path } => path.clone(),
+            Kind::Compressed { path, .. } => path.clone(),
             Kind::Rotated {
                 host: Some(host),
                 path,
@@ -358,7 +376,7 @@ impl CommandSpec {
             self.kind,
             Kind::Docker { .. }
                 | Kind::Remote { .. }
-                | Kind::Gzip { .. }
+                | Kind::Compressed { .. }
                 | Kind::Raw {
                     merge_stderr: true,
                     ..
@@ -376,9 +394,9 @@ impl CommandSpec {
     }
 
     /// The path of the compressed file, if this reads one.
-    pub fn gzip_path(&self) -> Option<&str> {
+    pub fn compressed_path(&self) -> Option<&str> {
         match &self.kind {
-            Kind::Gzip { path } => Some(path),
+            Kind::Compressed { path, .. } => Some(path),
             _ => None,
         }
     }
@@ -406,7 +424,7 @@ impl CommandSpec {
     pub fn restart(&self) -> Restart {
         match self.kind {
             Kind::Raw { .. } => Restart::OnFailure,
-            Kind::Gzip { .. } => Restart::Never,
+            Kind::Compressed { .. } => Restart::Never,
             _ => Restart::Always,
         }
     }
@@ -431,9 +449,7 @@ mod tests {
     fn command(text: &str) -> CommandSpec {
         match SourceSpec::parse(text).unwrap() {
             SourceSpec::Command(command) => command,
-            SourceSpec::File(_) | SourceSpec::Merged | SourceSpec::Stdin => {
-                panic!("{text} should be a command")
-            }
+            _ => panic!("{text} should be a command"),
         }
     }
 
@@ -485,6 +501,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("it's.log");
         std::fs::write(dir.join("it's.log.1"), "old\n").unwrap();
+        // bzip2 is on every system the tests run on.
+        std::fs::write(dir.join("it's.log.2"), "older\n").unwrap();
+        let packed = std::process::Command::new("bzip2")
+            .arg(dir.join("it's.log.2"))
+            .status();
+        assert!(packed.unwrap().success());
         std::fs::write(&path, "new\n").unwrap();
         let spec = command(&format!("ssh:h:{}", path.display()));
         let argv = spec.read_all_argv(3, true).unwrap();
@@ -493,7 +515,7 @@ mod tests {
             .arg(argv.last().unwrap())
             .output()
             .unwrap();
-        assert_eq!(String::from_utf8_lossy(&output.stdout), "old\nnew\n");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "older\nold\nnew\n");
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(rotated_script("/x", 0, "cat -- '/x'"), "cat -- '/x'");
     }
@@ -709,14 +731,17 @@ mod tests {
     }
 
     #[test]
-    fn a_compressed_file_is_read_with_gzip() {
+    fn a_compressed_file_is_read_with_the_tool_for_it() {
+        for (path, tool) in [("a.xz", "xz"), ("a.log.1.zst", "zstd"), ("a.bz2", "bzip2")] {
+            assert_eq!(command(path).argv(10, None), [tool, "-dc", "--", path]);
+        }
         let spec = command("/var/log/app.log.2.GZ");
         assert_eq!(
             spec.argv(1000, None),
             ["gzip", "-dc", "--", "/var/log/app.log.2.GZ"]
         );
         assert_eq!(spec.name(), "app.log.2.GZ");
-        assert_eq!(spec.gzip_path(), Some("/var/log/app.log.2.GZ"));
+        assert_eq!(spec.compressed_path(), Some("/var/log/app.log.2.GZ"));
         // It has an end, so it is not restarted when it finishes, and the explanation of a
         // failure (not in gzip format) is among its output.
         assert_eq!(spec.restart(), Restart::Never);

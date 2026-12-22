@@ -16,6 +16,7 @@ use crate::filter::{Filter, FilterSpec};
 use crate::group::GroupRule;
 use crate::layout::rotate;
 use crate::log::Log;
+use crate::pipe;
 use crate::session::{FilterTile, SourceState};
 use crate::spec::SourceSpec;
 use crate::split::Split;
@@ -87,17 +88,19 @@ impl Source {
     /// Like `open`, with a chosen label for the tab (from a named source in the config), and
     /// `rotated` of the log's rotated files read first.
     pub fn open_with(text: &str, name: Option<&str>, rotated: u32) -> Result<Self> {
-        let spec = SourceSpec::parse(text)?.with_rotated(rotated)?;
+        let spec = match SourceSpec::parse(text)?.with_rotated(rotated)? {
+            SourceSpec::File(path) if pipe::is_pipe(&path) => SourceSpec::Pipe(path),
+            spec => spec,
+        };
         let (log, derived_name) = match &spec {
-            SourceSpec::File(path) => {
-                let name = Path::new(path)
-                    .file_name()
-                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                (Log::file(path, MAX_LINES)?, name)
+            SourceSpec::File(path) => (Log::file(path, MAX_LINES)?, file_name(path)),
+            SourceSpec::Pipe(path) if pipe::is_read_once(path) => {
+                (Log::pipe(path, MAX_LINES)?, "pipe".to_string())
             }
+            SourceSpec::Pipe(path) => (Log::pipe(path, MAX_LINES)?, file_name(path)),
             SourceSpec::Command(command) => {
                 // A missing compressed file is reported now, like a missing plain one.
-                if let Some(path) = command.gzip_path().or(command.local_path()) {
+                if let Some(path) = command.compressed_path().or(command.local_path()) {
                     fs::metadata(path).with_context(|| format!("cannot open {path}"))?;
                 }
                 (Log::command(command.clone(), MAX_LINES), command.name())
@@ -198,10 +201,14 @@ impl Source {
         new
     }
 
-    /// Is this standard input? It can't be saved in a session or reopened: there is one pipe,
-    /// and it is read once.
+    /// Is this standard input, or the pipe of a `<(command)`? It can't be saved in a session or
+    /// reopened: there is one pipe, and it is read once.
     pub fn is_stdin(&self) -> bool {
-        matches!(self.spec, SourceSpec::Stdin)
+        match &self.spec {
+            SourceSpec::Stdin => true,
+            SourceSpec::Pipe(path) => pipe::is_read_once(path),
+            _ => false,
+        }
     }
 
     pub fn is_merged(&self) -> bool {
@@ -235,10 +242,7 @@ impl Source {
     pub fn to_state(&self) -> SourceState {
         // Only a file has a path to make absolute; a command is stored as it is.
         let path = match &self.spec {
-            SourceSpec::File(path) => fs::canonicalize(path).map_or_else(
-                |_| path.clone(),
-                |absolute| absolute.to_string_lossy().into_owned(),
-            ),
+            SourceSpec::File(path) | SourceSpec::Pipe(path) => absolute(path),
             SourceSpec::Command(command) => command.describe(),
             SourceSpec::Stdin => "-".to_string(),
             SourceSpec::Merged => "merge:".to_string(), // filled in by the app, which knows positions
@@ -274,6 +278,7 @@ impl Source {
         self.total_lines().hash(&mut hasher);
         self.log.is_asking().hash(&mut hasher);
         self.log.status().hash(&mut hasher);
+        self.log.lines().unfinished().hash(&mut hasher);
         for tile in &self.tiles {
             tile.matches().hash(&mut hasher);
             tile.filter_state().hash(&mut hasher);
@@ -434,16 +439,39 @@ impl Source {
     }
 }
 
+/// The last part of `path`.
+fn file_name(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// `path` as an absolute path without symlinks. A file that isn't there yet gets the path it
+/// will have, as far as its folder exists.
+fn absolute(path: &str) -> String {
+    let found = fs::canonicalize(path).or_else(|e| {
+        let file = Path::new(path);
+        let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+            return Err(e);
+        };
+        let folder = if folder.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            folder
+        };
+        fs::canonicalize(folder).map(|folder| folder.join(name))
+    });
+    found.map_or_else(
+        |_| path.to_string(),
+        |absolute| absolute.to_string_lossy().into_owned(),
+    )
+}
+
 /// See `Source::identity_of`. `id` only matters for a merged timeline, which is never the same
 /// as another source.
 fn identity_of_spec(spec: &SourceSpec, id: u64) -> String {
     match spec {
-        // `canonicalize` makes the path absolute and follows symlinks. If it fails the file
-        // doesn't exist, which opening it reports in its own way.
-        SourceSpec::File(path) => fs::canonicalize(path).map_or_else(
-            |_| path.clone(),
-            |absolute| absolute.to_string_lossy().into_owned(),
-        ),
+        SourceSpec::File(path) | SourceSpec::Pipe(path) => absolute(path),
         // A rotated log here is the file it follows.
         SourceSpec::Command(command) => match command.local_path() {
             Some(path) => identity_of_spec(&SourceSpec::File(path.to_string()), id),
@@ -465,6 +493,63 @@ mod tests {
             ignore_case,
             exclude: false,
         }
+    }
+
+    /// Takes in what arrives until `done` holds.
+    fn pump_until(source: &mut Source, done: impl Fn(&Source) -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !done(source) {
+            assert!(std::time::Instant::now() < deadline, "timed out");
+            source.pump();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_long_compressed_log_says_that_its_start_is_not_held() {
+        let dir = std::env::temp_dir().join(format!("tilog-source-bz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let open = |name: &str, lines: usize| {
+            let path = dir.join(name);
+            std::fs::write(&path, "x\n".repeat(lines)).unwrap();
+            let packed = std::process::Command::new("bzip2").arg(&path).status();
+            assert!(packed.unwrap().success());
+            let mut source = Source::open(&format!("{}.bz2", path.display())).unwrap();
+            pump_until(&mut source, |s| {
+                s.log().state().is_some_and(|s| s == "ended: finished")
+            });
+            assert_eq!(source.total_lines(), lines as u64);
+            source.tile(0).unwrap().title("x")
+        };
+        assert!(!open("short.log", MAX_LINES).contains("dropped"));
+        assert!(open("long.log", MAX_LINES + 1).contains("older lines dropped"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_missing_file_is_waited_for_with_its_filters() {
+        let dir = std::env::temp_dir().join(format!("tilog-source-wait-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app.log");
+        let text = path.to_str().unwrap();
+        let mut source = Source::open(text).unwrap();
+        source.open_filter(&spec("SEVERE", false, false)).unwrap();
+        source.pump();
+        assert_eq!(
+            source.log().state().as_deref(),
+            Some("waiting for the file")
+        );
+        let before = (source.identity().to_string(), source.to_state().path);
+
+        std::fs::write(&path, "INFO a\nSEVERE b\n").unwrap();
+        pump_until(&mut source, |s| {
+            s.total_lines() == 2 && s.tile(1).unwrap().matches() == Some(1)
+        });
+        assert_eq!(source.log().state(), None);
+        // The same file under the same name as when it was not there.
+        assert_eq!(before.0, Source::identity_of(text).unwrap());
+        assert_eq!(before.1, source.to_state().path);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

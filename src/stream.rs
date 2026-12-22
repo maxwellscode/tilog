@@ -5,7 +5,8 @@
 //! command's whole process group right away, so closing a tile or quitting never leaves an
 //! `ssh` or `kubectl` running in the background.
 
-use std::io::{PipeReader, Read};
+use std::io::{ErrorKind, PipeReader, Read};
+use std::os::fd::AsFd;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -283,14 +284,17 @@ fn run_once(
         Ok(child) => child,
         Err(e) => {
             let program = command.get_program().to_string_lossy().into_owned();
-            return Outcome::CannotStart(format!("cannot start {program}: {e}"));
+            return Outcome::CannotStart(match e.kind() {
+                ErrorKind::NotFound => format!("{program} is not installed"),
+                _ => format!("cannot start {program}: {e}"),
+            });
         }
     };
     // `command` still holds our copies of the pipe's write end. Dropping it lets the reader see
     // the end of the output once the child is gone.
     drop(command);
 
-    let stdout: Box<dyn Read + Send> = match merged_reader {
+    let stdout: Box<dyn Output> = match merged_reader {
         Some(reader) => Box::new(reader),
         None => Box::new(child.stdout.take().expect("stdout was piped")),
     };
@@ -421,11 +425,15 @@ fn die_with_us(command: &mut Command) {
 #[cfg(not(target_os = "linux"))]
 fn die_with_us(_: &mut Command) {}
 
+/// The end of a pipe that the output of a command is read from.
+trait Output: Read + AsFd + Send {}
+impl<T: Read + AsFd + Send> Output for T {}
+
 /// Sends every line of the command's output to the screen, until the output ends. Returns the
 /// last line that is not blank (with `merged` output, it may explain a failure), or `None` if
 /// the screen is gone.
 fn forward_output(
-    output: Box<dyn Read + Send>,
+    output: Box<dyn Output>,
     tx: &ScreenSender<TailMsg>,
     merged: bool,
     overlap: &mut Overlap,
@@ -440,7 +448,14 @@ fn forward_output(
         |batch: &mut Batcher, lines: Vec<String>| lines.into_iter().all(|text| batch.push(0, text));
     loop {
         line.clear();
-        match line.read_from(&mut reader) {
+        let read = line.read_from_pipe(&mut reader, |text| {
+            // While lines are held back as possible repeats, this one waits with them. If the
+            // screen is gone, sending the whole line tells.
+            if !overlap.is_checking() {
+                let _ = batch.send(TailMsg::Unfinished { offset: 0, text });
+            }
+        });
+        match read {
             Ok(0) | Err(_) => {
                 let sent = send(&mut batch, overlap.flush());
                 return (sent && batch.flush()).then_some(last_output);
@@ -493,7 +508,7 @@ mod tests {
     fn raw(command: &str) -> CommandSpec {
         match SourceSpec::parse(&format!("cmd:{command}")).unwrap() {
             SourceSpec::Command(spec) => spec,
-            SourceSpec::File(_) | SourceSpec::Merged | SourceSpec::Stdin => unreachable!(),
+            _ => unreachable!(),
         }
     }
 
@@ -502,7 +517,9 @@ mod tests {
         match rx.recv_timeout(WAIT).expect("no message in time") {
             TailMsg::Line { text, .. } => format!("line:{text}"),
             TailMsg::Lines(_) => unreachable!("taken apart by Unbatched"),
+            TailMsg::Unfinished { text, .. } => format!("unfinished:{text}"),
             TailMsg::Rotated => "rotated".to_string(),
+            TailMsg::Status(Status::Waiting) => "waiting".to_string(),
             TailMsg::Status(Status::Connecting) => "connecting".to_string(),
             TailMsg::Status(Status::Connected) => "connected".to_string(),
             TailMsg::Status(Status::Retrying { why, .. }) => format!("retrying:{why}"),
@@ -609,7 +626,7 @@ mod tests {
         // `sh` exists, but the spec below runs a program that doesn't: use a docker-less path.
         let spec = match SourceSpec::parse("docker:x").unwrap() {
             SourceSpec::Command(spec) => spec,
-            SourceSpec::File(_) | SourceSpec::Merged | SourceSpec::Stdin => unreachable!(),
+            _ => unreachable!(),
         };
         // Only meaningful where docker is not installed; there the source must end at once.
         if std::process::Command::new("docker")
@@ -620,7 +637,7 @@ mod tests {
             let (rx, _guard) = spawn(spec, 10);
             let mut rx = Unbatched::new(rx);
             assert_eq!(next(&mut rx), "connecting");
-            assert!(next(&mut rx).starts_with("ended:cannot start docker"));
+            assert!(next(&mut rx).starts_with("ended:docker is not installed"));
         }
     }
 

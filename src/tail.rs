@@ -4,11 +4,11 @@ use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::askpass::Ask;
 use crate::batch::{self, Batcher};
-use crate::line::CappedLine;
+use crate::line::{CappedLine, UNFINISHED_QUIET};
 use anyhow::{Context, Result};
 use notify::{RecursiveMode, Watcher};
 
@@ -34,6 +34,18 @@ pub trait LineSink: Send + 'static {
     /// Return `false` to stop following, e.g. because the receiving UI is gone.
     fn line(&mut self, offset: u64, line: &[u8]) -> bool;
 
+    /// The last line of the file has no line ending, and nothing was added to it for a moment: a
+    /// program that crashed, or one that is still writing it. If more of it comes, this is
+    /// called again, or `line` with the whole of it, for the same `offset`.
+    fn unfinished(&mut self, _offset: u64, _line: &[u8]) -> bool {
+        true
+    }
+
+    /// The file that was waited for is there now (see `may_appear`).
+    fn appeared(&mut self) -> bool {
+        true
+    }
+
     /// The file was truncated, or replaced by a new one (log rotation): reading restarts from
     /// the beginning of what is now there.
     fn reset(&mut self) -> bool;
@@ -53,6 +65,24 @@ pub trait LineSink: Send + 'static {
     }
 }
 
+/// Is `path`, which does not exist, worth waiting for, as `tail -F` does? It is when its folder
+/// is there and it looks like the path of a file. A bare word is more likely a mistyped name
+/// from the config, and a wildcard that matched nothing is no file name.
+pub fn may_appear(path: &str) -> bool {
+    path.contains(['/', '.'])
+        && !path.ends_with('/')
+        && !crate::glob::has_wildcards(path)
+        && folder_of(path).is_dir()
+}
+
+/// The folder `path` is in.
+fn folder_of(path: &str) -> &Path {
+    Path::new(path)
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
 /// Starts a background thread that follows `path` like `tail -f`, from the first byte on,
 /// and feeds every line to `sink`.
 pub fn follow_file(path: &str, sink: impl LineSink) -> Result<()> {
@@ -64,7 +94,11 @@ pub fn follow_file(path: &str, sink: impl LineSink) -> Result<()> {
 pub fn follow_file_from(path: &str, start: u64, sink: impl LineSink) -> Result<()> {
     // Open the file *here*, on the caller's thread, so a bad path is reported
     // as a normal error instead of the thread silently dying.
-    let file = File::open(path).with_context(|| format!("cannot open {path}"))?;
+    // A file that isn't there yet is waited for, by the thread.
+    let file = match File::open(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound && may_appear(path) => None,
+        opened => Some(opened.with_context(|| format!("cannot open {path}"))?),
+    };
 
     // A channel only used as a doorbell: the OS file watcher rings it (sends `()`, a value
     // carrying no data) whenever something changes.
@@ -84,12 +118,8 @@ pub fn follow_file_from(path: &str, start: u64, sink: impl LineSink) -> Result<(
     // Watch the *directory*. A watch on the file itself (inotify on Linux) follows that file
     // when it is renamed, and would never hear of the new file that log rotation puts in its
     // place. Events about other files in the directory only cause a harmless look at ours.
-    let directory = Path::new(path)
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
     if watcher
-        .watch(directory, RecursiveMode::NonRecursive)
+        .watch(folder_of(path), RecursiveMode::NonRecursive)
         .is_err()
     {
         watcher
@@ -107,7 +137,15 @@ pub fn follow_file_from(path: &str, start: u64, sink: impl LineSink) -> Result<(
         // alive until the end of this closure. (`let _ = watcher;` would drop it at once.)
         let _watcher = watcher;
 
-        if let Err(e) = follow(file, &path, start, &mut sink, &wake_rx) {
+        let followed = match file {
+            Some(file) => follow(file, &path, start, &mut sink, &wake_rx),
+            None => match wait_for(&path, &mut sink, &wake_rx) {
+                Ok(Some(file)) => follow(file, &path, 0, &mut sink, &wake_rx),
+                Ok(None) => return, // nobody is waiting any more
+                Err(e) => Err(e),
+            },
+        };
+        if let Err(e) = followed {
             let why = format!("cannot read {}: {e}", path.display());
             crate::diag::log(&why);
             sink.failed(why);
@@ -115,6 +153,29 @@ pub fn follow_file_from(path: &str, start: u64, sink: impl LineSink) -> Result<(
     });
 
     Ok(())
+}
+
+/// Waits until there is a file at `path`, and opens it. `None` if the sink said stop.
+fn wait_for(
+    path: &Path,
+    sink: &mut impl LineSink,
+    wake_rx: &Receiver<()>,
+) -> io::Result<Option<File>> {
+    crate::diag::log(&format!("{} is not there yet: waiting", path.display()));
+    loop {
+        match File::open(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            opened => {
+                let file = opened?;
+                return Ok(sink.appeared().then_some(file));
+            }
+        }
+        if !sink.caught_up() {
+            return Ok(None);
+        }
+        let _ = wake_rx.recv_timeout(FALLBACK_POLL);
+        while wake_rx.try_recv().is_ok() {}
+    }
 }
 
 /// Is `a` the same file as `b`? (Same device and inode. A path can come to point at another file
@@ -142,6 +203,8 @@ fn follow(
     let mut line = CappedLine::new(); // the line currently being assembled
     // Set once the old file has been seen to be replaced and given its last moment.
     let mut grace_given = false;
+    // When the unfinished line at the end of the file last grew, until the sink was told of it.
+    let mut untold_since: Option<Instant> = None;
 
     loop {
         // Adds bytes up to and including '\n' to the line. Returns 0 at end of file.
@@ -149,6 +212,12 @@ fn follow(
         let n = line.read_from(&mut reader)?;
 
         if n == 0 {
+            if untold_since.is_some_and(|since| since.elapsed() >= UNFINISHED_QUIET) {
+                untold_since = None;
+                if !sink.unfinished(line_start, &line.text()) {
+                    return Ok(());
+                }
+            }
             if !sink.caught_up() {
                 return Ok(());
             }
@@ -161,6 +230,7 @@ fn follow(
                     path.display()
                 ));
                 start_over(&mut reader, &mut pos, &mut line_start, &mut line)?;
+                untold_since = None;
                 if !sink.reset() {
                     return Ok(());
                 }
@@ -187,6 +257,7 @@ fn follow(
                         pos = 0;
                         line_start = 0;
                         line.clear();
+                        untold_since = None;
                         grace_given = false;
                         if !sink.reset() {
                             return Ok(());
@@ -199,7 +270,7 @@ fn follow(
 
             // Sleep until the watcher rings the doorbell, or the fallback timeout passes.
             // Unlike `thread::sleep`, this returns immediately when there is news.
-            let timeout = if sink.wants_quick_recheck() {
+            let timeout = if sink.wants_quick_recheck() || untold_since.is_some() {
                 QUICK_POLL
             } else {
                 FALLBACK_POLL
@@ -217,6 +288,7 @@ fn follow(
                     path.display()
                 ));
                 start_over(&mut reader, &mut pos, &mut line_start, &mut line)?;
+                untold_since = None;
                 if !sink.reset() {
                     return Ok(());
                 }
@@ -227,7 +299,8 @@ fn follow(
         pos += n as u64;
         grace_given = false; // the old file is still being written: it is not done yet
 
-        // The writer may be in the middle of a line. Only emit complete lines.
+        // The writer may be in the middle of a line: the rest usually follows at once.
+        untold_since = (!line.is_complete()).then(Instant::now);
         if line.is_complete() {
             let keep_going = sink.line(line_start, &line.text());
             line.clear();
@@ -282,10 +355,14 @@ pub enum TailMsg {
     Line { offset: u64, text: String },
     /// Lines read in one go, each with its offset (see `batch`).
     Lines(Vec<(u64, String)>),
+    /// The newest line as far as it was written: it has no line ending yet. The next line is the
+    /// whole of it.
+    Unfinished { offset: u64, text: String },
     /// The file was truncated or replaced (log rotation). The lines already received stay, but
     /// they no longer come from the file at the path: older lines can't be read from disk.
     Rotated,
-    /// The state of a command source's process (files have none).
+    /// The state of a command source's process, or of a pipe. Of a file only that it is waited
+    /// for, or can't be read.
     Status(Status),
     /// The command asks a question (`ssh` wants a password): to be answered in the tile.
     Ask(Ask),
@@ -296,6 +373,8 @@ pub enum TailMsg {
 pub enum Status {
     Connecting,
     Connected,
+    /// The file does not exist yet. It is read as soon as it does.
+    Waiting,
     /// The command ended and will be started again in `in_secs` seconds.
     Retrying {
         in_secs: u64,
@@ -317,6 +396,15 @@ impl LineSink for MessageSink {
     fn line(&mut self, offset: u64, line: &[u8]) -> bool {
         // Fails only if the receiver was dropped, i.e. the UI has quit.
         self.batch.push(offset, crate::line::lossy(line))
+    }
+
+    fn unfinished(&mut self, offset: u64, line: &[u8]) -> bool {
+        let text = crate::line::lossy(line);
+        self.batch.send(TailMsg::Unfinished { offset, text })
+    }
+
+    fn appeared(&mut self) -> bool {
+        self.batch.send(TailMsg::Status(Status::Connected))
     }
 
     fn reset(&mut self) -> bool {
@@ -384,13 +472,42 @@ mod tests {
         let mut f = OpenOptions::new().append(true).open(&path).unwrap();
         f.write_all(b"c\npart").unwrap();
         assert_eq!(next_line(&mut rx), (4, "c".to_string()));
-        // "part" has no newline yet, so nothing may arrive.
-        assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+        // "part" has no newline yet: once nothing more comes, it is shown as far as it goes.
+        assert!(matches!(
+            rx.recv_timeout(WAIT).unwrap(),
+            TailMsg::Unfinished { offset: 6, text } if text == "part"
+        ));
+        assert!(
+            rx.recv_timeout(Duration::from_millis(500)).is_err(),
+            "told once"
+        );
 
         f.write_all(b"ial\n").unwrap();
         assert_eq!(next_line(&mut rx), (6, "partial".to_string()));
 
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_not_there_yet_is_waited_for() {
+        let dir = std::env::temp_dir().join(format!("tilog-tail-wait-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app.log");
+        let mut rx = Unbatched::new(spawn(path.to_str().unwrap(), 0).unwrap());
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+
+        std::fs::write(&path, "first\n").unwrap();
+        assert!(matches!(
+            rx.recv_timeout(WAIT).unwrap(),
+            TailMsg::Status(Status::Connected)
+        ));
+        assert_eq!(next_line(&mut rx), (0, "first".to_string()));
+
+        // No folder, a bare word (a mistyped name) and a wildcard are not waited for.
+        for hopeless in ["no-such-folder/app.log", "prdo", "*.log", "logs/"] {
+            assert!(spawn(hopeless, 0).is_err(), "{hopeless}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -459,6 +576,7 @@ mod tests {
         {
             TailMsg::Line { text, .. } => format!("line:{text}"),
             TailMsg::Lines(_) => unreachable!("taken apart by Unbatched"),
+            TailMsg::Unfinished { text, .. } => format!("unfinished:{text}"),
             TailMsg::Rotated => "rotated".to_string(),
             TailMsg::Status(_) => "status".to_string(),
             TailMsg::Ask(_) => "ask".to_string(),

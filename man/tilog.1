@@ -31,9 +31,19 @@ a growing delay, and only what was missed is asked for.
 .TP
 .I path
 A file. It is opened at its end, so a file of any size opens at once, and followed. Older lines
-are read when scrolling up. Log rotation (a renamed or truncated file) is followed. A path
-ending in \fB.gz\fR is unpacked with
-.BR gzip (1).
+are read when scrolling up. Log rotation (a renamed or truncated file) is followed. A last
+line without a line ending is shown as far as it was written. A file that does not exist yet is
+waited for, if its folder exists and the path has a \fB/\fR or a \fB.\fR in it (a bare word is
+taken for a mistyped name). A path ending in \fB.gz\fR, \fB.xz\fR, \fB.zst\fR or \fB.bz2\fR
+is unpacked with
+.BR gzip (1),
+.BR xz (1),
+.BR zstd (1)
+or
+.BR bzip2 (1),
+which must be installed. A named pipe and the one of \fB<(\fIcommand\fB)\fR are read like
+standard input. Of a compressed file or a pipe the newest 10,000 lines are kept; the title says
+when there were more.
 .TP
 .B \-
 Standard input. This is the default when something is piped in and no other source is given.
@@ -82,13 +92,14 @@ Draw no screen: read the whole log once and print a summary, for the weekly look
 wrong. It says how many lines there were and their first and last time, how many warnings,
 and the errors by kind (as \fB:errors\fR groups them), each with its count and its first and
 last time, the most frequent first. Only counts are kept, never the lines, so a log of any size
-is read to the end with little memory. \fISOURCE\fR is a file, a \fB.gz\fR file, an \fBssh:\fR,
+is read to the end with little memory. \fISOURCE\fR is a file, a compressed file, an \fBssh:\fR,
 \fBdocker:\fR or \fBkube:\fR source, or a name from the config. Over ssh it runs \fBcat\fR (and
 \fBgzip \-dcf\fR for rotated files) on the host, and ssh may ask for a password as usual.
 .TP
 \fB\-\-rotated\fR \fIN\fR
 Read the \fIN\fR older files of a log rotated by logrotate first, the
-oldest first: \fBapp.log.\fIN\fR or \fBapp.log.\fIN\fB.gz\fR down to \fBapp.log.1\fR, then
+oldest first: \fBapp.log.\fIN\fR or \fBapp.log.\fIN\fB.gz\fR (or \fB.xz\fR, \fB.zst\fR, \fB.bz2\fR) down to
+\fBapp.log.1\fR, then
 \fBapp.log\fR. Files that are not there are skipped. On the screen, each source given
 reads them as \fB:rotated\fR does; with \fB\-\-report\fR, all of them are read.
 .TP

@@ -38,11 +38,12 @@ impl Source {
     fn filter_tile(&self, filter: Filter) -> Result<Tile> {
         Ok(match &self.spec {
             SourceSpec::File(path) => Tile::filtered(path, filter, self.group.clone())?,
-            // A command (or a merged timeline) has no file to scan: the filter starts from the
+            // A command (or a pipe, or a merged timeline) has no file to scan: the filter starts from the
             // lines in memory.
-            SourceSpec::Command(_) | SourceSpec::Stdin | SourceSpec::Merged => {
-                Tile::stream_filtered(filter, self.group.clone(), &self.log)
-            }
+            SourceSpec::Command(_)
+            | SourceSpec::Stdin
+            | SourceSpec::Pipe(_)
+            | SourceSpec::Merged => Tile::stream_filtered(filter, self.group.clone(), &self.log),
         })
     }
 

@@ -42,6 +42,21 @@ impl EntryIndex {
         self.total_rows += u64::from(lines);
     }
 
+    /// Takes the last entry away again.
+    pub fn pop(&mut self) {
+        let Some(index) = self.len().checked_sub(1) else {
+            return;
+        };
+        self.total_rows -= self.rows_of(index);
+        self.offsets.pop();
+        if self.lines.pop() == Some(TALL) {
+            self.tall.pop();
+        }
+        if index.is_multiple_of(STRIDE) {
+            self.strides.pop();
+        }
+    }
+
     pub fn clear(&mut self) {
         *self = Self::default();
     }
@@ -154,6 +169,21 @@ mod tests {
         assert_eq!(index.begun_by(1), 2);
         assert_eq!(index.begun_by(3), 2, "row 3 is inside entry 1");
         assert_eq!(index.begun_by(4), 3);
+    }
+
+    #[test]
+    fn the_last_entry_can_be_taken_away() {
+        let mut index = index_of(&[1; STRIDE]);
+        index.push(1, 70_000);
+        index.pop();
+        index.push(2, 3);
+        assert_eq!((index.len(), index.rows_of(STRIDE)), (STRIDE + 1, 3));
+        assert_eq!(index.first_row(STRIDE), STRIDE as u64);
+        assert_eq!(index.total_rows(), STRIDE as u64 + 3);
+        for _ in 0..STRIDE + 2 {
+            index.pop();
+        }
+        assert_eq!((index.len(), index.total_rows()), (0, 0));
     }
 
     #[test]

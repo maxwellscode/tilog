@@ -36,6 +36,8 @@ const MAX_MATCHES: usize = 4_000_000;
 pub enum ScanMsg {
     /// Matching entries, in file order: where each starts (byte offset) and how many lines it has.
     Matches(Vec<(u64, u32)>),
+    /// The last entry was a line that was not finished, and now it is: what it really is follows.
+    TakeBack,
     /// The file was truncated: forget all entries, a new scan starts.
     Reset,
     /// The scanner has read to the end of the file (and keeps following it).
@@ -50,6 +52,17 @@ struct Pending {
     lines: u32,
 }
 
+/// What became of a last line without a line ending.
+#[derive(Clone, Copy, PartialEq)]
+enum Unfinished {
+    /// It starts at this offset and is the last line of an entry that was reported. The entry
+    /// is read back from the file, so it shows the whole line once it is written.
+    InEntry(u64),
+    /// It was reported as an entry of its own. That is taken back once it is finished, because
+    /// the whole line may not match, or be the start of a longer entry.
+    Alone,
+}
+
 /// Runs on the scanner thread: cuts the file into entries, tests each entry against the filter,
 /// and reports the ones that match.
 struct FilterSink {
@@ -60,6 +73,8 @@ struct FilterSink {
     state: EntryMatch,
     /// When an end of file was first reached while an entry was pending.
     held_since: Option<Instant>,
+    /// The unfinished line at the end of the file, if it was looked at already.
+    unfinished: Option<Unfinished>,
     /// Entries reported so far, and the most that are (see `MAX_MATCHES`).
     reported: usize,
     limit: usize,
@@ -75,6 +90,9 @@ impl FilterSink {
         let Some(entry) = self.pending.take() else {
             return true;
         };
+        if !self.take_back() {
+            return false;
+        }
         if self.state.is_match() {
             if self.reported >= self.limit {
                 // Over the limit: say so once, keep nothing more.
@@ -88,6 +106,16 @@ impl FilterSink {
             }
         }
         true
+    }
+
+    /// Takes back the unfinished line reported as an entry, if there is one.
+    fn take_back(&mut self) -> bool {
+        if self.unfinished != Some(Unfinished::Alone) {
+            return true;
+        }
+        self.unfinished = None;
+        self.reported -= 1;
+        self.flush() && self.tx.send(ScanMsg::TakeBack).is_ok()
     }
 
     fn flush(&mut self) -> bool {
@@ -105,6 +133,10 @@ impl FilterSink {
 impl LineSink for FilterSink {
     fn line(&mut self, offset: u64, line: &[u8]) -> bool {
         self.held_since = None;
+        if self.unfinished == Some(Unfinished::InEntry(offset)) {
+            self.unfinished = None;
+            return true; // it is shown already
+        }
 
         // A line either starts a new entry (completing the previous one) or continues it.
         // A continuation line with no entry before it (right after a flush, or at the start
@@ -123,7 +155,40 @@ impl LineSink for FilterSink {
         true
     }
 
+    fn unfinished(&mut self, offset: u64, line: &[u8]) -> bool {
+        if self.unfinished == Some(Unfinished::InEntry(offset)) {
+            return true;
+        }
+        // Nothing was written for a moment, so the entry before it is complete, with this line
+        // if it belongs to it.
+        if !self.rule.starts_entry(line)
+            && let Some(entry) = &mut self.pending
+        {
+            entry.lines = entry.lines.saturating_add(1);
+            self.state.feed(&self.filter, line);
+            let before = self.reported;
+            let sent = self.finish_entry() && self.flush();
+            if self.reported > before {
+                self.unfinished = Some(Unfinished::InEntry(offset));
+            }
+            return sent;
+        }
+        if !self.finish_entry() || !self.take_back() {
+            return false;
+        }
+        self.pending = Some(Pending { offset, lines: 1 });
+        self.state.clear();
+        self.state.feed(&self.filter, line);
+        let before = self.reported;
+        let sent = self.finish_entry() && self.flush();
+        if self.reported > before {
+            self.unfinished = Some(Unfinished::Alone);
+        }
+        sent
+    }
+
     fn reset(&mut self) -> bool {
+        self.unfinished = None;
         self.pending = None;
         self.held_since = None;
         self.batch.clear();
@@ -196,6 +261,7 @@ impl FilterView {
             filter: filter.clone(),
             rule,
             pending: None,
+            unfinished: None,
             held_since: None,
             batch: Vec::new(),
             reported: 0,
@@ -243,6 +309,13 @@ impl FilterView {
                     taken += 1;
                     for (offset, lines) in found {
                         self.entries.push(offset, lines);
+                    }
+                }
+                Ok(ScanMsg::TakeBack) => {
+                    taken += 1;
+                    self.entries.pop();
+                    if self.current == Some(self.entries.len()) {
+                        self.current = None;
                     }
                 }
                 Ok(ScanMsg::Reset) => {
@@ -445,6 +518,53 @@ mod tests {
         assert_eq!(view.range(1, 10), ["SEVERE d", "SEVERE f"]);
         assert_eq!(view.range(99, 10), Vec::<String>::new());
 
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn an_unfinished_last_line_is_matched_and_looked_at_again_when_it_is_whole() {
+        let path = temp_log("unfinished", "INFO a\nSEVERE b\n\tat x.Foo\nSEVERE c");
+        let append = |text: &str| {
+            let mut f = OpenOptions::new().append(true).open(&path).unwrap();
+            f.write_all(text.as_bytes()).unwrap();
+        };
+        let mut view = start(&path, "SEVERE", GroupRule::Auto);
+        pump_until(&mut view, |v| v.len() == 2 && !v.is_scanning());
+        assert_eq!(view.range(0, 9), ["SEVERE b", "\tat x.Foo", "SEVERE c"]);
+
+        // Finished, and more follows: still one entry, now a longer one.
+        append("rash\n\tat y.Bar\n");
+        pump_until(&mut view, |v| v.end_seq() == 4);
+        assert_eq!(view.len(), 2);
+        assert_eq!(view.range(2, 9), ["SEVERE crash", "\tat y.Bar"]);
+
+        // An entry can end in the unfinished line, which is then not counted twice.
+        append("SEVERE d\n\tat z.S");
+        pump_until(&mut view, |v| v.len() == 3);
+        assert_eq!(view.range(4, 9), ["SEVERE d", "\tat z.S"]);
+        append("EVERE\nINFO e\n");
+        std::thread::sleep(Duration::from_millis(500));
+        pump_until(&mut view, |v| !v.is_scanning());
+        view.pump();
+        assert_eq!(view.range(4, 9), ["SEVERE d", "\tat z.SEVERE"]);
+
+        // What matched as a part, but not as a whole, is taken back.
+        let excluding = Filter::from_specs(&[crate::filter::FilterSpec {
+            pattern: "healthy".into(),
+            regex: false,
+            ignore_case: false,
+            exclude: true,
+        }])
+        .unwrap();
+        std::fs::write(&path, "INFO a\nINFO he").unwrap();
+        let mut view =
+            FilterView::start(path.to_str().unwrap(), excluding, GroupRule::Off).unwrap();
+        pump_until(&mut view, |v| v.len() == 2);
+        append("althy\nINFO z\n");
+        pump_until(&mut view, |v| {
+            v.range(0, 9).last().is_some_and(|l| l == "INFO z")
+        });
+        assert_eq!(view.range(0, 9), ["INFO a", "INFO z"]);
         std::fs::remove_file(&path).unwrap();
     }
 

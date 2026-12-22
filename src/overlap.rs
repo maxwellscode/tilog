@@ -29,6 +29,11 @@ impl Overlap {
         self.held = Some((Vec::new(), Vec::new()));
     }
 
+    /// Are lines being compared, and held back, after a reconnect?
+    pub fn is_checking(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// Takes in a line from the command and returns the lines to show now (in order): none
     /// while it may still be a repeat, then either nothing (it was) or all that was held back.
     pub fn take(&mut self, line: String) -> Vec<String> {

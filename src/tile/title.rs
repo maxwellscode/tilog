@@ -28,6 +28,7 @@ impl TileRef<'_> {
                 // Older lines exist on disk. Scrolling up loads them, up to a limit.
                 let more = match (self.log.lines().has_older(), self.log.history_is_full()) {
                     _ if window.is_some() => " · G = back to the live end",
+                    _ if self.log.has_lost_its_start() => " · older lines dropped",
                     (false, _) => "",
                     (true, false) => " · more above (scroll up)",
                     (true, true) => " · history limit (use & to filter)",

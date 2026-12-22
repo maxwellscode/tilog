@@ -94,7 +94,7 @@ pub(super) fn remote_rotated_command(path: &str, older: u32, lines: usize) -> St
 
 /// A shell script that prints the `rotated` older files of a log rotated by logrotate, the
 /// oldest first (`app.log.7.gz` ... `app.log.1`, each plain or compressed: `gzip -dcf` passes
-/// plain text through), then runs `then` for the log itself. Files that aren't there are
+/// plain text through, and the others go by their ending), then runs `then` for the log itself. Files that aren't there are
 /// skipped.
 pub fn rotated_script(path: &str, rotated: u32, then: &str) -> String {
     if rotated == 0 {
@@ -106,8 +106,11 @@ pub fn rotated_script(path: &str, rotated: u32, then: &str) -> String {
 /// The loop that prints the `older` rotated files of `path`, the oldest first.
 fn rotated_loop(path: &str, older: u32) -> String {
     format!(
-        "p={}; n={older}; while [ \"$n\" -gt 0 ]; do for f in \"$p.$n\" \"$p.$n.gz\"; do \
-         if [ -f \"$f\" ]; then gzip -dcf -- \"$f\"; fi; done; n=$((n-1)); done",
+        "p={}; n={older}; while [ \"$n\" -gt 0 ]; do \
+         for f in \"$p.$n\" \"$p.$n.gz\" \"$p.$n.xz\" \"$p.$n.zst\" \"$p.$n.bz2\"; do \
+         if [ -f \"$f\" ]; then case \"$f\" in \
+         *.xz) xz -dc -- \"$f\";; *.zst) zstd -dc -- \"$f\";; *.bz2) bzip2 -dc -- \"$f\";; \
+         *) gzip -dcf -- \"$f\";; esac; fi; done; n=$((n-1)); done",
         shell_quote(path)
     )
 }

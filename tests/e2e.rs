@@ -336,7 +336,7 @@ fn output_into_a_pipe_is_refused_with_a_plain_message() {
 #[test]
 fn a_missing_file_is_refused_before_the_screen_is_drawn() {
     let scratch = Scratch::new("missing");
-    let mut tilog = Tilog::start(&scratch, &["no-such.log"]);
+    let mut tilog = Tilog::start(&scratch, &["no-such-folder/no-such.log"]);
     assert_eq!(tilog.wait_exit().code(), Some(1));
     // The reader thread may still be taking in the last bytes.
     thread::sleep(Duration::from_millis(200));
