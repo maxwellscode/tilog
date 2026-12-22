@@ -9,7 +9,7 @@ use crate::tile::{Drawn, Tile};
 use ratatui::Frame;
 use ratatui::layout::Margin;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
 use ratatui::text::Span;
 use ratatui::widgets::Block;
@@ -172,6 +172,13 @@ impl App {
             };
             Span::styled(" paused ", paused)
         };
+        // The label sits on the border, and the dim of an unselected tile's border would fade
+        // it into its own reverse video; it stays as clear as on the selected tile.
+        let mode = if self.no_color {
+            mode.patch_style(Style::new().not_dim())
+        } else {
+            mode
+        };
         // Which tile is selected is also shown without color: bold border against a dim one.
         let border = if selected {
             if self.no_color {
@@ -190,6 +197,10 @@ impl App {
             .border_style(border)
     }
 }
+
+/// The thumb of a scrollbar: white, and not the dim of an unselected tile's border it sits on,
+/// which would hide it without color.
+const THUMB: Style = Style::new().fg(Color::White).remove_modifier(Modifier::DIM);
 
 /// Scrollbars sit on the border, so they cost no space. They only appear when the content
 /// doesn't fit, and only the thumb is drawn, in plain white so it stands out from the border:
@@ -213,7 +224,7 @@ fn render_scrollbars(
             .track_symbol(None)
             .end_symbol(None)
             .thumb_symbol("┃")
-            .thumb_style(Style::new().fg(Color::White));
+            .thumb_style(THUMB);
         let inside = area.inner(Margin {
             vertical: 1,
             horizontal: 0,
@@ -229,7 +240,7 @@ fn render_scrollbars(
             .track_symbol(None)
             .end_symbol(None)
             .thumb_symbol("━")
-            .thumb_style(Style::new().fg(Color::White));
+            .thumb_style(THUMB);
         let inside = area.inner(Margin {
             vertical: 0,
             horizontal: 1,

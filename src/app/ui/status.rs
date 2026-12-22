@@ -158,6 +158,10 @@ impl App {
                 let question = "save current session? (y/n, Esc cancels)";
                 Span::from(ellipsize_end(question, room)).yellow().bold()
             }
+            // Without color, bold is what tells an error from what happened.
+            Some(notice) if notice.is_error && self.no_color => {
+                Span::from(ellipsize_end(&notice.text, room)).bold()
+            }
             Some(notice) if notice.is_error => Span::from(ellipsize_end(&notice.text, room)).red(),
             Some(notice) => Span::from(ellipsize_end(&notice.text, room)).green(),
             None => {

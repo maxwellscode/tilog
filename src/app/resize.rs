@@ -195,9 +195,10 @@ impl App {
     /// that it can be grabbed. Only the frame characters change, not the titles on them.
     pub(super) fn paint_border(&self, frame: &mut Frame, areas: &Areas) {
         let lines = self.resize_lines();
-        // Without color, reverse video shows it as clearly.
+        // Without color: a bright line (bold, and not the dim of an unselected tile's border),
+        // as the blue one is with color. Reverse video would turn the line into a bar.
         let style = if self.no_color {
-            Style::new().reversed()
+            Style::new().bold().not_dim()
         } else {
             style::GRABBED_LINE
         };

@@ -122,14 +122,13 @@ impl App {
         };
         let lines = self.markers_box_lines();
         let list = self.markers_list(frame.area(), &lines);
-        let width = usize::from(list.area.width.saturating_sub(BORDER_ROWS));
         let mut text = Vec::new();
         for (row, line) in lines {
             let Some(row) = row else {
                 text.push(Line::from(format!(" {line}")).dark_gray());
                 continue;
             };
-            let line = Line::from(format!(" {line:<width$}", width = width - 1));
+            let line = Line::from(format!(" {line}"));
             let removing = match markers_box.removing {
                 Some(Removing::All) => true,
                 Some(Removing::One(removed)) => removed == row,

@@ -128,8 +128,17 @@ impl ListBox {
         header: Vec<Line<'static>>,
         lines: Vec<Line<'static>>,
     ) {
+        // Each line is as wide as the box, so a highlight reaches its right edge.
+        let width = usize::from(self.area.width.saturating_sub(BORDER_ROWS));
+        let padded = lines.into_iter().map(|mut line| {
+            let room = width.saturating_sub(line.width());
+            if room > 0 {
+                line.push_span(" ".repeat(room));
+            }
+            line
+        });
         let mut text = header;
-        text.extend(lines.into_iter().skip(self.top).take(self.visible));
+        text.extend(padded.skip(self.top).take(self.visible));
         let block = Block::bordered()
             .title(title)
             .title_bottom(Line::from(keys.to_string()).dark_gray())
