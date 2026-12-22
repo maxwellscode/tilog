@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use super::shell::{
-    older_lines_script, remote_rotated_command, remote_run_command, remote_tail_command,
-    rotated_script, shell_quote, ssh_argv,
+    compressed_argv, older_lines_script, remote_rotated_command, remote_run_command,
+    remote_tail_command, rotated_script, shell_quote, ssh_argv,
 };
 use super::{CommandSpec, Kind};
 
@@ -76,7 +76,9 @@ impl CommandSpec {
                 argv
             }
             Kind::Raw { command, .. } => words(&["sh", "-c", command]),
-            Kind::Compressed { path, tool } => words(&[tool, "-dc", "--", path]),
+            Kind::Compressed { host, path, tool } => {
+                compressed_argv(host.as_deref(), path, tool, asking)
+            }
             // After a reconnect, only what is new: the older files were read the first time.
             Kind::Rotated {
                 host: Some(host),
@@ -145,7 +147,9 @@ impl CommandSpec {
                 argv.push(pod.clone());
                 argv
             }
-            Kind::Compressed { path, tool } => words(&[tool, "-dc", "--", path]),
+            Kind::Compressed { host, path, tool } => {
+                compressed_argv(host.as_deref(), path, tool, asking)
+            }
             Kind::Rotated { host, path, older } => {
                 let rotated = if rotated > 0 { rotated } else { *older };
                 let script =

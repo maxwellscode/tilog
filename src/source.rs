@@ -100,7 +100,7 @@ impl Source {
             SourceSpec::Pipe(path) => (Log::pipe(path, MAX_LINES)?, file_name(path)),
             SourceSpec::Command(command) => {
                 // A missing compressed file is reported now, like a missing plain one.
-                if let Some(path) = command.compressed_path().or(command.local_path()) {
+                if let Some(path) = command.local_path() {
                     fs::metadata(path).with_context(|| format!("cannot open {path}"))?;
                 }
                 (Log::command(command.clone(), MAX_LINES), command.name())

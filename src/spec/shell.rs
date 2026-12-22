@@ -96,6 +96,41 @@ fn follow_script(path: &str, lines: usize) -> String {
     )
 }
 
+/// Unpacks the compressed file `path` with `tool`. One on another `host` comes over ssh as it is
+/// and is unpacked here: less to send, and nothing for the host to do or to have installed.
+///
+/// A pipeline ends with the status of its last command, but a login that was refused is known
+/// by the status and the words of ssh. So ssh's status goes around the pipeline, through
+/// descriptor 3, and the tool says nothing itself: it would complain about a file cut short.
+pub(super) fn compressed_argv(
+    host: Option<&str>,
+    path: &str,
+    tool: &str,
+    asking: bool,
+) -> Vec<String> {
+    let Some(host) = host else {
+        return [tool, "-dc", "--", path].map(str::to_string).to_vec();
+    };
+    let cat = format!(
+        "sh -c {}",
+        shell_quote(&format!("cat -- {}", shell_quote(path)))
+    );
+    let ssh: Vec<String> = ssh_argv(host, asking, cat)
+        .iter()
+        .skip(1) // `ssh` itself
+        .map(|word| shell_quote(word))
+        .collect();
+    let script = format!(
+        "command -v {tool} >/dev/null || {{ echo '{tool} is not installed' >&2; exit 127; }}; \
+         exec 4>&1; ended=$( {{ {{ ssh {} 3>&- 4>&-; echo $? >&3; }} | \
+         {tool} -dc 2>/dev/null >&4 3>&- 4>&- || echo bad >&3; }} 3>&1 ); \
+         case $ended in 0) ;; 0*|bad*) echo '{tool} cannot unpack it' >&2; exit 1;; \
+         *) exit ${{ended%%[!0-9]*}};; esac",
+        ssh.join(" ")
+    );
+    ["sh", "-c", &script].map(str::to_string).to_vec()
+}
+
 /// The first part of following a rotated log: if the log has fewer than `lines` lines, the
 /// last lines of its older files make up the rest. Ends with `;`, for what follows it.
 pub(super) fn older_lines_script(path: &str, older: u32, lines: usize) -> String {

@@ -63,8 +63,10 @@ enum Kind {
         inner: Box<Kind>,
     },
     /// A compressed log (`app.log.2.gz`), read with the `tool` for it, as `gzip -dc`. It has an
-    /// end: it is not followed and not restarted.
+    /// end: it is not followed and not restarted. One on another `host` is sent over ssh as it
+    /// is and unpacked here, so the host does no more than `cat` it.
     Compressed {
+        host: Option<String>,
         path: String,
         tool: &'static str,
     },
@@ -177,7 +179,11 @@ fn file_or_compressed(path: &str) -> SourceSpec {
     let path = path.to_string();
     match compression(&path) {
         Some((_, tool)) => SourceSpec::Command(CommandSpec {
-            kind: Kind::Compressed { path, tool },
+            kind: Kind::Compressed {
+                host: None,
+                path,
+                tool,
+            },
         }),
         None => SourceSpec::File(path),
     }
@@ -229,9 +235,14 @@ fn parse_ssh(rest: &str) -> Result<Kind> {
             inner: Box::new(inner),
         });
     }
-    Ok(Kind::Ssh {
-        host,
-        path: path.to_string(),
+    let path = path.to_string();
+    Ok(match compression(&path) {
+        Some((_, tool)) => Kind::Compressed {
+            host: Some(host),
+            path,
+            tool,
+        },
+        None => Kind::Ssh { host, path },
     })
 }
 
@@ -309,8 +320,7 @@ impl CommandSpec {
                 .next()
                 .unwrap_or("command")
                 .to_string(),
-            Kind::Compressed { path, .. } => path.rsplit('/').next().unwrap_or(path).to_string(),
-            Kind::Rotated { host, path, .. } => {
+            Kind::Compressed { host, path, .. } | Kind::Rotated { host, path, .. } => {
                 let file = path
                     .rsplit('/')
                     .next()
@@ -348,22 +358,21 @@ impl CommandSpec {
                 format!("kube:{}", parts.join("/"))
             }
             Kind::Raw { command, .. } => format!("cmd:{command}"),
-            Kind::Compressed { path, .. } => path.clone(),
-            Kind::Rotated {
-                host: Some(host),
-                path,
-                ..
-            } => format!("ssh:{host}:{path}"),
-            Kind::Rotated {
-                host: None, path, ..
-            } => path.clone(),
+            Kind::Compressed { host, path, .. } | Kind::Rotated { host, path, .. } => match host {
+                Some(host) => format!("ssh:{host}:{path}"),
+                None => path.clone(),
+            },
         }
     }
 
-    /// The local file a rotated log follows, to tell whether it is open already.
+    /// The local file that is read, compressed or rotated, to tell whether it is there and
+    /// whether it is open already.
     pub fn local_path(&self) -> Option<&str> {
         match &self.kind {
             Kind::Rotated {
+                host: None, path, ..
+            }
+            | Kind::Compressed {
                 host: None, path, ..
             } => Some(path),
             _ => None,
@@ -385,17 +394,14 @@ impl CommandSpec {
     pub fn ssh_host(&self) -> Option<&str> {
         match &self.kind {
             Kind::Ssh { host, .. } | Kind::Remote { host, .. } => Some(host),
-            Kind::Rotated { host, .. } => host.as_deref(),
+            Kind::Rotated { host, .. } | Kind::Compressed { host, .. } => host.as_deref(),
             _ => None,
         }
     }
 
-    /// The path of the compressed file, if this reads one.
-    pub fn compressed_path(&self) -> Option<&str> {
-        match &self.kind {
-            Kind::Compressed { path, .. } => Some(path),
-            _ => None,
-        }
+    /// Reads a compressed file, here or on another host.
+    pub fn is_compressed(&self) -> bool {
+        matches!(self.kind, Kind::Compressed { .. })
     }
 
     /// Keep the command's stdin open (and empty) while it runs. See `remote_tail_command`.
@@ -740,7 +746,8 @@ mod tests {
             ["gzip", "-dc", "--", "/var/log/app.log.2.GZ"]
         );
         assert_eq!(spec.name(), "app.log.2.GZ");
-        assert_eq!(spec.compressed_path(), Some("/var/log/app.log.2.GZ"));
+        assert!(spec.is_compressed());
+        assert_eq!(spec.local_path(), Some("/var/log/app.log.2.GZ"));
         // It has an end, so it is not restarted when it finishes, and the explanation of a
         // failure (not in gzip format) is among its output.
         assert_eq!(spec.restart(), Restart::Never);
@@ -882,6 +889,89 @@ mod tests {
         // With questions allowed, ssh may ask: the same options otherwise.
         let asking = command("ssh:web1:docker:api").argv_with(500, None, true);
         assert_eq!(&asking[..4], ["ssh", "-T", "-o", "BatchMode=no"]);
+    }
+
+    /// `ssh` is a stand-in: what it prints and how it ends is given, as a script.
+    #[test]
+    fn a_compressed_file_on_another_host_is_unpacked_here() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let dir = std::env::temp_dir().join(format!("tilog-remote-gz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let packed = dir.join("it's old.log.gz");
+        let mut gzip = Command::new("gzip")
+            .stdin(Stdio::piped())
+            .stdout(std::fs::File::create(&packed).unwrap())
+            .spawn()
+            .unwrap();
+        gzip.stdin
+            .take()
+            .unwrap()
+            .write_all(
+                b"a
+b
+",
+            )
+            .unwrap();
+        assert!(gzip.wait().unwrap().success());
+
+        let text = format!("ssh:pi:{}", packed.display());
+        let spec = command(&text);
+        assert_eq!(spec.name(), "pi:it's old.log.gz");
+        assert_eq!(spec.describe(), text);
+        assert_eq!((spec.ssh_host(), spec.local_path()), (Some("pi"), None));
+        assert!(spec.is_compressed() && spec.merges_stderr());
+        assert_eq!(spec.restart(), Restart::Never);
+        assert_eq!(spec.argv(10, None), spec.read_all_argv(0, false).unwrap());
+
+        let run = |ssh: &str| {
+            let argv = spec.argv(10, None);
+            // A function comes before a program of the same name.
+            let script = format!(
+                "ssh() ( {ssh} )
+{}",
+                argv[2]
+            );
+            let out = Command::new("sh").args(["-c", &script]).output().unwrap();
+            (
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+                out.status.code().unwrap(),
+            )
+        };
+        // The host runs what it is asked to: `cat`, and nothing that unpacks.
+        let host = r#"for a; do last=$a; done; gzip() { exit 9; }; eval "$last""#;
+        assert_eq!(
+            run(host),
+            (
+                "a
+b
+"
+                .into(),
+                String::new(),
+                0
+            )
+        );
+        // What ssh or the host says comes through alone, with its status: a refused login is
+        // known by both.
+        assert_eq!(
+            run("echo 'pi: Permission denied (publickey).' >&2; exit 255"),
+            (
+                String::new(),
+                "pi: Permission denied (publickey).\n".into(),
+                255
+            )
+        );
+        // Damaged from the start, or cut off.
+        for ssh in ["echo plain text", &format!("{host} | head -c 12")] {
+            let (_, why, code) = run(ssh);
+            assert_eq!(
+                (why.as_str(), code),
+                ("gzip cannot unpack it\n", 1),
+                "{ssh}"
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -10,7 +10,7 @@ The first public version.
 ### Added
 
 - Sources: files, standard input (`kubectl logs -f pod | tilog`), `ssh:host:/path`, `docker:name`,
-  `kube:pod`, `cmd:...`, compressed files (`.gz`, `.xz`, `.zst`, `.bz2`),
+  `kube:pod`, `cmd:...`, compressed files (`.gz`, `.xz`, `.zst`, `.bz2`; over ssh too, unpacked here),
   named pipes and `<(command)`, and docker or kubectl on another host over ssh
   (`ssh:host:docker:name`), or any command there (`ssh:host:cmd:journalctl -f`).
   A command's standard error is shown with its output. Named sources in `~/.config/tilog/config.toml`.

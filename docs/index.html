@@ -103,7 +103,7 @@ tilog docker:api kube:prod/web-0             <span class="c"># containers and po
 tilog ssh:web1:docker:api                    <span class="c"># docker on another host</span>
 tilog ssh:web1:cmd:'journalctl -fu app'      <span class="c"># any command on another host</span>
 kubectl logs -f web-0 | tilog                <span class="c"># anything piped in</span>
-tilog app.log.2.gz                           <span class="c"># compressed: .gz .xz .zst .bz2</span></pre>
+tilog app.log.2.gz                           <span class="c"># compressed: .gz .xz .zst .bz2, also over ssh</span></pre>
 
   <div class="figure">
     <img class="shot" src="screenshot-filter.png" width="2192" height="1314"

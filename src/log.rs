@@ -108,7 +108,7 @@ impl Log {
     /// Runs a command (ssh, docker, kubectl, ...), keeps its newest `capacity` lines, and
     /// restarts it when it drops.
     pub fn command(spec: CommandSpec, capacity: usize) -> Self {
-        let from_start = spec.compressed_path().is_some();
+        let from_start = spec.is_compressed();
         let (rx, guard) = stream::spawn(spec, capacity);
         let feed = Feed::Reader {
             path: None,
