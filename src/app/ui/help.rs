@@ -161,7 +161,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "mouse",
-                "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); double click copies a line with its stack trace; wheel scrolls",
+                "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); double click copies a line with its stack trace; wheel scrolls, with Shift sideways",
             ),
         ],
     ),

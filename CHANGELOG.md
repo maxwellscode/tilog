@@ -94,6 +94,11 @@ The first public version.
   looks for, its matches and whether it reads the whole log. As in the sources box: Enter focuses
   one in its tab, `a` adds one, `e` changes what it looks for in its place, `d d` closes it and `J`/`K` move
   it.
+- The wheel with Shift scrolls the errors box sideways, as it does a tile; `?` and the man page
+  say so.
+- Without color (`NO_COLOR`): the follow / paused label and the scrollbar of an unselected tile
+  are no longer dimmed into unreadability, a line grabbed for resizing is bright instead of a
+  reverse video bar, and an error on the status line is bold.
 - The prompt edits as a shell does: Ctrl+W (or Alt+Backspace) deletes back to the last `/` or
   space, Ctrl+U and Ctrl+K to the start and the end, Ctrl+A/Ctrl+E and Home/End move there.
 - `:load` and `:save` take a file anywhere as well as a name (`:load ops/deploy-watch.toml`), so

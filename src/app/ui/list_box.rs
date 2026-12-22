@@ -11,7 +11,7 @@
 //! ```
 
 use crate::app::BORDER_ROWS;
-use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Style, Stylize};
@@ -100,9 +100,12 @@ impl ListBox {
         (line < self.lines).then_some(line)
     }
 
-    /// What `mouse` asks of the box.
+    /// What `mouse` asks of the box. The wheel with Shift goes sideways, as in a tile.
     pub fn mouse(&self, mouse: MouseEvent) -> ListMouse {
+        let shift = mouse.modifiers.contains(KeyModifiers::SHIFT);
         match mouse.kind {
+            MouseEventKind::ScrollDown if shift => ListMouse::Right,
+            MouseEventKind::ScrollUp if shift => ListMouse::Left,
             MouseEventKind::ScrollDown => ListMouse::Down,
             MouseEventKind::ScrollUp => ListMouse::Up,
             MouseEventKind::ScrollLeft => ListMouse::Left,
@@ -163,7 +166,6 @@ pub(in crate::app) fn row(line: Line<'static>, highlighted: bool, closing: bool)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::KeyModifiers;
 
     const SCREEN: Rect = Rect::new(0, 0, 100, 30);
 
@@ -205,5 +207,22 @@ mod tests {
         assert_eq!(click(40, list.area.y + 1), ListMouse::Nothing, "the header");
         assert_eq!(click(list.area.x, first), ListMouse::Nothing, "the border");
         assert_eq!(click(5, 5), ListMouse::Outside);
+    }
+
+    #[test]
+    fn the_wheel_with_shift_goes_sideways() {
+        let list = ListBox::place(SCREEN, 60, 1, 100, 0, 0);
+        let wheel = |kind, modifiers| {
+            list.mouse(MouseEvent {
+                kind,
+                column: 40,
+                row: 15,
+                modifiers,
+            })
+        };
+        let (down, up) = (MouseEventKind::ScrollDown, MouseEventKind::ScrollUp);
+        assert_eq!(wheel(down, KeyModifiers::NONE), ListMouse::Down);
+        assert_eq!(wheel(down, KeyModifiers::SHIFT), ListMouse::Right);
+        assert_eq!(wheel(up, KeyModifiers::SHIFT), ListMouse::Left);
     }
 }
