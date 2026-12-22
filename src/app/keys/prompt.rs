@@ -158,7 +158,7 @@ impl App {
         // the file of the session that is loaded, where it saves: changing the name or the
         // folder saves it elsewhere.
         let path = match spec.name() {
-            "edit" => self.edit_text(self.managed_index()).unwrap_or_default(),
+            "edit" => self.edit_text(self.here()).unwrap_or_default(),
             "write" => self.suggested_file(),
             "save" => self
                 .session_name
@@ -291,7 +291,7 @@ impl App {
                 // On nothing typed, the source `:close` alone would close: Enter confirms it.
                 // Else the open sources whose name starts with what is typed.
                 let names: Vec<String> = if partial.is_empty() {
-                    let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+                    let index = self.here();
                     self.sources
                         .get(index)
                         .map(|source| source.name().to_string())

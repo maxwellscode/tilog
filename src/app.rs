@@ -337,6 +337,20 @@ impl App {
         }
     }
 
+    /// The source in question, for a command or a key: the one the box on top is about (the
+    /// highlighted row of the sources box, the source of the filters box), else the one whose
+    /// tab is open, else the one selected on the overview. It may be past the last source when
+    /// there are none.
+    pub(super) fn here(&self) -> usize {
+        if let Some(filters_box) = &self.filters_box {
+            return filters_box.source;
+        }
+        if let Some(sources_box) = &self.sources_box {
+            return sources_box.highlighted;
+        }
+        self.tab.checked_sub(1).unwrap_or(self.selected)
+    }
+
     /// Tile `index` of the current tab, for reading.
     fn tile_ref(&self, index: usize) -> Option<&Tile> {
         match self.tab.checked_sub(1) {
@@ -348,7 +362,7 @@ impl App {
     /// The source whose question gets the keys: the one of the tab that is open, or the selected
     /// one on the overview, if it is asking.
     fn asking_index(&self) -> Option<usize> {
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         self.sources
             .get(index)
             .filter(|source| source.is_asking())

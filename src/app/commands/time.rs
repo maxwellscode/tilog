@@ -22,7 +22,7 @@ impl App {
     /// first line on screen with a time), clock offsets taken into account: in an incident,
     /// what the other services did at the same time.
     pub(in crate::app) fn sync(&mut self) {
-        let here = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let here = self.here();
         let time = match self.with_target(|tile| tile.shown_time()) {
             Some(Some(time)) => time,
             Some(None) => {
@@ -175,7 +175,7 @@ impl App {
 
     /// `:offset`: shifts the timestamps of the source in question, for the next `:merge`.
     pub(in crate::app) fn offset(&mut self, ms: i64) {
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         let Some(source) = self.sources.get_mut(index) else {
             self.error(NO_SOURCE);
             return;

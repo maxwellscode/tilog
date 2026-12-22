@@ -243,7 +243,7 @@ impl App {
     /// one), so that only the lines that come in from now on are shown: during a deploy, what
     /// this step brought. Its filter tiles stay.
     pub(super) fn clear(&mut self) {
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         let Some(source) = self.sources.get_mut(index) else {
             self.error(NO_SOURCE);
             return;
@@ -257,7 +257,7 @@ impl App {
     /// `:close filters`: closes every filter tile of the source of the open tab (on the
     /// overview, the selected one).
     fn close_filters(&mut self) {
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         let Some(source) = self.sources.get_mut(index) else {
             self.error(NO_SOURCE);
             return;
@@ -284,7 +284,7 @@ impl App {
         }
 
         // Otherwise the source itself goes: the one whose tab is open, or the selected one.
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         match self.close_source(index) {
             Some(name) => self.info(format!("closed {name}")),
             None => self.error(NO_SOURCE),
@@ -304,7 +304,7 @@ impl App {
     /// Shows or changes how lines form entries, for the open source (on the overview: the
     /// selected one).
     pub(super) fn group(&mut self, rule: Option<String>) {
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         let Some(source) = self.sources.get_mut(index) else {
             self.error(NO_SOURCE);
             return;

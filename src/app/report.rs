@@ -29,7 +29,7 @@ impl App {
             self.error("a report is being made: wait for it to be written");
             return;
         }
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         let Some(source) = self.sources.get(index) else {
             self.error(NO_SOURCE);
             return;

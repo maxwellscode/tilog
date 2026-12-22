@@ -50,7 +50,7 @@ impl App {
     /// A file name for `:write`, from what the focused tile shows and the time, so that none
     /// has to be thought up in a hurry: `api-ERROR-2026-12-17-0816.txt`.
     pub(in crate::app) fn suggested_file(&self) -> String {
-        let index = self.tab.checked_sub(1).unwrap_or(self.selected);
+        let index = self.here();
         let name = self.sources.get(index).map_or("tilog", Source::name);
         let name = name.strip_suffix(".gz").unwrap_or(name);
         let name = name.strip_suffix(".log").unwrap_or(name);

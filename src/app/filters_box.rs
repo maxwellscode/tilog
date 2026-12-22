@@ -33,7 +33,7 @@ impl App {
     /// `:filters`: the filter tiles of the source of the open tab (on the overview, the
     /// selected one; in the sources box, the highlighted one).
     pub(super) fn open_filters_box(&mut self) {
-        let source = self.managed_index();
+        let source = self.here();
         if source >= self.sources.len() {
             self.error(NO_SOURCE);
             return;

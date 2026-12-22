@@ -20,7 +20,7 @@ impl App {
     pub(super) fn open_sources_box(&mut self) {
         self.show_help = false;
         self.sources_box = Some(SourcesBox {
-            highlighted: self.tab.checked_sub(1).unwrap_or(self.selected),
+            highlighted: self.here(),
             closing: None,
         });
         self.clamp_highlight();
@@ -38,20 +38,11 @@ impl App {
         }
     }
 
-    /// The source that `:edit` changes: the row highlighted in the sources box, else the one
-    /// whose tab is open, else the one selected on the overview.
-    pub(super) fn managed_index(&self) -> usize {
-        match &self.sources_box {
-            Some(sources_box) => sources_box.highlighted,
-            None => self.tab.checked_sub(1).unwrap_or(self.selected),
-        }
-    }
-
     /// `:edit <source>`: the source reads from somewhere else, for example the new pod after a
     /// deploy. Its filters, sizes, grouping and clock offset stay, and so does its place (and
     /// tab number). If the new path can't be opened, the old source stays as it was.
     pub(super) fn edit_source(&mut self, text: &str) -> Result<String> {
-        let index = self.managed_index();
+        let index = self.here();
         let Some(source) = self.sources.get(index) else {
             bail!("{NO_SOURCE}");
         };
@@ -94,7 +85,7 @@ impl App {
     /// `:rotated 7`: the source reads that many of its log's rotated files first, built again
     /// in its place with its filters, sizes and clock offset. `0` reads the log alone.
     pub(super) fn set_rotated(&mut self, older: u32) -> Result<String> {
-        let index = self.managed_index();
+        let index = self.here();
         let Some(source) = self.sources.get(index) else {
             bail!("{NO_SOURCE}");
         };
