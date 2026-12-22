@@ -428,3 +428,85 @@ fn a_hash_lists_the_markers_while_they_are_typed() {
     key(&mut app, KeyCode::Esc);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A Raspberry Pi in UTC+1 writes its local time, without a zone. `:offset -1h` says so, and a
+/// marker set now is then at the same moment there as in a log in UTC, for every command.
+#[test]
+fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-marker-zone-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // The marker is at 08:30 UTC; both logs have one line a minute from 08:00 to 08:59 UTC.
+    let write = |name: &str, hour: u32| {
+        let path = dir.join(name);
+        let content: String = (0..60)
+            .map(|m| format!("2026-10-03 {hour:02}:{m:02}:00 ERROR minute {m}\n"))
+            .collect();
+        std::fs::write(&path, content).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let mut app = App::new();
+    app.add_path(&write("utc.log", 8)).unwrap();
+    app.add_path(&write("pi.log", 9)).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.sources.iter().any(|source| source.total_lines() < 60) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    app.markers.restore(&[crate::session::SavedMarker {
+        name: "deploy".into(),
+        at: "2026-10-03 08:30:00".into(),
+        live: true,
+    }]);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    let counted = |app: &mut App| -> Vec<u64> {
+        app.run_command_line("stats #deploy");
+        let rows = &app.overlays.stats_box().unwrap().rows;
+        rows.iter().map(|row| row.stats.lines).collect()
+    };
+    assert_eq!(counted(&mut app), [30, 60], "the pi is an hour ahead");
+    app.tab = 2;
+    app.run_command_line("offset -1h");
+    app.tab = 0;
+    assert_eq!(counted(&mut app), [30, 30], "the overview");
+    app.tab = 2;
+    assert_eq!(counted(&mut app), [30], "the source's tab");
+    app.overlays.close(BoxKind::Stats);
+
+    app.run_command_line("errors #deploy");
+    let kinds = &app.overlays.errors_box().unwrap().summary.kinds;
+    assert_eq!(kinds.iter().map(|kind| kind.count).sum::<u64>(), 30);
+    app.overlays.close(BoxKind::Errors);
+
+    let saved = dir.join("phase.txt");
+    app.run_command_line(&format!("write #deploy {}", saved.display()));
+    let saved = std::fs::read_to_string(saved).unwrap();
+    assert!(saved.starts_with("2026-10-03 09:30:00") && saved.lines().count() == 30);
+
+    // The jump lands on it, and the line there carries the marker's name.
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    app.run_command_line("goto #deploy");
+    assert_eq!(info_text(&app), "jumped to 09:30:00");
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    let cells = terminal.backend().buffer().content();
+    let rows: Vec<String> = cells
+        .chunks(100)
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+        .collect();
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("09:30:00") && row.contains(" #deploy ")),
+        "{rows:#?}"
+    );
+
+    // A time that was typed is read as it stands in the log on screen.
+    app.run_command_line("goto 09:10");
+    assert_eq!(info_text(&app), "jumped to 09:10:00");
+    app.run_command_line("stats 09:50");
+    assert_eq!(app.overlays.stats_box().unwrap().rows[0].stats.lines, 10);
+    std::fs::remove_dir_all(dir).unwrap();
+}

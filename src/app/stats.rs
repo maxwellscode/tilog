@@ -61,7 +61,7 @@ impl App {
                     .tiles()
                     .map(|tile| StatsRow {
                         label: label(source, &tile),
-                        stats: tile.stats(tile_window),
+                        stats: tile.stats(source.in_own_clock(tile_window)),
                     })
                     .collect();
                 (Some(source.name().to_string()), rows)
@@ -72,7 +72,7 @@ impl App {
                     .iter()
                     .map(|source| StatsRow {
                         label: source.name().to_string(),
-                        stats: source.main().stats(tile_window),
+                        stats: source.main().stats(source.in_own_clock(tile_window)),
                     })
                     .collect();
                 (None, rows)

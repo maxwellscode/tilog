@@ -40,9 +40,12 @@ impl Marker {
 
     /// Back from a session; `None` if the stored time can't be read.
     pub fn from_saved(saved: &SavedMarker) -> Option<Self> {
-        let at = When::parse(&saved.at)?;
+        let mut at = When::parse(&saved.at)?;
         // A live marker has a date, so it is a moment of its own (whatever `resolve` is given).
         let now = saved.live.then(|| at.resolve(0));
+        if let Some(now) = now {
+            at = When::shared(now);
+        }
         Some(Self {
             name: saved.name.clone(),
             at,

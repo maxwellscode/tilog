@@ -15,7 +15,13 @@ impl App {
     pub(in crate::app) fn write(&mut self, path: &str, force: bool, between: Option<&Between>) {
         let times = match between {
             Some(between) => match self.between_times(between) {
-                Some(times) => Some(times),
+                Some((from, to)) => {
+                    let offset = self.here_offset_ms();
+                    Some((
+                        from.in_clock_of(offset),
+                        to.map(|to| to.in_clock_of(offset)),
+                    ))
+                }
                 None => return,
             },
             None => None,

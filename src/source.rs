@@ -20,7 +20,7 @@ use crate::pipe;
 use crate::session::{FilterTile, SourceState};
 use crate::spec::SourceSpec;
 use crate::split::Split;
-use crate::tile::{Tile, TileMut, TileRef};
+use crate::tile::{Tile, TileMut, TileRef, Window};
 
 /// Maximum number of lines a source keeps in memory.
 const MAX_LINES: usize = 10_000;
@@ -217,6 +217,11 @@ impl Source {
 
     pub fn clock_offset_ms(&self) -> i64 {
         self.clock_offset_ms
+    }
+
+    /// `window` as this source's lines write its times.
+    pub fn in_own_clock(&self, window: Window) -> Window {
+        window.in_clock_of(self.clock_offset_ms)
     }
 
     pub fn set_clock_offset_ms(&mut self, offset: i64) {

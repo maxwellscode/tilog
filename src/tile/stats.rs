@@ -27,6 +27,19 @@ pub enum Window {
     Between(When, Option<When>),
 }
 
+impl Window {
+    /// The window for a log whose clock needs `offset_ms` added: see `When::in_clock_of`.
+    pub fn in_clock_of(self, offset_ms: i64) -> Self {
+        match self {
+            Self::Between(from, to) => Self::Between(
+                from.in_clock_of(offset_ms),
+                to.map(|to| to.in_clock_of(offset_ms)),
+            ),
+            other => other,
+        }
+    }
+}
+
 /// What `:stats` found.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Stats {

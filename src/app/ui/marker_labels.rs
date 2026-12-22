@@ -12,7 +12,8 @@ use std::collections::HashMap;
 
 impl App {
     /// The markers' names on the lines of the tile where they are, by line (`Layout::full`).
-    pub(super) fn marker_labels(&self, tile: TileRef) -> HashMap<usize, String> {
+    /// `offset_ms` is the clock offset of its source.
+    pub(super) fn marker_labels(&self, tile: TileRef, offset_ms: i64) -> HashMap<usize, String> {
         let layout = tile.layout();
         let mut labels: HashMap<usize, String> = HashMap::new();
         let Some(first) = layout.rows.first() else {
@@ -31,7 +32,7 @@ impl App {
             };
             for marker in self.markers.iter() {
                 // A time without a date is the one before this line's time, as `:goto` reads it.
-                let at = marker.at.resolve(time);
+                let at = marker.at.in_clock_of(offset_ms).resolve(time);
                 if at <= time && before.is_some_and(|before| before < at) {
                     let label = labels.entry(index).or_default();
                     if !label.is_empty() {

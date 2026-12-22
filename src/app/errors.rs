@@ -46,14 +46,14 @@ impl App {
         let (scope, summary) = match self.current_source() {
             Some(source) => (
                 Some(source.name().to_string()),
-                source.main().errors(tile_window),
+                source.main().errors(source.in_own_clock(tile_window)),
             ),
             None => {
                 // A merged timeline holds its members' lines again: they are counted once, in
                 // their own source, which each kind remembers so Enter filters only there.
                 let mut summary = ErrorSummary::default();
                 for source in self.sources.iter().filter(|source| !source.is_merged()) {
-                    let mut own = source.main().errors(tile_window);
+                    let mut own = source.main().errors(source.in_own_clock(tile_window));
                     for kind in &mut own.kinds {
                         kind.sources = vec![source.id()];
                     }

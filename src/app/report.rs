@@ -44,16 +44,17 @@ impl App {
         }
         // The window as `--since` reads it: a duration counts back from now.
         let now = timestamp::now_ms();
+        let offset = source.clock_offset_ms();
         let span = match &window {
             StatsWindow::All => Span::default(),
             StatsWindow::Last(ms) => Span {
-                from: Some(now - ms),
+                from: Some(now - offset - ms),
                 to: None,
             },
             StatsWindow::Between(between) => match self.between_times(between) {
                 Some((from, to)) => Span {
-                    from: Some(from.resolve(now)),
-                    to: to.map(|to| to.resolve(now)),
+                    from: Some(from.in_clock_of(offset).resolve(now)),
+                    to: to.map(|to| to.in_clock_of(offset).resolve(now)),
                 },
                 None => return,
             },

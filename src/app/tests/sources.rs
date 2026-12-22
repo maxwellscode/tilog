@@ -420,7 +420,7 @@ fn offset_rebuilds_the_merged_timeline_at_once_and_keeps_its_filters() {
     app.run_command_line("offset -90s");
     assert_eq!(
         info_text(&app),
-        "clock offset of log0.log: -90s (:merge and :sync use it)"
+        "clock offset of log0.log: -90s (for markers, :sync, :merge)"
     );
     std::fs::remove_dir_all(dir).unwrap();
 }

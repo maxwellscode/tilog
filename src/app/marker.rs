@@ -43,7 +43,7 @@ impl App {
                 let now = timestamp::now_ms();
                 Marker {
                     name: name.clone(),
-                    at: When::at(now),
+                    at: When::shared(now),
                     now: Some(now),
                 }
             }

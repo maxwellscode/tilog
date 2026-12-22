@@ -394,8 +394,9 @@ landed), or of the first line on screen with a time; clock offsets are taken int
 \fB:follow -a\fR goes back to live.
 .TP
 \fB:offset\fR \fI+2h\fR|\fI\-30m\fR|\fI+90s\fR
-Shift this source's timestamps (clock skew, time zones) for the merged timeline, which is built
-again at once with the new shift, and for \fB:sync\fR.
+Shift this source's timestamps (clock skew, time zones), for the merged timeline, which is built
+again at once with the new shift, for \fB:sync\fR, and for markers set at the moment they were
+typed. Timestamps without a zone are taken as UTC: a log written in UTC+1 needs \fB\-1h\fR.
 .TP
 \fB:merge\fR [\fIsource\fR...]
 One tab with the sources interleaved by timestamp. Tab numbers or names; all by default. Its

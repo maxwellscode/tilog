@@ -19,6 +19,9 @@ pub struct When {
     day_start: Option<i64>,
     /// Milliseconds since midnight.
     time_of_day: i64,
+    /// Read from this machine's clock (`:marker deploy`), not from a log or typed: the same
+    /// moment in every log, whatever its clock says then (see `in_clock_of`).
+    shared: bool,
 }
 
 static FORMAT: LazyLock<Regex> = LazyLock::new(|| {
@@ -51,6 +54,7 @@ impl When {
         Some(Self {
             day_start,
             time_of_day: ((hour * 60 + minute) * 60 + second) * 1000,
+            shared: false,
         })
     }
 
@@ -60,6 +64,24 @@ impl When {
         Self {
             day_start: Some(day),
             time_of_day: ms - day,
+            shared: false,
+        }
+    }
+
+    /// The moment `ms` of this machine's clock.
+    pub fn shared(ms: i64) -> Self {
+        Self {
+            shared: true,
+            ..Self::at(ms)
+        }
+    }
+
+    /// This moment as a log writes it whose clock needs `offset_ms` added (`:offset`). A time
+    /// that was typed or read from the log is in that clock already.
+    pub fn in_clock_of(self, offset_ms: i64) -> Self {
+        match self.moment() {
+            Some(ms) if self.shared => Self::at(ms - offset_ms),
+            _ => self,
         }
     }
 

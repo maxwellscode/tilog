@@ -5,6 +5,7 @@ use super::style;
 use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
 use crate::log::Log;
+use crate::source::Source;
 use crate::theme::{self, Theme};
 use crate::tile::TileRef;
 use ratatui::Frame;
@@ -83,7 +84,10 @@ impl App {
         let selection = self.selection.in_tile(index);
         let current = tile.marked_rows();
         let layout = tile.layout();
-        let labels = self.marker_labels(tile);
+        // On the overview a tile is a source, in a tab every tile is of the open one.
+        let source = self.tab.checked_sub(1).unwrap_or(index);
+        let offset = self.sources.get(source).map_or(0, Source::clock_offset_ms);
+        let labels = self.marker_labels(tile, offset);
         // A line wrapped over several rows has its label on its first row on screen.
         let mut labelled = std::collections::HashSet::new();
         layout
@@ -250,7 +254,6 @@ fn render_scrollbars(
 mod tests {
     use super::*;
     use crate::askpass::{Ask, Kind};
-    use crate::source::Source;
 
     fn plain(line: &Line) -> String {
         line.spans

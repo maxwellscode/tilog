@@ -52,7 +52,7 @@ impl App {
     /// clock offsets, for a moment with a date).
     pub(in crate::app) fn goto_moment(&mut self, when: &When) {
         if self.tab > 0 {
-            self.goto_time(when);
+            self.goto_time(&when.in_clock_of(self.here_offset_ms()));
             return;
         }
         let (moved, without) = self.jump_sources(None, |source| match when.moment() {
@@ -64,6 +64,13 @@ impl App {
             (0, _) => self.error("the sources have no times to go to"),
             _ => self.say_jumped(moved, without, &when.clock_text()),
         }
+    }
+
+    /// The clock offset of the source that commands act on.
+    pub(in crate::app) fn here_offset_ms(&self) -> i64 {
+        self.sources
+            .get(self.here())
+            .map_or(0, Source::clock_offset_ms)
     }
 
     /// Every source but `skip` (and the merged timeline, which follows its sources) shows the
@@ -172,7 +179,8 @@ impl App {
         self.selected = self.selected.min(self.sources.len() - 1);
     }
 
-    /// `:offset`: shifts the timestamps of the source in question, for the next `:merge`.
+    /// `:offset`: what to add to the timestamps of the source in question: for markers, `:sync`
+    /// and `:merge`.
     pub(in crate::app) fn offset(&mut self, ms: i64) {
         let index = self.here();
         let Some(source) = self.sources.get_mut(index) else {
@@ -193,7 +201,7 @@ impl App {
             .any(|source| source.is_merged() && source.members().contains(&id));
         if !in_timeline {
             self.info(format!(
-                "clock offset of {name}: {shift} (:merge and :sync use it)"
+                "clock offset of {name}: {shift} (for markers, :sync, :merge)"
             ));
             return;
         }
