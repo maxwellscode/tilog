@@ -172,7 +172,12 @@ fn supervise(
                 return;
             }
             Outcome::Ended { success, why } => {
-                note(&format!("ended: {why}"));
+                // Merged output: the reason may be a line of the log, which stays out of there.
+                let noted = match why.split_once(": ") {
+                    Some((status, _)) if spec.merges_stderr() => status,
+                    _ => &why,
+                };
+                note(&format!("ended: {noted}"));
                 (success, why)
             }
             Outcome::GaveUp => {
@@ -604,7 +609,9 @@ mod tests {
         let mut rx = Unbatched::new(rx);
         assert_eq!(next(&mut rx), "connecting");
         assert_eq!(next(&mut rx), "connected");
+        // Shown as it comes, in its place among the other lines.
         assert_eq!(next(&mut rx), "line:out");
+        assert_eq!(next(&mut rx), "line:oops");
         assert_eq!(next(&mut rx), "retrying:exit 3: oops");
         // One second later it runs again, with a marker in the log first.
         let mut messages = Vec::new();
@@ -624,10 +631,7 @@ mod tests {
 
     #[test]
     fn with_merged_streams_the_last_line_explains_a_failure() {
-        let spec = CommandSpec::raw_for_test(
-            "echo started; echo 'Error: No such container: x' >&2; exit 1",
-            true,
-        );
+        let spec = raw("echo started; echo 'Error: No such container: x' >&2; exit 1");
         let (rx, _guard) = spawn(spec, 10);
         let mut rx = Unbatched::new(rx);
         let events: Vec<String> = (0..5).map(|_| next(&mut rx)).collect();
@@ -695,7 +699,7 @@ mod tests {
 
     #[test]
     fn merged_streams_carry_stderr_lines_too() {
-        let spec = CommandSpec::raw_for_test("echo to-out; echo to-err >&2", true);
+        let spec = raw("echo to-out; echo to-err >&2");
         let (rx, _guard) = spawn(spec, 10);
         let mut rx = Unbatched::new(rx);
         let mut lines: Vec<String> = (0..5)

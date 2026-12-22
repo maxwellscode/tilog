@@ -54,7 +54,6 @@ enum Kind {
     },
     Raw {
         command: String,
-        merge_stderr: bool,
     },
     /// `docker logs`, `kubectl logs` or any command run on another machine, over ssh:
     /// `ssh:web1:docker:api`.
@@ -268,7 +267,6 @@ fn parse_raw(rest: &str) -> Result<Kind> {
     }
     Ok(Kind::Raw {
         command: rest.trim().to_string(),
-        merge_stderr: false,
     })
 }
 
@@ -373,18 +371,13 @@ impl CommandSpec {
     }
 
     /// `docker logs` sends what the *container* wrote to stderr to its own stderr, and many apps
-    /// log there. So for docker the two streams are merged. For the rest, stderr carries the
-    /// tool's own errors ("Permission denied"), which are shown as status, not as log lines.
+    /// log there, as may a command of your own. So for these the two streams are merged. For the
+    /// rest, stderr carries the tool's own errors ("Permission denied"), which are shown as
+    /// status, not as log lines.
     pub fn merges_stderr(&self) -> bool {
         matches!(
             self.kind,
-            Kind::Docker { .. }
-                | Kind::Remote { .. }
-                | Kind::Compressed { .. }
-                | Kind::Raw {
-                    merge_stderr: true,
-                    ..
-                }
+            Kind::Docker { .. } | Kind::Remote { .. } | Kind::Compressed { .. } | Kind::Raw { .. }
         )
     }
 
@@ -437,16 +430,6 @@ impl CommandSpec {
             Kind::Remote { inner, .. } if matches!(**inner, Kind::Raw { .. }) => Restart::OnFailure,
             Kind::Compressed { .. } => Restart::Never,
             _ => Restart::Always,
-        }
-    }
-
-    #[cfg(test)]
-    pub fn raw_for_test(command: &str, merge_stderr: bool) -> Self {
-        Self {
-            kind: Kind::Raw {
-                command: command.to_string(),
-                merge_stderr,
-            },
         }
     }
 }
@@ -719,7 +702,7 @@ mod tests {
 
     #[test]
     fn behaviour_flags() {
-        assert!(command("docker:api").merges_stderr());
+        assert!(command("docker:api").merges_stderr() && command("cmd:true").merges_stderr());
         assert!(!command("kube:p").merges_stderr());
         assert!(command("ssh:h:/p").keeps_stdin_open());
         assert!(!command("docker:api").keeps_stdin_open());

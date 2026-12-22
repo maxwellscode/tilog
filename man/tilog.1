@@ -75,6 +75,7 @@ of a local container.
 .TP
 \fBcmd:\fIcommand\fR
 Any command that prints lines, for example \fBcmd:journalctl \-fu app\fR.
+What it writes to its standard error is shown too; add \fB2>/dev/null\fR to leave that out.
 .TP
 .I name
 A name from the configuration file.

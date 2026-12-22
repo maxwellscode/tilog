@@ -182,6 +182,7 @@ italic = true
 #   docker:container                 docker logs -f
 #   kube:pod | kube:namespace/pod | kube:namespace/pod/container     kubectl logs -f
 #   cmd:any command                  anything that prints lines, e.g. cmd:journalctl -fu app
+#                                    (its errors too: add 2>/dev/null to leave them out)
 #
 # [[source]]
 # name = "prod-api"

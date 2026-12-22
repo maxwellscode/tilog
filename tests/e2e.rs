@@ -296,7 +296,7 @@ fn tilog_log_records_what_happened_but_no_log_lines() {
     for expected in [
         "tilog 0.1.0 started",
         ": starting",
-        "ended: exit 3: broken",
+        "ended: exit 3",
         "trying again in",
     ] {
         assert!(
@@ -309,7 +309,7 @@ fn tilog_log_records_what_happened_but_no_log_lines() {
         "the end is noted:\n{text}"
     );
     assert!(
-        !text.contains("private-log-line"),
+        !text.contains("private-log-line") && !text.contains("broken"),
         "no log lines in it:\n{text}"
     );
 }
