@@ -6,8 +6,8 @@ use crate::lines::Lines;
 use crate::severity::{self, Level};
 use crate::timestamp;
 
+use super::Tile;
 use super::stats::{CHUNK, Window, window_bounds};
-use super::{Content, Tile};
 
 impl Tile {
     /// The error entries of the tile in `window`, by kind.
@@ -16,8 +16,11 @@ impl Tile {
         let (mut summary, covered) = summarize(self.content.lines(), window, |line| {
             timestamp::parse(line, now)
         });
-        let limited = matches!(&self.content, Content::Filter(view) if view.is_limited());
-        summary.scanning = matches!(&self.content, Content::Filter(view) if view.is_scanning());
+        let limited = self.content.matches().is_some_and(|view| view.is_limited());
+        summary.scanning = self
+            .content
+            .matches()
+            .is_some_and(|view| view.is_scanning());
         summary.partial = limited || (!self.holds_whole_log() && !covered);
         summary
     }

@@ -7,8 +7,8 @@ use crate::highlight::Highlight;
 use crate::lines::Lines;
 use crate::severity;
 
+use super::Tile;
 use super::frozen::Bounded;
-use super::{Content, Tile};
 
 /// Where a search starts, relative to the view.
 #[derive(Clone, Copy, PartialEq)]
@@ -139,7 +139,7 @@ impl Tile {
 
     /// Is this a filter, whose entries `n` / `N` can walk through and the main tile can follow?
     pub fn is_filter(&self) -> bool {
-        matches!(self.content, Content::Filter(_) | Content::StreamFilter(_))
+        self.content.matches().is_some()
     }
 
     /// Rows to draw highlighted: the entry `n` / `N` is at (in a filter, among its rows; in the
@@ -157,11 +157,10 @@ impl Tile {
     }
 
     pub fn marked_rows(&self) -> Option<Range<u64>> {
-        match &self.content {
-            Content::Filter(view) => view.current_rows().or_else(|| self.marked.clone()),
-            Content::StreamFilter(view) => view.current_rows().or_else(|| self.marked.clone()),
-            _ => self.marked.clone(),
-        }
+        self.content
+            .matches()
+            .and_then(|view| view.current_rows())
+            .or_else(|| self.marked.clone())
     }
 
     /// Filters: moves to the next (`forward`) or previous entry, shows it in the filter's own
@@ -170,33 +169,10 @@ impl Tile {
         let anchor = self
             .first_drawn_seq()
             .unwrap_or_else(|| self.top_seq(height));
-        let (index, wrapped, at, rows, first, total) = match &mut self.content {
-            Content::Filter(view) => {
-                let (index, wrapped) = view.step(forward, anchor)?;
-                let (offset, rows) = view.entry(index);
-                (
-                    index,
-                    wrapped,
-                    Link::Offset(offset),
-                    rows,
-                    view.first_row(index),
-                    view.len(),
-                )
-            }
-            Content::StreamFilter(view) => {
-                let (index, wrapped) = view.step(forward, anchor)?;
-                let (seq, rows) = view.entry(index);
-                (
-                    index,
-                    wrapped,
-                    Link::Seq(seq),
-                    rows,
-                    view.first_row(index),
-                    view.kept(),
-                )
-            }
-            _ => return None,
-        };
+        let view = self.content.matches_mut()?;
+        let (index, wrapped) = view.step(forward, anchor)?;
+        let (at, rows) = view.entry_link(index);
+        let (first, total) = (view.first_row(index), view.kept());
         let last = first + rows as u64;
         let tall = self.lines_tall(height);
         let top = self
@@ -218,17 +194,8 @@ impl Tile {
     /// source, and how many lines it has.
     pub fn link_of_match_row(&self) -> Option<(Link, usize)> {
         let row = self.match_row?;
-        match &self.content {
-            Content::Filter(view) => {
-                let (offset, rows) = view.entry(view.entry_of_row(row)?);
-                Some((Link::Offset(offset), rows))
-            }
-            Content::StreamFilter(view) => {
-                let (seq, rows) = view.entry(view.entry_of_row(row)?);
-                Some((Link::Seq(seq), rows))
-            }
-            _ => None,
-        }
+        let view = self.content.matches()?;
+        Some(view.entry_link(view.entry_of_row(row)?))
     }
 }
 

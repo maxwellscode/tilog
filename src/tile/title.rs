@@ -78,21 +78,16 @@ impl Tile {
             }
             // The app names the timeline with the tabs it is made of.
             Content::Merged { .. } => format!(" {name} "),
-            Content::StreamFilter(view) => {
-                let at = view.current_index().map_or(String::new(), |i| {
-                    format!("{}/", crate::number::thousands(i as u64 + 1))
-                });
-                format!(
-                    " filter: {} · {at}{} · live only ",
-                    view.filter().label(),
-                    matches(view.len())
-                )
-            }
-            Content::Filter(view) => {
+            Content::Filter(_) | Content::StreamFilter(_) => {
+                let Some(view) = self.content.matches() else {
+                    return format!(" {name} ");
+                };
                 let scanning = if view.is_scanning() {
                     " · scanning…"
                 } else if view.is_limited() {
                     " · first matches only: narrow the filter"
+                } else if matches!(self.content, Content::StreamFilter(_)) {
+                    " · live only"
                 } else {
                     ""
                 };

@@ -44,10 +44,8 @@ impl Tile {
     /// that is no longer where you are: they start again from the top of the view, as `n` in
     /// `less` does. So to get near an entry in a long filter, scroll there, then step.
     fn forget_step(&mut self) {
-        match &mut self.content {
-            Content::Filter(view) => view.forget_current(),
-            Content::StreamFilter(view) => view.forget_current(),
-            _ => {}
+        if let Some(view) = self.content.matches_mut() {
+            view.forget_current();
         }
     }
 

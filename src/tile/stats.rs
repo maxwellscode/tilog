@@ -10,7 +10,7 @@ use crate::severity::{self, Level};
 use crate::timestamp;
 use crate::when::When;
 
-use super::{Content, Tile};
+use super::Tile;
 
 /// Rows fetched per step, so a filter over a huge file is read in pieces.
 pub(super) const CHUNK: usize = 4096;
@@ -56,8 +56,11 @@ impl Tile {
             |line| timestamp::parse(line, now),
             severity::level,
         );
-        let limited = matches!(&self.content, Content::Filter(view) if view.is_limited());
-        stats.scanning = matches!(&self.content, Content::Filter(view) if view.is_scanning());
+        let limited = self.content.matches().is_some_and(|view| view.is_limited());
+        stats.scanning = self
+            .content
+            .matches()
+            .is_some_and(|view| view.is_scanning());
         // Older lines on disk matter only when the window asked for reaches back to them.
         stats.partial = limited || (!self.holds_whole_log() && !covered);
         stats

@@ -9,6 +9,7 @@ mod entry;
 mod errors;
 mod frozen;
 mod login;
+mod matches;
 mod rows;
 pub use rows::Drawn;
 pub use stats::{Stats, Window, bytes_text, span_text};
@@ -298,11 +299,7 @@ impl Tile {
 
     /// The filter of a filtered tile, `None` for the main tile.
     pub fn filter(&self) -> Option<&Filter> {
-        match &self.content {
-            Content::Source(SourceContent { .. }) | Content::Merged { .. } => None,
-            Content::Filter(view) => Some(view.filter()),
-            Content::StreamFilter(view) => Some(view.filter()),
-        }
+        self.content.matches().map(|view| view.filter())
     }
 
     /// The text rows to draw in a tile `height` rows tall, made safe to draw.
@@ -328,8 +325,9 @@ impl Tile {
             Content::Source(SourceContent { lines, .. }) | Content::Merged { lines, .. } => {
                 lines.received()
             }
-            Content::Filter(view) => view.end_seq(),
-            Content::StreamFilter(view) => view.end_seq(),
+            Content::Filter(_) | Content::StreamFilter(_) => {
+                self.content.matches().map_or(0, |view| view.end_seq())
+            }
         }
     }
 
@@ -352,11 +350,7 @@ impl Tile {
 
     /// Number of matching entries, for filter tiles.
     pub fn matches(&self) -> Option<usize> {
-        match &self.content {
-            Content::Source(SourceContent { .. }) | Content::Merged { .. } => None,
-            Content::Filter(view) => Some(view.len()),
-            Content::StreamFilter(view) => Some(view.len()),
-        }
+        self.content.matches().map(|view| view.len())
     }
 
     /// Does the view stick to the newest line? (Shown next to the title, not in it.)
