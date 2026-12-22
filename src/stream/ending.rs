@@ -20,7 +20,13 @@ pub(super) struct Refusal {
 /// doing something, what to tell them. This is only asked after ssh was allowed to ask its
 /// questions (a password, a host key) and the answer did not work or was not given: trying
 /// again would only add failed logins to the host's log.
+///
+/// ssh itself exits with 255. Any other status is that of the command on the host, so the login
+/// worked, and its "Permission denied" is about a file.
 pub(super) fn ssh_refusal(why: &str, host: &str) -> Option<Refusal> {
+    if !why.starts_with("exit 255") {
+        return None;
+    }
     if why.contains("Permission denied") {
         return Some(Refusal {
             short: "login refused (wrong password or no key)".to_string(),

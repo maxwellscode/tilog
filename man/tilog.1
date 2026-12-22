@@ -61,6 +61,10 @@ on a remote host.
 .B kubectl logs \-f
 run on a remote host.
 .TP
+\fBssh:\fR[\fIuser\fR@]\fIhost\fR:\fBcmd:\fIcommand\fR
+Any command that prints lines, run on a remote host, for example
+\fBssh:web1:cmd:journalctl \-n 1000 \-f\fR.
+.TP
 \fBdocker:\fIcontainer\fR
 .B docker logs \-f
 of a local container.

@@ -178,6 +178,7 @@ italic = true
 #                                    refused, ssh asks its question in the source's tile)
 #   ssh:[user@]host:docker:container docker logs -f on that host, over ssh
 #   ssh:[user@]host:kube:[ns/]pod    kubectl logs -f on that host, over ssh
+#   ssh:[user@]host:cmd:any command  any command on that host, e.g. ssh:pi:cmd:journalctl -f
 #   docker:container                 docker logs -f
 #   kube:pod | kube:namespace/pod | kube:namespace/pod/container     kubectl logs -f
 #   cmd:any command                  anything that prints lines, e.g. cmd:journalctl -fu app

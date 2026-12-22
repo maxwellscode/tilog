@@ -101,6 +101,7 @@ tilog --print-man &gt; ~/.local/share/man/man1/tilog.1          <span class="c">
 tilog ssh:deploy@web1:/var/log/app.log       <span class="c"># a remote file, over ssh</span>
 tilog docker:api kube:prod/web-0             <span class="c"># containers and pods</span>
 tilog ssh:web1:docker:api                    <span class="c"># docker on another host</span>
+tilog ssh:web1:cmd:'journalctl -fu app'      <span class="c"># any command on another host</span>
 kubectl logs -f web-0 | tilog                <span class="c"># anything piped in</span>
 tilog app.log.2.gz                           <span class="c"># compressed: .gz .xz .zst .bz2</span></pre>
 

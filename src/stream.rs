@@ -23,7 +23,7 @@ use crate::batch::{self, Batcher};
 use crate::diag;
 use crate::line::CappedLine;
 use crate::overlap::Overlap;
-use crate::spec::{CommandSpec, Restart};
+use crate::spec::{CommandSpec, Restart, WAITING_MARK};
 use crate::tail::{Status, TailMsg};
 use crate::wake::ScreenSender;
 
@@ -319,7 +319,7 @@ fn run_once(
     }
 
     let merged = spec.merges_stderr();
-    let Some(last_output) = forward_output(stdout, tx, merged, overlap) else {
+    let Some(last_output) = forward_output(stdout, tx, spec, overlap) else {
         return Outcome::Stopped; // the guard is dropping us anyway
     };
 
@@ -430,14 +430,19 @@ trait Output: Read + AsFd + Send {}
 impl<T: Read + AsFd + Send> Output for T {}
 
 /// Sends every line of the command's output to the screen, until the output ends. Returns the
-/// last line that is not blank (with `merged` output, it may explain a failure), or `None` if
+/// last line that is not blank (with merged output, it may explain a failure), or `None` if
 /// the screen is gone.
+///
+/// A remote file that is missing is said by the host in place of a line: the source is waiting
+/// for it then, until the first line comes.
 fn forward_output(
     output: Box<dyn Output>,
     tx: &ScreenSender<TailMsg>,
-    merged: bool,
+    spec: &CommandSpec,
     overlap: &mut Overlap,
 ) -> Option<String> {
+    let (merged, marks) = (spec.merges_stderr(), spec.marks_a_missing_file());
+    let mut waiting = false;
     let mut reader = crate::line::reader(output);
     let mut line = CappedLine::new();
     let mut last_output = String::new();
@@ -452,6 +457,9 @@ fn forward_output(
             // While lines are held back as possible repeats, this one waits with them. If the
             // screen is gone, sending the whole line tells.
             if !overlap.is_checking() {
+                if std::mem::take(&mut waiting) {
+                    let _ = batch.send(TailMsg::Status(Status::Connected));
+                }
                 let _ = batch.send(TailMsg::Unfinished { offset: 0, text });
             }
         });
@@ -462,6 +470,16 @@ fn forward_output(
             }
             Ok(_) => {
                 let text = line.to_text();
+                if marks && text == WAITING_MARK {
+                    waiting = true;
+                    if !batch.send(TailMsg::Status(Status::Waiting)) {
+                        return None;
+                    }
+                    continue;
+                }
+                if std::mem::take(&mut waiting) && !batch.send(TailMsg::Status(Status::Connected)) {
+                    return None;
+                }
                 if merged && !text.trim().is_empty() {
                     last_output.clone_from(&text);
                 }
@@ -642,6 +660,40 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_remote_file_is_waited_for_until_its_first_line() {
+        let messages = |source: &str, output: &str| {
+            let SourceSpec::Command(spec) = SourceSpec::parse(source).unwrap() else {
+                unreachable!()
+            };
+            let (reader, mut writer) = std::io::pipe().unwrap();
+            std::io::Write::write_all(&mut writer, output.as_bytes()).unwrap();
+            drop(writer);
+            let (tx, rx) = batch::channel();
+            forward_output(Box::new(reader), &tx, &spec, &mut Overlap::default());
+            drop(tx);
+            let mut seen = Vec::new();
+            for message in rx.try_iter() {
+                match message {
+                    TailMsg::Lines(lines) => seen.extend(lines.into_iter().map(|(_, text)| text)),
+                    TailMsg::Status(status) => seen.push(format!("{status:?}")),
+                    _ => {}
+                }
+            }
+            seen
+        };
+        let output = format!("old\n{WAITING_MARK}\nfirst\nsecond\n");
+        assert_eq!(
+            messages("ssh:h:/x.log", &output),
+            ["old", "Waiting", "Connected", "first", "second"]
+        );
+        // Only a file is waited for: in the output of a command it is a line like any other.
+        assert_eq!(
+            messages("cmd:x", &output),
+            ["old", WAITING_MARK, "first", "second"]
+        );
+    }
+
+    #[test]
     fn merged_streams_carry_stderr_lines_too() {
         let spec = CommandSpec::raw_for_test("echo to-out; echo to-err >&2", true);
         let (rx, _guard) = spawn(spec, 10);
@@ -715,6 +767,8 @@ mod tests {
 
         // A dropped connection or an unreachable host may come back: those are retried.
         assert!(ssh_refusal("exit 255: Connection timed out", "web1").is_none());
+        // Said by a command on the host: the login worked.
+        assert!(ssh_refusal("exit 1: /var/log/x: Permission denied", "web1").is_none());
         assert!(ssh_refusal("exit 255: Could not resolve hostname web1", "web1").is_none());
         assert!(ssh_refusal("exit 255: Connection refused", "web1").is_none());
     }

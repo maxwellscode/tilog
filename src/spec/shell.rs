@@ -37,10 +37,11 @@ pub(super) fn ssh_argv(host: &str, asking: bool, remote_command: String) -> Vec<
     argv
 }
 
-/// The command run on the remote host for `docker logs -f` or `kubectl logs -f`: the command
-/// itself, with its errors in its output, and a watcher that stops it when the connection
+/// The command run on the remote host for `docker logs -f`, `kubectl logs -f` or a command of
+/// your own: the command itself, with its errors in its output, and a watcher that stops it when the connection
 /// goes. (Without a terminal, nothing else tells a command on the other side that we left.)
-/// The shell ends when the command does, with its exit status.
+/// The shell ends when the command does, with its exit status. (Of a pipeline of your own, only
+/// the shell is stopped; its parts end at their next write, as those of a local `cmd:` do.)
 ///
 /// The watcher's own output goes nowhere: if it kept the output of the shell open, the
 /// connection would stay up after the command had ended, and the failure would never be seen.
@@ -57,16 +58,42 @@ pub(super) fn remote_run_command(command: &[String]) -> String {
     format!("sh -c {}", shell_quote(&script))
 }
 
-/// The command run on the remote host. A bare `tail -F` would keep running there after the
+/// What the remote host prints, in place of a line of the log, when the log does not exist (yet).
+/// It travels with the lines, so it can't be overtaken by the first of them. The control
+/// character keeps it apart from anything a log would say.
+pub const WAITING_MARK: &str = "\u{1e}tilog: waiting for the file";
+
+/// Before a remote log is followed: a log that may not be read is a failure, with the reason.
+/// `tail -F` would say so only on its stderr and then wait, behind a tile that looks fine.
+/// Without access to its folder, nothing can be said about the file, so that counts too.
+fn check_readable(path: &str) -> String {
+    let quoted = shell_quote(path);
+    format!(
+        "d=$(dirname -- {quoted}); if {{ [ -e {quoted} ] && [ ! -r {quoted} ]; }} || \
+         {{ [ -d \"$d\" ] && [ ! -x \"$d\" ]; }}; then \
+         printf 'Permission denied: %s\\n' {quoted} >&2; exit 1; fi;"
+    )
+}
+
+/// `tail -F` on the remote host, after `WAITING_MARK` if there is no such file: `tail` waits for
+/// it. A bare `tail -F` would keep running there after the
 /// connection is gone (without a terminal nothing tells it to stop until it next writes).
 /// So `tail` is started in the background and a `cat` waits on stdin: when the connection
 /// closes, stdin ends, `cat` returns and the `tail` is killed.
 pub(super) fn remote_tail_command(path: &str, lines: usize) -> String {
-    let script = format!(
-        "tail -n {lines} -F {} & p=$!; cat >/dev/null; kill $p",
-        shell_quote(path)
-    );
+    let script = format!("{} {}", check_readable(path), follow_script(path, lines));
     format!("sh -c {}", shell_quote(&script))
+}
+
+/// The script of `remote_tail_command`, once the log is known to be readable.
+fn follow_script(path: &str, lines: usize) -> String {
+    let quoted = shell_quote(path);
+    // `\036` is the control character of the mark, for a `printf` of any age.
+    let mark = WAITING_MARK.replace('\u{1e}', "\\036");
+    format!(
+        "[ -e {quoted} ] || printf '{mark}\\n'; \
+         tail -n {lines} -F {quoted} & p=$!; cat >/dev/null; kill $p"
+    )
 }
 
 /// The first part of following a rotated log: if the log has fewer than `lines` lines, the
@@ -85,9 +112,10 @@ pub(super) fn older_lines_script(path: &str, older: u32, lines: usize) -> String
 /// connection goes.
 pub(super) fn remote_rotated_command(path: &str, older: u32, lines: usize) -> String {
     let script = format!(
-        "{} tail -n {lines} -F {} & p=$!; cat >/dev/null; kill $p",
+        "{} {} {}",
+        check_readable(path),
         older_lines_script(path, older, lines),
-        shell_quote(path)
+        follow_script(path, lines)
     );
     format!("sh -c {}", shell_quote(&script))
 }

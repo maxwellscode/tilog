@@ -34,6 +34,7 @@ tilog app.log nginx.log                      # local files
 tilog ssh:deploy@web1:/var/log/app.log       # a remote file
 tilog docker:api kube:prod/web-0             # a container and a pod
 tilog cmd:'journalctl -fu app'               # any command
+tilog ssh:web1:cmd:'journalctl -fu app'      # any command on another host
 kubectl logs -f web-0 | tilog                # anything piped in
 tilog app.log.2.gz                           # compressed: .gz .xz .zst .bz2
 tilog --continue                             # what was open when tilog last quit

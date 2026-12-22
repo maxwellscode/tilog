@@ -7,6 +7,7 @@
 //! ssh:prod-1:/var/log/app.log          `tail -F` on a remote host, over ssh
 //! ssh:prod-1:docker:api                `docker logs -f` of a container on a remote host
 //! ssh:bastion:kube:shop/web-0          `kubectl logs -f` run on a remote host
+//! ssh:prod-1:cmd:journalctl -fu app    any command, run on a remote host
 //! docker:api                           `docker logs -f` of a container
 //! kube:pod-7                           `kubectl logs -f` (namespace/pod, namespace/pod/container)
 //! cmd:journalctl -fu app               any command
@@ -18,7 +19,7 @@ use anyhow::{Result, bail};
 mod argv;
 mod shell;
 
-pub use shell::{rotated_script, shell_quote};
+pub use shell::{WAITING_MARK, rotated_script, shell_quote};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SourceSpec {
@@ -55,10 +56,11 @@ enum Kind {
         command: String,
         merge_stderr: bool,
     },
-    /// `docker logs` or `kubectl logs` run on another machine, over ssh: `ssh:web1:docker:api`.
+    /// `docker logs`, `kubectl logs` or any command run on another machine, over ssh:
+    /// `ssh:web1:docker:api`.
     Remote {
         host: String,
-        /// What runs there: a `Docker` or a `Kube`.
+        /// What runs there: a `Docker`, a `Kube` or a `Raw`.
         inner: Box<Kind>,
     },
     /// A compressed log (`app.log.2.gz`), read with the `tool` for it, as `gzip -dc`. It has an
@@ -207,7 +209,7 @@ fn parse_ssh(rest: &str) -> Result<Kind> {
     }
     let host = safe_name(host, "ssh host")?.to_string();
     // `ssh:host:docker:name` and `ssh:host:kube:pod` read the logs of a container or a pod on
-    // that host. (A path always starts with a `/`, or at least not with these.)
+    // that host, and `ssh:host:cmd:command` runs a command there. (A path always starts with a `/`, or at least not with these.)
     let tool = if let Some(container) = path.strip_prefix("docker:") {
         Some(Kind::Docker {
             container: safe_name(container, "docker")?.to_string(),
@@ -217,6 +219,8 @@ fn parse_ssh(rest: &str) -> Result<Kind> {
         .or_else(|| path.strip_prefix("k8s:"))
     {
         Some(parse_kube(pod)?)
+    } else if let Some(command) = path.strip_prefix("cmd:") {
+        Some(parse_raw(command)?)
     } else {
         None
     };
@@ -409,21 +413,28 @@ impl CommandSpec {
         )
     }
 
+    /// Follows a file on another host, which says so when the file is missing (`WAITING_MARK`).
+    pub fn marks_a_missing_file(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::Ssh { .. } | Kind::Rotated { host: Some(_), .. }
+        )
+    }
+
     /// Whether a restart replays what was missed (`--since`, see `argv`), so that its first
-    /// lines may repeat what was already shown.
+    /// lines may repeat what was already shown. A command on another host starts over when the
+    /// connection drops: `journalctl -n 1000 -f` sends its last lines again.
     pub fn replays_since(&self) -> bool {
-        match &self.kind {
-            Kind::Docker { .. } | Kind::Kube { .. } => true,
-            Kind::Remote { inner, .. } => {
-                matches!(**inner, Kind::Docker { .. } | Kind::Kube { .. })
-            }
-            _ => false,
-        }
+        matches!(
+            self.kind,
+            Kind::Docker { .. } | Kind::Kube { .. } | Kind::Remote { .. }
+        )
     }
 
     pub fn restart(&self) -> Restart {
-        match self.kind {
+        match &self.kind {
             Kind::Raw { .. } => Restart::OnFailure,
+            Kind::Remote { inner, .. } if matches!(**inner, Kind::Raw { .. }) => Restart::OnFailure,
             Kind::Compressed { .. } => Restart::Never,
             _ => Restart::Always,
         }
@@ -600,6 +611,7 @@ mod tests {
             "kube:shop/pod-7",
             "kube:shop/pod-7/sidecar",
             "cmd:journalctl -fu app",
+            "ssh:pi:cmd:journalctl -fu app",
         ] {
             assert_eq!(SourceSpec::parse(text).unwrap().describe(), text);
         }
@@ -685,9 +697,13 @@ mod tests {
         assert!(argv.windows(2).any(|pair| pair == ["-o", "BatchMode=yes"]));
         assert_eq!(argv[argv.len() - 2], "prod-1");
         // The path with a space survives two levels of quoting.
-        assert_eq!(
-            argv.last().unwrap(),
-            r#"sh -c 'tail -n 1000 -F '\''/var/log/my app.log'\'' & p=$!; cat >/dev/null; kill $p'"#
+        let remote = argv.last().unwrap();
+        assert!(remote.starts_with("sh -c '"), "{remote}");
+        assert!(
+            remote.ends_with(
+                r#"tail -n 1000 -F '\''/var/log/my app.log'\'' & p=$!; cat >/dev/null; kill $p'"#
+            ),
+            "{remote}"
         );
         // After a reconnect it continues from now instead of repeating 1000 lines.
         let again = command("ssh:prod-1:/x").argv(1000, Some(Duration::from_secs(5)));
@@ -794,6 +810,7 @@ mod tests {
             "ssh:web1:docker:-x",
             "ssh:web1:kube:",
             "ssh:web1:kube:a/b/c/d",
+            "ssh:web1:cmd: ",
         ] {
             assert!(SourceSpec::parse(bad).is_err(), "{bad}");
         }
@@ -882,6 +899,73 @@ mod tests {
         // With questions allowed, ssh may ask: the same options otherwise.
         let asking = command("ssh:web1:docker:api").argv_with(500, None, true);
         assert_eq!(&asking[..4], ["ssh", "-T", "-o", "BatchMode=no"]);
+    }
+
+    #[test]
+    fn any_command_can_run_on_another_host() {
+        let spec = command("ssh:pi:cmd:journalctl -n 100 -f | cat; echo 'it is' $((1+1))");
+        assert_eq!(spec.name(), "pi:journalctl");
+        assert_eq!(spec.ssh_host(), Some("pi"));
+        assert!(spec.keeps_stdin_open() && spec.replays_since());
+        // Finished is finished, as for a local command; a dropped connection is a failure.
+        assert_eq!(spec.restart(), Restart::OnFailure);
+        assert_eq!(spec.read_all_argv(0, true), None, "it may never end");
+        // The shell on the host sees the command as it was typed.
+        assert_eq!(
+            run_remote(spec.argv(10, None).last().unwrap(), "journalctl"),
+            ["-n", "100", "-f", "it is 2"]
+        );
+    }
+
+    #[test]
+    fn a_remote_file_that_is_missing_or_unreadable_is_said() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("tilog-remote-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("it's app.log");
+        // What the host prints once the connection is closed, and whether that was a failure.
+        let run = |rotated: u32| {
+            let spec = SourceSpec::parse(&format!("ssh:h:{}", log.display())).unwrap();
+            let SourceSpec::Command(spec) = spec.with_rotated(rotated).unwrap() else {
+                unreachable!()
+            };
+            assert!(spec.marks_a_missing_file());
+            let out = std::process::Command::new("sh")
+                .args(["-c", spec.argv(10, None).last().unwrap()])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            (
+                String::from_utf8(out.stdout).unwrap(),
+                String::from_utf8(out.stderr).unwrap(),
+                out.status.code(),
+            )
+        };
+        for rotated in [0, 2] {
+            let (out, _, _) = run(rotated);
+            assert_eq!(out.lines().next(), Some(WAITING_MARK), "{rotated} rotated");
+        }
+        std::fs::write(&log, "a\n").unwrap();
+        for rotated in [0, 2] {
+            assert!(!run(rotated).0.contains(WAITING_MARK), "it exists");
+        }
+
+        // SAFETY: `geteuid` only returns a number.
+        #[allow(unsafe_code)]
+        let root = unsafe { libc::geteuid() } == 0;
+        if !root {
+            let mode = |path: &std::path::Path, mode| {
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+            };
+            for (path, back) in [(&log, 0o644), (&dir, 0o755)] {
+                mode(path, 0o000);
+                let (out, why, code) = run(0);
+                mode(path, back);
+                assert_eq!((out.as_str(), code), ("", Some(1)));
+                assert!(why.starts_with("Permission denied: "), "{why}");
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
