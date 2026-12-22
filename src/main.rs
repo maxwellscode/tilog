@@ -44,6 +44,7 @@ mod theme;
 mod tile;
 mod timestamp;
 mod viewport;
+mod wake;
 mod when;
 
 use std::env;

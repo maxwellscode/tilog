@@ -362,6 +362,51 @@ fn new_asks_to_save_and_continue_brings_back_what_was_open() {
     tilog.wait_for("both · 2 sources");
 }
 
+/// Keys and lines wake the same loop: lines that never stop must not keep the keys waiting.
+#[test]
+fn keys_are_answered_while_lines_pour_in() {
+    let scratch = Scratch::new("flood");
+    let mut tilog = Tilog::start(&scratch, &["cmd:yes 'INFO flood of lines'"]);
+    tilog.wait_for("INFO flood of lines");
+    tilog.keys(":");
+    tilog.wait_for("Commands");
+    tilog.keys("\x1b");
+    tilog.keys(" "); // any key that is no part of an escape sequence
+    tilog.keys("?");
+    tilog.wait_for("Help");
+    tilog.keys("\x1b");
+    tilog.keys("q");
+    assert_eq!(tilog.wait_exit().code(), Some(0));
+}
+
+/// The question comes from a thread of its own, and so does its answer's way back. `ssh` is a
+/// stand-in on `PATH` that refuses until it may ask, as a host without a key does.
+#[test]
+fn an_ssh_password_is_asked_for_in_the_tile() {
+    let scratch = Scratch::new("ssh-password");
+    let bin = scratch.path("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let ssh = bin.join("ssh");
+    fs::write(
+        &ssh,
+        "#!/bin/sh\n\
+         if [ -z \"$SSH_ASKPASS\" ]; then\n\
+           echo 'me@web1: Permission denied (publickey,password).' >&2; exit 255\n\
+         fi\n\
+         answer=$(\"$SSH_ASKPASS\" \"me@web1's password: \")\n\
+         [ \"$answer\" = sesame ] && echo 'the log of web1'\n\
+         exec sleep 60\n",
+    )
+    .unwrap();
+    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let mut tilog = Tilog::start_with(&scratch, &["ssh:web1:/var/log/app.log"], &[("PATH", &path)]);
+    tilog.wait_for("me@web1's password:");
+    tilog.keys("sesame\r");
+    tilog.wait_for("the log of web1");
+    assert!(!tilog.screen().contains("sesame"), "never shown");
+}
+
 #[test]
 fn a_command_stops_when_tilog_quits() {
     let scratch = Scratch::new("quit-stops");

@@ -9,7 +9,7 @@ use std::io::{PipeReader, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -24,6 +24,7 @@ use crate::line::CappedLine;
 use crate::overlap::Overlap;
 use crate::spec::{CommandSpec, Restart};
 use crate::tail::{Status, TailMsg};
+use crate::wake::ScreenSender;
 
 /// The wait before restarting doubles each time, up to this many seconds.
 const MAX_BACKOFF_SECS: u64 = 30;
@@ -122,7 +123,12 @@ enum Outcome {
     GaveUp,
 }
 
-fn supervise(spec: &CommandSpec, initial_lines: usize, tx: &SyncSender<TailMsg>, shared: &Shared) {
+fn supervise(
+    spec: &CommandSpec,
+    initial_lines: usize,
+    tx: &ScreenSender<TailMsg>,
+    shared: &Shared,
+) {
     let stop = &shared.stop;
     let send_status = |status: Status| tx.send(TailMsg::Status(status)).is_ok();
     let name = spec.describe();
@@ -260,7 +266,7 @@ fn run_once(
     since: Option<Duration>,
     // Where to remember a password, if ssh may ask questions this time.
     asking: Option<&Remembered>,
-    tx: &SyncSender<TailMsg>,
+    tx: &ScreenSender<TailMsg>,
     shared: &Shared,
     // Leaves out what a reconnected command sends again.
     overlap: &mut Overlap,
@@ -340,7 +346,7 @@ fn prepare(
     initial_lines: usize,
     since: Option<Duration>,
     asking: Option<&Remembered>,
-    tx: &SyncSender<TailMsg>,
+    tx: &ScreenSender<TailMsg>,
 ) -> Result<(Command, Option<Server>, Option<PipeReader>), String> {
     let argv = spec.argv_with(initial_lines, since, asking.is_some());
     let mut command = Command::new(&argv[0]);
@@ -420,7 +426,7 @@ fn die_with_us(_: &mut Command) {}
 /// the screen is gone.
 fn forward_output(
     output: Box<dyn Read + Send>,
-    tx: &SyncSender<TailMsg>,
+    tx: &ScreenSender<TailMsg>,
     merged: bool,
     overlap: &mut Overlap,
 ) -> Option<String> {

@@ -5,8 +5,8 @@ use super::pace::Pace;
 use super::{App, selection, ui};
 use crate::source::Source;
 use crate::timestamp;
+use crate::wake::Inbox;
 use anyhow::Result;
-use crossterm::event;
 use crossterm::event::{Event, KeyEventKind};
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
 use crossterm::{execute, queue};
@@ -58,13 +58,13 @@ impl App {
         let mut drawn = Drawn::default();
         let mut input_seen = true;
         let mut pace = Pace::default();
+        let inbox = Inbox::open();
         // A closed terminal or a `kill` ends the loop too, so the sources are dropped and
         // their commands stopped, as after `q`.
         while !self.quit && !crate::signals::stop_requested() {
             // Take in what the background threads delivered. While there is a backlog (a big
             // file being loaded), don't idle: come straight back for the next chunk.
             let busy = self.pump_sources();
-            pace.pumped(busy, Instant::now());
             self.sample_rates();
             input_seen |= self.expire_notice(Instant::now());
             input_seen |= self.follow_stats(Instant::now());
@@ -99,19 +99,19 @@ impl App {
                 pace.drew(Instant::now());
             }
 
-            // Wait for input, then loop again to check for new lines.
+            // Wait for input or new lines (see `wake`).
             let wait = pace.wait(busy, Drawn::of(&self) != drawn, Instant::now());
             let timeout = if drag_scrolled {
                 wait.min(selection::DRAG_SCROLL_EVERY)
             } else {
                 wait
             };
-            if event::poll(timeout)? {
+            if let Some(event) = inbox.wait(timeout)? {
                 let size = terminal.size()?;
                 let areas = self.areas(Rect::new(0, 0, size.width, size.height));
                 // Any input, a resize included, may have changed the screen. Except a mouse
                 // that only moves: the terminal reports every step, and most change nothing.
-                input_seen |= match event::read()? {
+                input_seen |= match event {
                     Event::Key(key) if key.kind == KeyEventKind::Press => {
                         self.on_key(key, &areas);
                         true

@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::{BufReader, Seek, SeekFrom};
 use std::mem;
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -12,12 +12,13 @@ use crate::group::GroupRule;
 use crate::line::CappedLine;
 use crate::lines::Lines;
 use crate::tail::{self, LineSink};
+use crate::wake::{self, ScreenSender};
 
 /// How many matching entries the scanner collects before sending them to the UI in one message.
 const BATCH: usize = 4096;
 
-/// How many batches of matches may wait for the screen: 64 KiB each at most, so 4 MiB in all.
-const SCAN_BOUND: usize = 64;
+/// How many batches of matches may wait for the screen: 64 KiB each at most, so 256 KiB in all.
+const SCAN_BOUND: usize = 4;
 
 /// Per UI tick, handle at most this many messages, so a big backlog can't freeze the UI.
 const MAX_MESSAGES_PER_PUMP: usize = 64;
@@ -65,7 +66,7 @@ struct FilterSink {
     /// The UI was told that the limit was reached.
     limit_told: bool,
     batch: Vec<(u64, u32)>,
-    tx: SyncSender<ScanMsg>,
+    tx: ScreenSender<ScanMsg>,
 }
 
 impl FilterSink {
@@ -163,12 +164,11 @@ impl LineSink for FilterSink {
     }
 }
 
-/// Where a matching entry starts in the file, and which display row it begins at.
 /// A filtered view of a file: the whole file from the first byte on, then following it.
 ///
 /// It stores about 10 bytes per matching entry (where it starts, and how many lines it has: see
-/// `EntryIndex`) and no text. The text is read back from disk for the few rows on screen. So memory use stays small
-/// however large the lines, the entries or the file are.
+/// `EntryIndex`) and no text. The text is read back from disk for the few rows on screen. So
+/// memory use stays small however large the lines, the entries or the file are.
 ///
 /// Rows are what scrolls: a one-line entry is one row, a stack trace is as many rows as it has
 /// lines. `Lines` is expressed in rows, so the viewport needn't know about entries at all.
@@ -190,7 +190,7 @@ impl FilterView {
     }
 
     fn start_limited(path: &str, filter: Filter, rule: GroupRule, limit: usize) -> Result<Self> {
-        let (tx, rx) = mpsc::sync_channel(SCAN_BOUND);
+        let (tx, rx) = wake::channel(SCAN_BOUND);
         let sink = FilterSink {
             state: filter.start_entry(),
             filter: filter.clone(),

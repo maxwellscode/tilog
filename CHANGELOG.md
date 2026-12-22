@@ -171,8 +171,8 @@ The first public version.
 - A manual page (`man/tilog.1`), which the program carries: `tilog --print-man`.
 - A small binary (about 3 MB) with bounded memory: lines are cut at 64 KiB, a source holds at most
   32 MiB of text, and the screen is only redrawn when something changed.
-- Faster with big logs: a log piped in or a source catching up loads about 1.7 times as fast
-  (lines travel in batches, and new lines are drawn at most 30 times a second while keys are
-  answered at once); a filter over a big file is 1.7 times as fast and keeps its matches in 10
-  bytes each instead of 16; `--report` is 1.5 times as fast; a frame goes to the terminal in one
-  write.
+- Faster with big logs: a log piped in or a source catching up loads about 5 times as fast, and a
+  new line shows at once instead of up to 100 ms later (lines travel in batches and wake the
+  screen, which draws them at most 10 times a second while keys are answered at once); a filter
+  over a big file is twice as fast and keeps its matches in 10 bytes each instead of 16;
+  `--report` is 1.5 times as fast; a frame goes to the terminal in one write.

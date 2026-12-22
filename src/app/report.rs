@@ -2,7 +2,7 @@
 //! of its own while the screen goes on, and written to a file. For the weekly review from
 //! inside tilog: the rotated files the source reads (`:rotated`) are read whole.
 
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::thread;
 
 use anyhow::Result;
@@ -14,6 +14,7 @@ use crate::command::StatsWindow;
 use crate::completion;
 use crate::report::{self, Span};
 use crate::timestamp;
+use crate::wake;
 
 /// A report being made: what the thread will send when it is done, and of which source.
 pub(super) struct ReportJob {
@@ -77,7 +78,7 @@ impl App {
             self.error(format!("{shown} exists: give the report another name"));
             return;
         }
-        let (tx, done) = mpsc::channel();
+        let (tx, done) = wake::channel(1);
         thread::spawn(move || {
             let written = report::run(&spec, rotated, span, false, |_| {}).and_then(|report| {
                 std::fs::write(&path, report.text())?;

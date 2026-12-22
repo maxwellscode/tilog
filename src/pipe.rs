@@ -6,7 +6,7 @@
 
 use std::io::{self, BufReader, IsTerminal, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::mpsc::Receiver;
 use std::thread;
 
 use anyhow::{Result, bail};
@@ -14,6 +14,7 @@ use anyhow::{Result, bail};
 use crate::batch::{self, Batcher};
 use crate::line::CappedLine;
 use crate::tail::{Status, TailMsg};
+use crate::wake::ScreenSender;
 
 /// There is only one standard input, so it can be a source only once.
 static TAKEN: AtomicBool = AtomicBool::new(false);
@@ -36,7 +37,7 @@ pub fn spawn() -> Result<Receiver<TailMsg>> {
 ///
 /// Lines go out a batch at a time, and whatever was collected goes out once everything read so
 /// far is used up: the next read may wait for the writer, and the lines must not wait with it.
-fn read_lines(mut input: BufReader<impl Read>, tx: SyncSender<TailMsg>) {
+fn read_lines(mut input: BufReader<impl Read>, tx: ScreenSender<TailMsg>) {
     let (mut offset, mut line) = (0u64, CappedLine::new());
     let mut batch = Batcher::new(tx);
     let why = loop {
@@ -61,12 +62,12 @@ fn read_lines(mut input: BufReader<impl Read>, tx: SyncSender<TailMsg>) {
 mod tests {
     use super::*;
     use crate::batch::lines_of;
+    use crate::wake;
     use std::io::{Cursor, Write};
-    use std::sync::mpsc;
     use std::time::Duration;
 
     fn collect(bytes: &[u8]) -> Vec<TailMsg> {
-        let (tx, rx) = mpsc::sync_channel(100);
+        let (tx, rx) = wake::channel(100);
         read_lines(BufReader::new(Cursor::new(bytes.to_vec())), tx);
         rx.iter().collect()
     }
@@ -96,7 +97,7 @@ mod tests {
         // A pipe whose writer stays open: the next read would wait. The line read so far must
         // not wait with it, although its batch is far from full.
         let (reader, mut writer) = std::io::pipe().unwrap();
-        let (tx, rx) = mpsc::sync_channel(100);
+        let (tx, rx) = wake::channel(100);
         std::thread::spawn(move || read_lines(BufReader::new(reader), tx));
         writer.write_all(b"one\ntwo\n").unwrap();
         let mut seen = Vec::new();

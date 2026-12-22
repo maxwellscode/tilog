@@ -27,6 +27,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::tail::TailMsg;
+use crate::wake::ScreenSender;
 
 /// Set in the environment of `ssh` so that the helper knows where to ask.
 pub const ENV_SOCKET: &str = "TILOG_ASKPASS_SOCKET";
@@ -122,7 +123,7 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 impl Server {
     /// Starts listening. Questions arrive as `TailMsg::Ask` on `tx`. `remembered` answers the
     /// first password question of this run by itself, if a password was typed before.
-    pub fn start(tx: SyncSender<TailMsg>, remembered: Remembered) -> io::Result<Self> {
+    pub fn start(tx: ScreenSender<TailMsg>, remembered: Remembered) -> io::Result<Self> {
         let dir = std::env::temp_dir().join(format!(
             "tilog-ask-{}-{}",
             std::process::id(),
@@ -213,7 +214,7 @@ fn random_token() -> String {
 fn serve(
     listener: &UnixListener,
     token: &str,
-    tx: &SyncSender<TailMsg>,
+    tx: &ScreenSender<TailMsg>,
     remembered: &Remembered,
     stop: &AtomicBool,
     gave_up: &AtomicBool,
@@ -240,7 +241,7 @@ fn serve(
 fn handle(
     stream: UnixStream,
     token: &str,
-    tx: &SyncSender<TailMsg>,
+    tx: &ScreenSender<TailMsg>,
     remembered: &Remembered,
     remembered_used: &mut bool,
     stop: &AtomicBool,
@@ -376,7 +377,7 @@ mod tests {
     use std::sync::mpsc::Receiver;
 
     fn server() -> (Server, Receiver<TailMsg>, Remembered) {
-        let (tx, rx) = mpsc::sync_channel(8);
+        let (tx, rx) = crate::wake::channel(8);
         let remembered = Remembered::default();
         (
             Server::start(tx, remembered.clone()).unwrap(),

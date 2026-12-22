@@ -104,10 +104,14 @@ the man page and Tab completion all read it.
 - **Readers send batches.** The file, pipe and command readers hand their lines to a `Batcher`
   (`batch.rs`): up to 64 KiB or 1024 lines go as one `TailMsg::Lines`, and whatever is collected
   goes out as soon as the reader has nothing more buffered (a quiet log is not delayed). A channel
-  holds at most 16 batches, so what waits for the screen is under 2 MiB a source.
-- **The loop paces itself** (`app/pace.rs`). New lines are drawn at most every 33 ms, input at
-  once. While lines arrive pump after pump (a rush) the loop waits 1 ms for input, otherwise
-  100 ms, so idle stays near zero.
+  holds at most 4 batches, so what waits for the screen is around 512 KiB a source.
+- **Lines and input wake the loop** (`wake.rs`). The main loop sleeps on one `Inbox`. A small
+  thread puts keys and the mouse there, and every `wake::channel` to the screen (lines, filter
+  matches, ssh questions, a finished `:report`) rings there when something is sent. Anything new
+  that a thread tells the screen should go through such a channel.
+- **The loop paces itself** (`app/pace.rs`). New lines are drawn at most every 100 ms, the first
+  one after a quiet moment and all input at once. Nothing to do: it looks at the clock and at
+  lines held back every 100 ms, so idle stays near zero.
 - **A frame is one write**: the screen is drawn through a 256 KiB buffer (`app::screen`).
 - **A file filter keeps about 10 bytes a match** (`entry_index.rs`): the offset and a 16-bit line
   count, with a running row sum every 64 entries; the first row of an entry is worked out from

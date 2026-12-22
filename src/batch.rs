@@ -7,7 +7,8 @@
 //! once.
 
 use crate::tail::TailMsg;
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use crate::wake::{self, ScreenSender};
+use std::sync::mpsc::Receiver;
 
 /// A batch is sent once its text reaches this many bytes.
 pub const BATCH_BYTES: usize = 64 * 1024;
@@ -16,26 +17,26 @@ pub const BATCH_BYTES: usize = 64 * 1024;
 pub const BATCH_LINES: usize = 1024;
 
 /// How many messages may wait in the channel. With batches of at most `BATCH_BYTES` (plus one
-/// line of at most 64 KiB), what waits for the screen stays under 2 MiB whatever the input.
-/// (Measured on 5M lines piped in: 4 batches took 3.75 s, 16 took 2.1 s, 32 took 1.8 s but
-/// kept 1 MB more.)
-pub const CHANNEL_BOUND: usize = 16;
+/// line of at most 64 KiB), what waits for the screen stays around 512 KiB whatever the input.
+/// More would not be faster: the screen is woken by every batch (see `wake`), and 5M lines piped
+/// in took 0.3 s with 4 batches as with 32.
+pub const CHANNEL_BOUND: usize = 4;
 
 /// The channel a reading thread sends a source's lines on.
-pub fn channel() -> (SyncSender<TailMsg>, Receiver<TailMsg>) {
-    mpsc::sync_channel(CHANNEL_BOUND)
+pub fn channel() -> (ScreenSender<TailMsg>, Receiver<TailMsg>) {
+    wake::channel(CHANNEL_BOUND)
 }
 
 /// Collects lines and sends them as one `TailMsg::Lines`. Every other message goes through
 /// `send`, which sends the lines collected so far first, so the order stays as it was read.
 pub struct Batcher {
-    tx: SyncSender<TailMsg>,
+    tx: ScreenSender<TailMsg>,
     lines: Vec<(u64, String)>,
     bytes: usize,
 }
 
 impl Batcher {
-    pub fn new(tx: SyncSender<TailMsg>) -> Self {
+    pub fn new(tx: ScreenSender<TailMsg>) -> Self {
         Self {
             tx,
             lines: Vec::new(),
@@ -106,7 +107,7 @@ impl Unbatched {
     pub fn recv_timeout(
         &mut self,
         wait: std::time::Duration,
-    ) -> Result<TailMsg, mpsc::RecvTimeoutError> {
+    ) -> Result<TailMsg, std::sync::mpsc::RecvTimeoutError> {
         if let Some(message) = self.waiting.pop_front() {
             return Ok(message);
         }
