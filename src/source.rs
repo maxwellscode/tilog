@@ -219,6 +219,14 @@ impl Source {
         self.clock_offset_ms
     }
 
+    /// ` · clock -1h`, for the tile's title and the sources box; nothing without an offset.
+    pub fn clock_note(&self) -> String {
+        match self.clock_offset_ms {
+            0 => String::new(),
+            ms => format!(" · clock {}", crate::merge::describe_offset(ms)),
+        }
+    }
+
     /// `window` as this source's lines write its times.
     pub fn in_own_clock(&self, window: Window) -> Window {
         window.in_clock_of(self.clock_offset_ms)

@@ -71,9 +71,16 @@ impl App {
         let layout = tile.layout();
         let text = self.styled_rows(index, tile, width);
         let text = self.with_question(tile.log(), text, height);
-        let block = self.frame_of(tile, name, area, selected);
+        let clock = self.source_of(index).map(Source::clock_note);
+        let block = self.frame_of(tile, name, &clock.unwrap_or_default(), area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
         render_scrollbars(frame, tile, area, (height, width), (layout.x, layout.max_x));
+    }
+
+    /// The source of the tile drawn at `index`: on the overview a tile is a source, in a tab
+    /// every tile is of the open one.
+    fn source_of(&self, index: usize) -> Option<&Source> {
+        self.sources.get(self.tab.checked_sub(1).unwrap_or(index))
     }
 
     /// The rows of the tile as it is laid out, colored, each the piece of its line it shows (`width` columns),
@@ -84,9 +91,7 @@ impl App {
         let selection = self.selection.in_tile(index);
         let current = tile.marked_rows();
         let layout = tile.layout();
-        // On the overview a tile is a source, in a tab every tile is of the open one.
-        let source = self.tab.checked_sub(1).unwrap_or(index);
-        let offset = self.sources.get(source).map_or(0, Source::clock_offset_ms);
+        let offset = self.source_of(index).map_or(0, Source::clock_offset_ms);
         let labels = self.marker_labels(tile, offset);
         // A line wrapped over several rows has its label on its first row on screen.
         let mut labelled = std::collections::HashSet::new();
@@ -149,14 +154,21 @@ impl App {
 
     /// The border of a tile: its title on the left, whether it follows on the right, and a
     /// border that says whether it is the selected tile.
-    fn frame_of(&self, tile: TileRef, name: &str, area: Rect, selected: bool) -> Block<'static> {
+    fn frame_of(
+        &self,
+        tile: TileRef,
+        name: &str,
+        clock: &str,
+        area: Rect,
+        selected: bool,
+    ) -> Block<'static> {
         // A long name (a path) is cut at the start, where the end is the part that identifies
         // the file, to leave room for the rest of the title and the follow label on the right.
-        let extras = tile.title("").chars().count().saturating_sub(2);
+        let extras = tile.title(clock).chars().count().saturating_sub(2);
         let name_room = usize::from(area.width)
             .saturating_sub(2 + 8 + 2 + extras)
             .max(8);
-        let name = ellipsize_start(name, name_room);
+        let name = ellipsize_start(name, name_room) + clock;
 
         // Whether the view follows the newest line sits in the top right corner, where the eye
         // looks for it: bright when following, plain when paused.

@@ -56,7 +56,7 @@ The first public version.
 - `:add` takes wildcards in the file name: `:add /var/log/nginx/*.log`.
 - `:offset` rebuilds the merged timeline at once instead of waiting for the next `:merge`.
 - `:offset` counts for markers too: `:stats #deploy` and the others start at the same moment in a
-  log written in another time zone.
+  log written in another time zone. The tile's title shows it (`clock -1h`).
 - `Ctrl+G` / `:stats [30min]`: a box with the lines and bytes of every tile of the tab, of all
   lines or of the last 30 minutes by their timestamps, with a bar for each filter's share of the
   log (like `git show --stat`). `r` re-evaluates; `f` follows the log, counting again every 3

@@ -74,7 +74,7 @@ impl App {
                     "paused"
                 }
                 .to_string()
-            });
+            }) + &source.clock_note();
             let filters = source.tiles().len() - 1;
             let line = Line::from(columns([
                 &(index + 1).to_string(),

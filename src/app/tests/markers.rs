@@ -503,6 +503,14 @@ fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
         "{rows:#?}"
     );
 
+    // The title says that the clock is shifted, until it no longer is.
+    assert!(rows.iter().any(|row| row.contains("pi.log · clock -1h ")));
+    app.run_command_line("offset 0");
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    let cells = terminal.backend().buffer().content();
+    let text: String = cells.iter().map(|cell| cell.symbol()).collect();
+    assert!(!text.contains("· clock"), "{text}");
+
     // A time that was typed is read as it stands in the log on screen.
     app.run_command_line("goto 09:10");
     assert_eq!(info_text(&app), "jumped to 09:10:00");
