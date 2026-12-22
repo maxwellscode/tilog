@@ -595,6 +595,19 @@ fn a_merged_timeline_is_named_with_the_tabs_it_is_made_of() {
         "merged[1,3]",
         "the tab says it too"
     );
+    let bar = |app: &App, width: u16| -> String {
+        let (line, _) = app.tab_bar(width);
+        line.spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect()
+    };
+    assert!(
+        bar(&app, 250).contains("4: merged[1,3]"),
+        "{}",
+        bar(&app, 250)
+    );
+    assert!(bar(&app, 80).contains("merged[1,3]"), "{}", bar(&app, 80));
 
     // Moved with J/K, a source takes its tab number into the name; the timeline keeps it.
     app.move_source(0, true);

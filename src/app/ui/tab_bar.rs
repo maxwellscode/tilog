@@ -25,9 +25,11 @@ const MARKER_TIME_RESERVE: usize = 11;
 impl App {
     /// The tab bar for a screen `width` columns wide, and the horizontal span of each tab so
     /// mouse clicks can be mapped back. Long names are shortened until all the tabs fit.
-    pub(super) fn tab_bar(&self, width: u16) -> (Line<'static>, Vec<Range<u16>>) {
+    pub(in crate::app) fn tab_bar(&self, width: u16) -> (Line<'static>, Vec<Range<u16>>) {
         let active = self.tab.checked_sub(1);
-        let names: Vec<&str> = self.sources.iter().map(Source::name).collect();
+        // The merged timeline with its tabs, `merged[1,3]`, at every width.
+        let names: Vec<String> = self.sources.iter().map(|s| self.name_of(s)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let digits = if self.sources.len() >= 10 { 2 } else { 1 }; // "10: merged"
         let overview_width = OVERVIEW_TAB.chars().count() + 1;
 

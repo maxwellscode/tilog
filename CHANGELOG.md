@@ -79,8 +79,8 @@ The first public version.
   errors are no longer counted a second time.
 - In a JSON log, an error's kind is its message and the error's message (or the request and its
   status), with its time, not the fields after the timestamp.
-- A merged timeline is named with the tabs it is made of, in its tab and its title:
-  `merged[1,2,4]`.
+- A merged timeline is named with the tabs it is made of, in its tab (at every width) and its
+  title: `merged[1,2,4]`.
 - `:new deploy-0322` starts a session of that name, which `:save` then keeps; the status line
   says the session's name, or `unnamed session`.
 - `:edit` on the merged timeline starts from its tabs (`1 3`) and builds it again from the tabs
@@ -90,7 +90,7 @@ The first public version.
 - `:save` picked from the menu starts from the name of the session that is open.
 - `:load` and `:save` take a file anywhere as well as a name (`:load ops/deploy-watch.toml`), so
   a team can keep a session in its repository; Tab completes session files there. The matches
-  box says in its title which folder it lists: ` Matches in ~/.config/tilog/sessions `.
+  box's title is the folder it lists: ` ~/.config/tilog/sessions `.
 - `#` lists the markers in `:errors` and `:report` too. What each command takes is part of the
   command table, so a new command that takes a time gets the list without being added to it.
 - `:report [7d] [file]` writes that report for the tab's source to a file, on a thread of its

@@ -93,11 +93,12 @@ impl App {
 
         let hint =
             Line::from(" ↑↓ select · Tab or Enter insert · keep typing to narrow ").dark_gray();
-        // The title says where the matches are, cut at its start if the folder is long.
+        // The title is the folder the matches are in, cut at its start if it is long, as a file
+        // dialog names its folder. Matches that aren't files (hosts, markers) are just that.
         let title = match &candidates.folder {
             Some(folder) => {
-                let room = usize::from(area.width).saturating_sub(" Matches in ".len() + 4);
-                format!(" Matches in {} ", ellipsize_start(folder, room))
+                let room = usize::from(area.width).saturating_sub(4);
+                format!(" {} ", ellipsize_start(folder, room))
             }
             None => " Matches ".to_string(),
         };
