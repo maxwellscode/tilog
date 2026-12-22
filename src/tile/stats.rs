@@ -10,7 +10,7 @@ use crate::severity::{self, Level};
 use crate::timestamp;
 use crate::when::When;
 
-use super::Tile;
+use super::TileRef;
 
 /// Rows fetched per step, so a filter over a huge file is read in pieces.
 pub(super) const CHUNK: usize = 4096;
@@ -46,12 +46,12 @@ pub struct Stats {
     pub scanning: bool,
 }
 
-impl Tile {
+impl TileRef<'_> {
     /// Counts the tile's lines and bytes in `window`.
-    pub fn stats(&self, window: Window) -> Stats {
+    pub fn stats(self, window: Window) -> Stats {
         let now = timestamp::now_ms();
         let Counted { mut stats, covered } = count(
-            self.content.lines(),
+            self.lines(),
             window,
             |line| timestamp::parse(line, now),
             severity::level,

@@ -1,7 +1,6 @@
 //! Tests of a tile on real files and fake streams, by topic. The helpers here make the files
 //! and feed the streams.
 
-use super::title::{MAX_WHY, shorten};
 use super::*;
 use crate::highlight::Highlight;
 use crate::timestamp;
@@ -12,9 +11,61 @@ mod finding;
 mod scrolling;
 mod streams;
 
-fn wait_for_lines(tile: &mut Tile, count: u64) {
+/// A log with one tile over it, as a source has them.
+struct Alone {
+    log: Log,
+    tile: Tile,
+}
+
+impl Alone {
+    fn over(log: Log) -> Self {
+        let tile = Tile::main();
+        Self { log, tile }
+    }
+
+    fn file(path: &str, capacity: usize) -> Result<Self> {
+        Ok(Self::over(Log::file(path, capacity)?))
+    }
+
+    fn filtered(path: &str, filter: Filter, rule: GroupRule) -> Result<Self> {
+        let tile = Tile::filtered(path, filter, rule)?;
+        let log = Log::file(path, 100)?;
+        Ok(Self { log, tile })
+    }
+
+    fn stream_filtered(filter: Filter, rule: GroupRule, held: &[&str]) -> Self {
+        let log = Log::holding(held);
+        let tile = Tile::stream_filtered(filter, rule, &log);
+        Self { log, tile }
+    }
+
+    fn on(&self) -> TileRef<'_> {
+        TileRef::new(&self.tile, &self.log)
+    }
+
+    fn on_mut(&mut self) -> TileMut<'_> {
+        TileMut::new(&mut self.tile, &mut self.log)
+    }
+
+    /// Like `Source::pump`.
+    fn pump(&mut self) -> bool {
+        self.tile.hold_still(&self.log);
+        let keep_older = !self.tile.is_following();
+        let busy = self.log.pump(keep_older, |line| self.tile.feed(line));
+        self.tile.pump() || busy
+    }
+}
+
+impl Deref for Alone {
+    type Target = Tile;
+    fn deref(&self) -> &Tile {
+        &self.tile
+    }
+}
+
+fn wait_for_lines(tile: &mut Alone, count: u64) {
     let deadline = Instant::now() + Duration::from_secs(3);
-    while tile.total_lines() < count {
+    while tile.log.lines().received() < count {
         assert!(
             Instant::now() < deadline,
             "timed out waiting for {count} lines"
@@ -46,21 +97,4 @@ fn timed_file(tag: &str, lines: i64) -> String {
         .collect();
     std::fs::write(&path, content).unwrap();
     path.to_str().unwrap().to_string()
-}
-
-/// A main tile fed by a channel of the test's own.
-fn tile_fed_by(
-    rx: std::sync::mpsc::Receiver<crate::tail::TailMsg>,
-    status: Option<Status>,
-) -> Tile {
-    Tile::new(Content::Source(SourceContent {
-        path: None,
-        live_capacity: 100,
-        lines: crate::buffer::RingBuffer::new(100),
-        rx,
-        status,
-        _guard: None,
-        window: None,
-        asking: None,
-    }))
 }

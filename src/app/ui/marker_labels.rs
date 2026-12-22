@@ -4,7 +4,7 @@
 
 use super::style;
 use crate::app::App;
-use crate::tile::{Drawn, Tile};
+use crate::tile::{Drawn, TileRef};
 use crate::timestamp;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 impl App {
     /// The markers' names on the lines of `drawn` where they are, by line (`drawn.full`).
-    pub(super) fn marker_labels(&self, tile: &Tile, drawn: &Drawn) -> HashMap<usize, String> {
+    pub(super) fn marker_labels(&self, tile: TileRef, drawn: &Drawn) -> HashMap<usize, String> {
         let mut labels: HashMap<usize, String> = HashMap::new();
         let Some(first) = drawn.rows.first() else {
             return labels;

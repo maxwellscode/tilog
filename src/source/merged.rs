@@ -6,6 +6,7 @@ use anyhow::Result;
 
 use super::Source;
 use crate::filter::Filter;
+use crate::log::Log;
 use crate::merge::{self, MemberInit};
 use crate::spec::SourceSpec;
 use crate::tile::Tile;
@@ -22,10 +23,10 @@ impl Source {
                 id: source.id,
                 label,
                 offset_ms: source.clock_offset_ms,
-                lines: source.tiles[0].snapshot(),
+                lines: source.log.snapshot(),
             })
             .collect();
-        let main = Tile::merged(members);
+        let log = Log::merged(members);
 
         let names: Vec<&str> = sources.iter().map(|s| s.name.as_str()).collect();
         let mut merged = Self::assemble(
@@ -33,7 +34,7 @@ impl Source {
             "merged".to_string(),
             None,
             SourceSpec::Merged,
-            main,
+            log,
         );
         merged.members = sources.iter().map(|source| source.id).collect();
         merged
@@ -57,7 +58,7 @@ impl Source {
         &self.members
     }
 
-    /// Ask for the new lines of the main tile to be kept for `take_fresh`.
+    /// Ask for the new lines to be kept for `take_fresh`.
     pub fn set_collect_fresh(&mut self, collect: bool) {
         self.collect_fresh = collect;
     }
@@ -70,7 +71,7 @@ impl Source {
     /// For a merged timeline: hands it the new lines of the sources it follows.
     pub fn merge_in(&mut self, fresh: &[(u64, Vec<String>)]) {
         for (id, lines) in fresh {
-            self.tiles[0].merge_feed(*id, lines);
+            self.log.merge_in(*id, lines);
         }
     }
 }

@@ -39,16 +39,9 @@ impl Source {
         Ok(match &self.spec {
             SourceSpec::File(path) => Tile::filtered(path, filter, self.group.clone())?,
             // A command (or a merged timeline) has no file to scan: the filter starts from the
-            // lines in memory. Rows of a merged timeline start with a source label, which is
-            // shown but not searched.
+            // lines in memory.
             SourceSpec::Command(_) | SourceSpec::Stdin | SourceSpec::Merged => {
-                Tile::stream_filtered(
-                    filter,
-                    self.group.clone(),
-                    &self.tiles[0].snapshot(),
-                    self.tiles[0].oldest_seq(),
-                    self.tiles[0].label_cols(),
-                )
+                Tile::stream_filtered(filter, self.group.clone(), &self.log)
             }
         })
     }

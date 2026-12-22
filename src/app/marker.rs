@@ -168,7 +168,7 @@ impl App {
             .into_iter()
             .filter_map(|(source, tile)| {
                 let source = self.sources.get(source)?;
-                let rows = source.tiles().get(tile)?.jump_mark()?;
+                let rows = source.tile(tile)?.jump_mark()?;
                 Some((source.id(), tile, rows))
             })
             .collect();
@@ -189,7 +189,7 @@ impl App {
             return;
         }
         for (source, tile, rows) in &jump.marks {
-            if let Some(tile) = self
+            if let Some(mut tile) = self
                 .sources
                 .iter_mut()
                 .find(|s| s.id() == *source)

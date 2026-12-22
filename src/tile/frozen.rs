@@ -7,8 +7,9 @@
 //! resumes (scrolling down to the bottom, `F`, `G` or `:follow`).
 
 use crate::lines::Lines;
+use crate::log::Log;
 
-use super::content::{Content, SourceContent};
+use super::content::Content;
 
 /// The lines of a tile as the view sees them: all of them, or only those up to `end`.
 pub(super) struct Bounded<'a> {
@@ -17,18 +18,16 @@ pub(super) struct Bounded<'a> {
 }
 
 impl<'a> Bounded<'a> {
-    /// The lines of `content`, cut off at `frozen_end` if there is one. A stretch of the file
+    /// The lines `content` shows of `log`, cut off at `frozen_end` if there is one. A stretch of the file
     /// loaded from disk (a history window) has numbers of its own, which `frozen_end` does not
     /// refer to, so it is never cut.
-    pub(super) fn of(content: &'a Content, frozen_end: Option<u64>) -> Self {
+    pub(super) fn of(content: &'a Content, log: &'a Log, frozen_end: Option<u64>) -> Self {
         let end = match content {
-            Content::Source(SourceContent {
-                window: Some(_), ..
-            }) => None,
+            Content::Main { window: Some(_) } => None,
             _ => frozen_end,
         };
         Self {
-            inner: content.lines(),
+            inner: content.lines(log),
             end,
         }
     }

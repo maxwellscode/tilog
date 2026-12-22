@@ -6,9 +6,15 @@ a `//!` comment that says what it is for; this page is the map between them.
 
 ## 1. The core: sources, tiles, reading
 
-One ingest per source feeds a ring buffer, and every tile is a view over it through one
-`Lines` trait. Reading goes through one `LineSink` trait, whether it reads a file, a command
-or a pipe. A filter tile is one of two kinds (`FilterView` scans the whole file on a thread,
+A source owns a `Log`: whatever reads it (a file, a command, standard input, or a merge of other
+logs), the newest lines in a ring buffer, the command's state and a question `ssh` asks. Its tiles
+only look at that log, through one `Lines` trait, and the overview draws the main tile of each
+source: nothing that is drawn reads. A tile on its own is scroll position, marks and a filter's
+matches; what needs the lines as well takes the two together, as a `TileRef` (to read) or a
+`TileMut` (to move), which `Source::tile` and `Source::tile_mut` hand out.
+
+Reading goes through one `LineSink` trait, whether it reads a file, a command or a pipe. A filter
+tile is one of two kinds (`FilterView` scans the whole file on a thread,
 `StreamFilterView` keeps the lines as they arrive); the tile only sees what both are, the
 `Matches` trait in `tile/matches.rs`.
 
@@ -28,6 +34,7 @@ classDiagram
     class Source {
         id: u64
         spec: SourceSpec
+        log: Log
         tiles: Vec~Tile~
         focus: usize
         split: Split
@@ -40,6 +47,23 @@ classDiagram
         Stdin
         Command(ssh, docker, kube, cmd)
     }
+    class Log {
+        lines: RingBuffer
+        feed: Feed
+        status: Option~Status~
+        asking: Option~Asking~
+        pump(keep_older, fresh) bool
+        load_older()
+    }
+    class Feed {
+        <<enum>>
+        Reader(path, Receiver~TailMsg~)
+        Merge(Merger)
+    }
+    class TileRef {
+        tile: Tile
+        log: Log
+    }
     class Tile {
         content: Content
         view: Viewport
@@ -47,15 +71,9 @@ classDiagram
     }
     class Content {
         <<enum>>
-        Source(SourceContent)
+        Main(window: Option~HistoryWindow~)
         Filter(FilterView)
         StreamFilter(StreamFilterView)
-        Merged(RingBuffer, Merger)
-    }
-    class SourceContent {
-        lines: RingBuffer
-        rx: Receiver~TailMsg~
-        window: Option~HistoryWindow~
     }
     class Lines {
         <<trait>>
@@ -86,12 +104,16 @@ classDiagram
     App "1" *-- "*" Source
     Source "1" *-- "1" SourceSpec
     Source "1" *-- "1..*" Tile : main + filters
+    Source "1" *-- "1" Log : reads
+    Log *-- Feed
+    Log ..> Lines : lines()
+    TileRef ..> Tile
+    TileRef ..> Log : looks at
     Tile *-- Content
-    Content --> SourceContent
-    SourceContent ..|> Lines
+    Content ..> Lines : lines(log)
     Content ..> Matches : matches()
     Matches --|> Lines
-    Content ..> LineSink : threads feed it
+    Feed ..> LineSink : a thread feeds it
     Spec ..> Command : builds
     App ..> Command : execute()
 ```

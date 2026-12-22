@@ -64,18 +64,14 @@ impl App {
         if alt || matches!(key.code, KeyCode::Tab | KeyCode::BackTab) {
             return false;
         }
-        let Some(tile) = self
-            .sources
-            .get_mut(index)
-            .and_then(|source| source.tile_mut(0))
-        else {
+        let Some(log) = self.sources.get_mut(index).map(|source| source.log_mut()) else {
             return false;
         };
         match key.code {
-            KeyCode::Enter => tile.submit_answer(),
-            KeyCode::Esc => tile.cancel_answer(),
-            KeyCode::Backspace => tile.erase_char(),
-            KeyCode::Char(c) if !ctrl => tile.type_char(c),
+            KeyCode::Enter => log.submit_answer(),
+            KeyCode::Esc => log.cancel_answer(),
+            KeyCode::Backspace => log.erase_char(),
+            KeyCode::Char(c) if !ctrl => log.type_char(c),
             _ => {}
         }
         true

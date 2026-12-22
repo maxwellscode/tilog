@@ -11,7 +11,11 @@ fn write_command_reports_success_and_refuses_to_overwrite() {
     app.add_path(&paths[0]).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 1) {
+    while app
+        .sources
+        .first()
+        .is_none_or(|source| source.total_lines() < 1)
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the line never arrived"
@@ -180,7 +184,11 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     app.add_path(&paths[0]).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 1) {
+    while app
+        .sources
+        .first()
+        .is_none_or(|source| source.total_lines() < 1)
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the line never arrived"

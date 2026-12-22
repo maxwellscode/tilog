@@ -6,16 +6,15 @@ use crate::lines::Lines;
 use crate::severity::{self, Level};
 use crate::timestamp;
 
-use super::Tile;
+use super::TileRef;
 use super::stats::{CHUNK, Window, window_bounds};
 
-impl Tile {
+impl TileRef<'_> {
     /// The error entries of the tile in `window`, by kind.
-    pub fn errors(&self, window: Window) -> ErrorSummary {
+    pub fn errors(self, window: Window) -> ErrorSummary {
         let now = timestamp::now_ms();
-        let (mut summary, covered) = summarize(self.content.lines(), window, |line| {
-            timestamp::parse(line, now)
-        });
+        let (mut summary, covered) =
+            summarize(self.lines(), window, |line| timestamp::parse(line, now));
         let limited = self.content.matches().is_some_and(|view| view.is_limited());
         summary.scanning = self
             .content

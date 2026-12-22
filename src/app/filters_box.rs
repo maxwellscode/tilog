@@ -89,9 +89,9 @@ impl App {
             // The prompts keep the box open underneath: Enter or Esc comes back to it.
             KeyCode::Char('a') => self.prompt_from_filters_box(PromptFor::Adding, ""),
             KeyCode::Char('e') if row < count => {
-                let typed = self.sources[source].tiles()[tile]
-                    .filter()
-                    .and_then(|filter| filter.specs().pop())
+                let typed = self.sources[source]
+                    .tile(tile)
+                    .and_then(|tile| tile.filter()?.specs().pop())
                     .map(|spec| spec.as_typed())
                     .unwrap_or_default();
                 self.prompt_from_filters_box(PromptFor::Changing(tile), &typed);
@@ -203,9 +203,8 @@ impl App {
     fn filter_label(&self, source: usize, tile: usize) -> String {
         self.sources
             .get(source)
-            .and_then(|source| source.tiles().get(tile))
-            .and_then(|tile| tile.filter())
-            .map(|filter| filter.label())
+            .and_then(|source| source.tile(tile))
+            .and_then(|tile| Some(tile.filter()?.label()))
             .unwrap_or_default()
     }
 }

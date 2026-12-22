@@ -77,7 +77,7 @@ impl App {
         self.drag_steps += 1;
         let (columns, lines) = (H_STEP * speed as usize, u64::from(speed));
         let (height, width) = (areas.tile_height(index), areas.tile_width(index));
-        let Some(tile) = self.tile_mut(index) else {
+        let Some(mut tile) = self.tile_mut(index) else {
             return false;
         };
         if left {

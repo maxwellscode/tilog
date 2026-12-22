@@ -106,7 +106,7 @@ impl App {
                 let (height, width) = (areas.tile_height(index), areas.tile_width(index));
                 let shift = mouse.modifiers.contains(KeyModifiers::SHIFT);
 
-                if let Some(tile) = self.tile_mut(index) {
+                if let Some(mut tile) = self.tile_mut(index) {
                     match (mouse.kind, shift) {
                         (MouseEventKind::ScrollUp, false) => tile.scroll_up(height, WHEEL_LINES),
                         (MouseEventKind::ScrollDown, false) => {

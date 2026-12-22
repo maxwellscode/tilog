@@ -133,6 +133,11 @@ impl RingBuffer {
         self.lines.len()
     }
 
+    /// The text of every line held, oldest first.
+    pub fn iter(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().map(|line| line.text.as_str())
+    }
+
     /// How many lines have been received since the buffer was created.
     pub fn received(&self) -> u64 {
         self.received

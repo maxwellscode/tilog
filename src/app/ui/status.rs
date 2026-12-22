@@ -3,7 +3,6 @@
 use super::text::{count, ellipsize_end, fit_parts, rate_text};
 use crate::app::App;
 use crate::source::Source;
-use crate::tile::Tile;
 use ratatui::Frame;
 use ratatui::layout::Position;
 use ratatui::layout::Rect;
@@ -20,7 +19,7 @@ impl App {
         };
         match self.current_source() {
             None => {
-                let lines: u64 = self.sources.iter().map(|s| s.main().total_lines()).sum();
+                let lines: u64 = self.sources.iter().map(Source::total_lines).sum();
                 let rate: f64 = self.sources.iter().map(Source::rate).sum();
                 format!(
                     "{session}{} · {} · {}",
@@ -30,11 +29,10 @@ impl App {
                 )
             }
             Some(source) => {
-                let main = source.main();
                 // A filter's matches are in its own title, next to it.
                 format!(
                     "{session}{} · {} · {}",
-                    count(main.total_lines(), "line", "lines"),
+                    count(source.total_lines(), "line", "lines"),
                     rate_text(source.rate()),
                     count(source.tiles().len() as u64 - 1, "filter", "filters"),
                 )
@@ -77,7 +75,7 @@ impl App {
         // command, `? help` to every key. When the line is short, the ending goes first.
         let overview = self.current_source().is_none();
         let target = self.target_index();
-        let in_filter = !overview && self.tile_ref(target).is_some_and(Tile::is_filter);
+        let in_filter = !overview && self.tile_ref(target).is_some_and(|tile| tile.is_filter());
         let can_copy = self.current_rows(target).is_some();
         let mut list = Vec::new();
         if let Some(highlight) = &self.highlight {

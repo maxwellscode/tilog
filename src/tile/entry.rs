@@ -6,24 +6,23 @@ use std::ops::Range;
 use crate::group::GroupRule;
 use crate::lines::Lines;
 
-use super::frozen::Bounded;
-use super::{MAX_COPY_ROWS, Tile, printable};
+use super::{MAX_COPY_ROWS, TileRef, printable};
 
 /// Rows read per step while looking for where an entry starts or ends.
 const CHUNK: usize = 256;
 /// The most rows looked at on either side of the line: an entry is never longer.
 const LIMIT: u64 = 10_000;
 
-impl Tile {
+impl TileRef<'_> {
     /// The rows of the entry that row `seq` is part of, by `rule`. A row that is not loaded is
     /// an entry of its own.
-    pub fn entry_around(&self, seq: u64, rule: &GroupRule) -> Range<u64> {
-        let lines = Bounded::of(&self.content, self.frozen_end);
+    pub fn entry_around(self, seq: u64, rule: &GroupRule) -> Range<u64> {
+        let lines = self.bounded();
         let (first, end) = (lines.first_seq(), lines.end_seq());
         if seq < first || seq >= end {
             return seq..seq + 1;
         }
-        let label_cols = self.label_cols();
+        let label_cols = self.log.label_cols();
         let starts = |row: &String| rule.starts_entry(without_label(row, label_cols).as_bytes());
 
         // Up: the nearest row at or above `seq` that starts an entry.
@@ -57,9 +56,9 @@ impl Tile {
     }
 
     /// The text of `rows` in full, as in the log: never drawn short.
-    pub fn full_text(&self, rows: Range<u64>) -> Vec<String> {
+    pub fn full_text(self, rows: Range<u64>) -> Vec<String> {
         let count = usize::try_from(rows.end.saturating_sub(rows.start)).unwrap_or(usize::MAX);
-        Bounded::of(&self.content, self.frozen_end)
+        self.bounded()
             .range(rows.start, count.min(MAX_COPY_ROWS))
             .iter()
             .map(|row| printable(row))
@@ -79,33 +78,12 @@ fn without_label(row: &str, label_cols: usize) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tile::{Content, SourceContent};
-
-    /// A main tile that has received `rows`.
-    fn tile_with(rows: &[&str]) -> Tile {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let mut tile = Tile::new(Content::Source(SourceContent {
-            path: None,
-            live_capacity: 100,
-            lines: crate::buffer::RingBuffer::new(100),
-            rx,
-            status: None,
-            _guard: None,
-            window: None,
-            asking: None,
-        }));
-        for row in rows {
-            let text = row.to_string();
-            tx.send(crate::tail::TailMsg::Line { offset: 0, text })
-                .unwrap();
-        }
-        tile.pump();
-        tile
-    }
+    use crate::log::Log;
+    use crate::tile::Tile;
 
     #[test]
     fn an_entry_is_its_line_and_the_lines_that_continue_it() {
-        let tile = tile_with(&[
+        let log = Log::holding(&[
             "08:00:00 INFO start",
             "08:00:01 ERROR boom",
             "java.lang.IllegalStateException: no",
@@ -113,7 +91,9 @@ mod tests {
             "    at a.B.d(B.java:2)",
             "08:00:02 INFO next",
         ]);
-        let first = tile.oldest_seq();
+        let main = Tile::main();
+        let tile = TileRef::new(&main, &log);
+        let first = log.lines().first_seq();
         let rule = GroupRule::Auto;
         let error = first + 1..first + 5;
         for seq in error.clone() {

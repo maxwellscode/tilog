@@ -5,9 +5,8 @@
 //! The layout of the last drawing is kept, so that a click or a drag maps a place on the
 //! screen back to a line and column of the log, whatever was wrapped.
 
-use super::Tile;
 use super::frozen::Bounded;
-use super::printable;
+use super::{Tile, TileRef, printable};
 use crate::lines::Lines;
 
 /// One row of the screen: a piece of line `line` (an index into `Drawn::full`), from
@@ -37,16 +36,16 @@ pub struct Drawn {
     pub max_x: usize,
 }
 
-impl Tile {
+impl TileRef<'_> {
     /// The rows to draw in a tile `height` rows tall and `width` columns wide, in the short
     /// view if `short`, with long lines wrapped if `wrap`. Remembers the layout (see
     /// `point_at_row`).
-    pub fn draw_rows(&self, height: usize, width: usize, short: bool, wrap: bool) -> Drawn {
+    pub fn draw_rows(self, height: usize, width: usize, short: bool, wrap: bool) -> Drawn {
         self.shown_height.set(height.max(1));
         self.short.set(short);
         self.wrap.set(wrap);
         let width = width.max(1);
-        let lines = Bounded::of(&self.content, self.frozen_end);
+        let lines = self.bounded();
 
         // The newest line at the bottom: as many lines as the rows can take, counted from the
         // end. A line never takes less than a row, so `height` lines are enough.
@@ -88,7 +87,7 @@ impl Tile {
     }
 
     /// One row per line, cut at the edge, scrolled sideways as far as asked and possible.
-    fn cut(&self, lines: &Bounded<'_>, height: usize, width: usize) -> Drawn {
+    fn cut(self, lines: &Bounded<'_>, height: usize, width: usize) -> Drawn {
         let start = self.view.top(lines, height);
         let full: Vec<String> = lines
             .range(start, height)
@@ -118,7 +117,7 @@ impl Tile {
     /// The lines from `start` on, each over as many rows as it needs; the last `height` rows
     /// if `from_bottom`, else the first.
     fn wrapped(
-        &self,
+        self,
         lines: &Bounded<'_>,
         start: u64,
         height: usize,
@@ -165,7 +164,9 @@ impl Tile {
             max_x: 0,
         }
     }
+}
 
+impl Tile {
     /// The first line of the marked entry (or of the search match the view jumped to), if it
     /// was among the lines read but is not on the screen.
     fn marked_off_screen(&self, drawn: &Drawn) -> Option<u64> {

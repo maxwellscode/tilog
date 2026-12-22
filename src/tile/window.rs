@@ -7,16 +7,8 @@ use crate::buffer::RingBuffer;
 use crate::history;
 use crate::lines::Lines;
 
-use super::content::SourceContent;
 use super::search::Link;
-use super::{Content, Tile};
-
-/// How many older lines are read from disk each time the user scrolls above the oldest one.
-pub(super) const HISTORY_CHUNK: usize = 2_000;
-
-/// Most older lines kept on top of the live ones. They are only kept while the view is paused;
-/// following the file again releases them, so memory use falls back to the live size.
-pub(super) const HISTORY_MAX: usize = 50_000;
+use super::{Content, Tile, TileMut};
 
 /// Lines loaded before a place that is jumped to, and after it (including the place itself).
 const CONTEXT_BEFORE: usize = 200;
@@ -50,88 +42,49 @@ fn load_window(path: &str, offset: u64, floor: u64) -> Option<HistoryWindow> {
     Some(HistoryWindow { lines, next_offset })
 }
 
-impl Tile {
+impl TileMut<'_> {
     /// Reads a chunk of older lines from disk and puts it in front of the loaded ones.
     pub(super) fn load_older(&mut self) {
-        let Content::Source(SourceContent {
-            path: Some(path),
-            live_capacity,
-            lines,
-            window,
-            ..
-        }) = &mut self.content
-        else {
-            return; // a filter, or a command: there is no older part of a file to read
-        };
-        if let Some(window) = window {
-            let want = WINDOW_CHUNK.min(WINDOW_CAPACITY.saturating_sub(window.lines.len()));
-            let Some(front) = window.lines.front_offset() else {
-                return;
-            };
-            if want > 0
-                && front > lines.floor()
-                && let Ok(older) = history::read_before(path, front, lines.floor(), want)
-            {
-                window.lines.prepend(older);
+        match &mut self.tile.content {
+            Content::Main { window: None } => self.log.load_older(),
+            Content::Main {
+                window: Some(window),
+            } => {
+                let floor = self.log.lines().floor();
+                let want = WINDOW_CHUNK.min(WINDOW_CAPACITY.saturating_sub(window.lines.len()));
+                if let (Some(path), Some(front)) = (self.log.path(), window.lines.front_offset())
+                    && want > 0
+                    && front > floor
+                    && let Ok(older) = history::read_before(path, front, floor, want)
+                {
+                    window.lines.prepend(older);
+                }
             }
-            return;
-        }
-        let max = *live_capacity + HISTORY_MAX;
-        lines.set_capacity(max); // room first: the view is about to be paused
-        let want = HISTORY_CHUNK.min(max.saturating_sub(lines.len()));
-        let Some(front) = lines.front_offset() else {
-            return;
-        };
-        if want == 0 || !lines.has_older() {
-            return;
-        }
-        // A read error (the file vanished?) just means no older lines.
-        if let Ok(older) = history::read_before(path, front, lines.floor(), want) {
-            lines.prepend(older);
+            // A filter holds everything it found.
+            Content::Filter(_) | Content::StreamFilter(_) => {}
         }
     }
 
     /// In a history window: reads on from disk when the view is about to pass its last line.
     pub(super) fn extend_window(&mut self, height: usize, n: u64) {
-        let tall = self.lines_tall(height);
-        let Content::Source(SourceContent {
-            path: Some(path),
+        let needed = self.by_ref().top_seq(height) + height as u64 + n;
+        let Content::Main {
             window: Some(window),
-            ..
-        }) = &mut self.content
+        } = &mut self.tile.content
         else {
             return;
         };
-        let needed = self.view.top(&window.lines, tall) + height as u64 + n;
         if needed < window.lines.end_seq() {
             return;
         }
-        if let Ok((more, next)) = history::read_from(path, window.next_offset, WINDOW_CHUNK) {
+        if let Some(path) = self.log.path()
+            && let Ok((more, next)) = history::read_from(path, window.next_offset, WINDOW_CHUNK)
+        {
             for (offset, text) in more {
                 window.lines.push(offset, text);
             }
             window.next_offset = next;
         }
-    }
-
-    /// Drops the history window (and what was marked in it): the tile shows the live end again.
-    pub(super) fn leave_window(&mut self) {
-        if let Content::Source(SourceContent { window, .. }) = &mut self.content
-            && window.take().is_some()
-        {
-            self.marked = None;
-        }
-    }
-
-    /// Is the tile showing a stretch of the file loaded from disk instead of its live end?
-    pub fn is_history_view(&self) -> bool {
-        matches!(
-            self.content,
-            Content::Source(SourceContent {
-                window: Some(_),
-                ..
-            })
-        )
     }
 
     /// Main tile: shows the entry of a filter that is at `at` in this source (`rows` lines).
@@ -146,7 +99,7 @@ impl Tile {
     /// Main tile of a command or a timeline: shows the lines that start at sequence number `seq`,
     /// marked. `false` if they are no longer held (the buffer is bounded).
     fn show_seq(&mut self, seq: u64, rows: usize, height: usize) -> bool {
-        let lines = self.content.lines();
+        let lines = self.by_ref().lines();
         if !(lines.first_seq()..lines.end_seq()).contains(&seq) {
             return false;
         }
@@ -159,30 +112,54 @@ impl Tile {
     /// context above it, and marks it. Uses the loaded lines when it is among them, otherwise
     /// reads that stretch of the file from disk into a window. `false` if there is no file.
     pub fn show_offset(&mut self, offset: u64, rows: usize, height: usize) -> bool {
-        let Content::Source(SourceContent {
-            path: Some(path),
-            lines,
-            window,
-            ..
-        }) = &mut self.content
-        else {
+        let Some(path) = self.log.path() else {
             return false;
         };
-        let mut seq = window.as_ref().and_then(|w| w.lines.seq_of_offset(offset));
-        if seq.is_none() && window.is_none() {
-            seq = lines.seq_of_offset(offset);
-        }
-        if seq.is_none() {
-            let Some(loaded) = load_window(path, offset, lines.floor()) else {
-                return false;
-            };
-            seq = loaded.lines.seq_of_offset(offset);
-            *window = Some(loaded);
-        }
-        let Some(seq) = seq else { return false };
+        let Content::Main { window } = &mut self.tile.content else {
+            return false;
+        };
+        let seq = match window {
+            Some(window) => window.lines.seq_of_offset(offset),
+            None => self.log.lines().seq_of_offset(offset),
+        };
+        let seq = match seq {
+            Some(seq) => seq,
+            None => {
+                let floor = self.log.lines().floor();
+                let Some(loaded) = load_window(path, offset, floor) else {
+                    return false;
+                };
+                let seq = loaded.lines.seq_of_offset(offset);
+                *window = Some(loaded);
+                let Some(seq) = seq else { return false };
+                seq
+            }
+        };
         self.reveal(seq);
         self.marked = Some(seq..seq + rows as u64);
         self.view.jump_to(seq.saturating_sub(height as u64 / 3));
         true
+    }
+}
+
+impl Tile {
+    /// Drops the history window (and what was marked in it): the tile shows the live end again.
+    pub(super) fn leave_window(&mut self) {
+        if let Content::Main { window } = &mut self.content
+            && window.take().is_some()
+        {
+            self.marked = None;
+        }
+    }
+
+    /// The log was emptied: what the main tile showed of its past is gone too.
+    pub fn log_cleared(&mut self) {
+        self.leave_window();
+        self.marked = None;
+    }
+
+    /// Is the tile showing a stretch of the file loaded from disk instead of its live end?
+    pub fn is_history_view(&self) -> bool {
+        matches!(self.content, Content::Main { window: Some(_) })
     }
 }

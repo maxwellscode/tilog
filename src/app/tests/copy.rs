@@ -20,7 +20,11 @@ fn a_line_is_copied_with_its_stack_trace_in_full() {
     app.add_path(path.to_str().unwrap()).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 5) {
+    while app
+        .sources
+        .first()
+        .is_none_or(|source| source.total_lines() < 5)
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the lines never arrived"
@@ -37,7 +41,7 @@ fn a_line_is_copied_with_its_stack_trace_in_full() {
     );
 
     // A double click on any line of the error copies the whole entry, as in the log (not short).
-    let first = app.tile_ref(0).unwrap().oldest_seq();
+    let first = app.sources[0].main().top_seq(100);
     let entry = app.entry_at(0, first + 3).unwrap();
     assert_eq!(entry, first + 1..first + 4);
     let (selection, text) = app.rows_to_copy(0, entry).unwrap();
@@ -56,7 +60,7 @@ fn a_line_is_copied_with_its_stack_trace_in_full() {
     app.run_command_line("goto 08:00:01");
     let marked = app
         .tile_ref(0)
-        .and_then(Tile::marked_rows)
+        .and_then(|tile| tile.marked_rows())
         .expect("the jump marks");
     assert_eq!(marked, first + 1..first + 2);
     assert_eq!(app.entry_at(0, marked.start).unwrap().end, first + 4);

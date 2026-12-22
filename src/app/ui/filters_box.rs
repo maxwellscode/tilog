@@ -58,11 +58,11 @@ impl App {
 
         let header = vec![Line::from(columns(["#", "filter", "matches", "reads"])).dark_gray()];
         let mut lines = Vec::new();
-        let filters = &source.tiles()[1..];
-        if filters.is_empty() {
+        let filters = source.tiles().skip(1);
+        if filters.len() == 0 {
             lines.push(Line::from("no filters yet · a adds one").dark_gray());
         }
-        for (index, tile) in filters.iter().enumerate() {
+        for (index, tile) in filters.enumerate() {
             let label = tile
                 .filter()
                 .map(|filter| filter.label())

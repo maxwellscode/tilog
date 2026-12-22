@@ -4,7 +4,7 @@ use super::Prompt;
 use crate::app::{App, H_STEP, NO_SOURCE};
 use crate::command::StatsWindow;
 use crate::layout::rotate;
-use crate::tile::{Find, Link, Tile};
+use crate::tile::{Find, Link};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 impl App {
@@ -101,10 +101,10 @@ impl App {
             // The errors of the log by kind, for the weekly look at what went wrong.
             KeyCode::Char('E') => self.errors(StatsWindow::All),
             KeyCode::Char('g') | KeyCode::Home => {
-                self.with_target(Tile::jump_to_start);
+                self.with_target(|tile| tile.jump_to_start());
             }
             KeyCode::Char('G' | 'F') | KeyCode::End => {
-                self.with_target(Tile::jump_to_end);
+                self.with_target(|tile| tile.jump_to_end());
             }
             KeyCode::Char('h') | KeyCode::Left => {
                 self.with_target(|tile| tile.scroll_left(H_STEP));
@@ -149,7 +149,7 @@ impl App {
 
         let shown = self
             .tile_mut(0)
-            .is_some_and(|main| main.show_link(at, rows, main_height));
+            .is_some_and(|mut main| main.show_link(at, rows, main_height));
         if !shown {
             return self.error(match at {
                 Link::Offset(_) => "cannot show the match: the file is not readable",
@@ -190,7 +190,7 @@ impl App {
             } else {
                 (self.selected + count - step) % count
             };
-            let Some(tile) = self.sources[index].tile_mut(0) else {
+            let Some(mut tile) = self.sources[index].tile_mut(0) else {
                 continue;
             };
             if tile.first_error(forward, height) {

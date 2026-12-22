@@ -84,6 +84,6 @@ fn info_text(app: &App) -> String {
 /// A source that is a command whose output is `lines`, with its main tile filled.
 fn stream_source(app: &mut App, lines: &[String]) {
     let mut source = Source::fake_stdin();
-    source.tile_mut(0).unwrap().push_for_test(lines);
+    source.log_mut().push_for_test(lines);
     app.sources.push(source);
 }

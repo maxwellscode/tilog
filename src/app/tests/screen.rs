@@ -12,7 +12,7 @@ fn typing_answers_the_question_of_the_selected_tile_on_the_overview() {
     app.sources.push(Source::fake_stdin());
     app.selected = 1;
     let (ask, answers) = Ask::for_test("deploy@web1's password: ", Kind::Secret);
-    app.sources[1].tile_mut(0).unwrap().ask_for_test(ask);
+    app.sources[1].log_mut().ask_for_test(ask);
 
     // The keys go to the question, even the ones that mean something otherwise.
     assert!(
@@ -35,13 +35,13 @@ fn typing_answers_the_question_of_the_selected_tile_on_the_overview() {
 
     // Esc gives up the next question.
     let (ask, answers) = Ask::for_test("password: ", Kind::Secret);
-    app.sources[1].tile_mut(0).unwrap().ask_for_test(ask);
+    app.sources[1].log_mut().ask_for_test(ask);
     key(&mut app, KeyCode::Esc);
     assert_eq!(answers.recv().unwrap(), None);
 
     // A question in a tile that is not selected is left alone: Tab chooses between them.
     let (ask, answers) = Ask::for_test("password: ", Kind::Secret);
-    app.sources[1].tile_mut(0).unwrap().ask_for_test(ask);
+    app.sources[1].log_mut().ask_for_test(ask);
     key(&mut app, KeyCode::Tab);
     assert_eq!(app.selected, 0, "Tab still moves the selection");
     key(&mut app, KeyCode::Char('x'));
@@ -208,21 +208,25 @@ fn t_switches_between_short_and_full_lines_and_copying_takes_what_is_shown() {
     let line =
         "2026-10-03T08:14:03.412Z  INFO 1 --- [exec-2] c.e.shop.OrderController : Order created";
     stream_source(&mut app, &[line.to_string()]);
-    let shown = |tile: &crate::tile::Tile, short: bool| tile.draw_rows(10, 200, short, false).shown;
+    let shown = |app: &App| {
+        app.sources[0]
+            .main()
+            .draw_rows(10, 200, app.short, false)
+            .shown
+    };
+    let copied = |app: &App| app.sources[0].main().text_between(0, 0);
     // Full lines unless asked: nothing is left out by default.
     assert!(!app.short);
-    let tile = app.sources[0].tile_mut(0).unwrap();
-    assert_eq!(shown(tile, app.short), [line]);
-    assert_eq!(tile.text_between(0, 0), [line]);
+    assert_eq!(shown(&app), [line]);
+    assert_eq!(copied(&app), [line]);
 
     press(&mut app, 't');
     assert!(app.short);
     assert_eq!(info_text(&app), "short lines (t toggles)");
     assert!(app.snapshot().short, "sessions and --continue keep it");
-    let tile = app.sources[0].tile_mut(0).unwrap();
     let short = "08:14:03 INFO OrderController: Order created";
-    assert_eq!(shown(tile, app.short), [short]);
-    assert_eq!(tile.text_between(0, 0), [short]);
+    assert_eq!(shown(&app), [short]);
+    assert_eq!(copied(&app), [short]);
 }
 
 #[test]
@@ -244,8 +248,8 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
     assert_eq!(info_text(&app), "long lines wrap (w toggles)");
 
     // Following: the newest line is on the last row, the long line before it fills three.
-    let tile = app.sources[0].tile_mut(0).unwrap();
-    let drawn = tile.draw_rows(5, 10, false, true);
+    let mut tile = app.sources[0].tile_mut(0).unwrap();
+    let drawn = tile.by_ref().draw_rows(5, 10, false, true);
     let text: Vec<String> = drawn
         .rows
         .iter()
@@ -277,12 +281,12 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
 
     // Scrolling up starts from what was on screen, not from where ten cut lines would start.
     tile.scroll_up(5, 1);
-    let drawn = tile.draw_rows(5, 10, false, true);
+    let drawn = tile.by_ref().draw_rows(5, 10, false, true);
     assert_eq!(drawn.rows[0].seq, base + 6);
 
     // A marked line that wrapped lines above would push off the screen is shown at the top.
     tile.jump_to_line(9);
-    let drawn = tile.draw_rows(5, 10, false, true);
+    let drawn = tile.by_ref().draw_rows(5, 10, false, true);
     assert!(
         drawn.rows.iter().any(|row| row.seq == base + 8),
         "{:?}",
@@ -291,12 +295,12 @@ fn w_wraps_long_lines_and_the_layout_maps_rows_back_to_lines() {
 
     // Scrolling down reaches the end, and the view follows again.
     tile.scroll_down(5, 1);
-    tile.draw_rows(5, 10, false, true);
+    tile.by_ref().draw_rows(5, 10, false, true);
     tile.scroll_down(5, 1);
     assert!(tile.is_following());
 
     // Cut again: one row per line, from the top the view had.
-    let drawn = tile.draw_rows(5, 10, false, false);
+    let drawn = tile.by_ref().draw_rows(5, 10, false, false);
     assert_eq!(drawn.rows.len(), 5);
     assert!(drawn.max_x > 0);
 }
@@ -312,7 +316,11 @@ fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
     app.add_path(path.to_str().unwrap()).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 1) {
+    while app
+        .sources
+        .first()
+        .is_none_or(|source| source.total_lines() < 1)
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the line never arrived"

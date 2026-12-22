@@ -50,7 +50,7 @@ use crate::select::Selection;
 use crate::session::SourceState;
 use crate::source::Source;
 use crate::theme::Theme;
-use crate::tile::Tile;
+use crate::tile::{TileMut, TileRef};
 use ratatui::layout::Rect;
 use std::time::Duration;
 use std::time::Instant;
@@ -321,7 +321,7 @@ impl App {
     // `current_source_mut()`. A method call borrows *all* of `self`, so the other match arm
     // could no longer touch `self.sources` or `self.selected`; a field access borrows only
     // that field.
-    fn tile_mut(&mut self, index: usize) -> Option<&mut Tile> {
+    fn tile_mut(&mut self, index: usize) -> Option<TileMut<'_>> {
         match self.tab.checked_sub(1) {
             Some(source) => self.sources.get_mut(source)?.tile_mut(index),
             // On the overview, tile `i` is the main tile of source `i`.
@@ -344,11 +344,16 @@ impl App {
     }
 
     /// Tile `index` of the current tab, for reading.
-    fn tile_ref(&self, index: usize) -> Option<&Tile> {
+    fn tile_ref(&self, index: usize) -> Option<TileRef<'_>> {
         match self.tab.checked_sub(1) {
-            Some(source) => self.sources.get(source)?.tiles().get(index),
+            Some(source) => self.sources.get(source)?.tile(index),
             None => self.sources.get(index).map(Source::main),
         }
+    }
+
+    /// The tile that keys and commands act on, for reading. `None` on an empty overview.
+    fn target(&self) -> Option<TileRef<'_>> {
+        self.tile_ref(self.target_index())
     }
 
     /// The source whose question gets the keys: the one of the tab that is open, or the selected
@@ -385,9 +390,9 @@ impl App {
 
     /// Runs `f` on the target tile. `None` if there is no tile (empty overview).
     /// Generic over the closure's return type `R`, so callers can get a result back.
-    fn with_target<R>(&mut self, f: impl FnOnce(&mut Tile) -> R) -> Option<R> {
+    fn with_target<R>(&mut self, f: impl FnOnce(&mut TileMut) -> R) -> Option<R> {
         let index = self.target_index();
-        self.tile_mut(index).map(f)
+        self.tile_mut(index).map(|mut tile| f(&mut tile))
     }
 
     fn select_tile(&mut self, index: usize) {

@@ -59,9 +59,8 @@ impl App {
             Some(source) => {
                 let rows = source
                     .tiles()
-                    .iter()
                     .map(|tile| StatsRow {
-                        label: label(source, tile),
+                        label: label(source, &tile),
                         stats: tile.stats(tile_window),
                     })
                     .collect();

@@ -4,8 +4,9 @@ use super::marker_labels::with_label;
 use super::style;
 use super::text::ellipsize_start;
 use crate::app::{App, BORDER_ROWS};
+use crate::log::Log;
 use crate::theme::{self, Theme};
-use crate::tile::{Drawn, Tile};
+use crate::tile::{Drawn, TileRef};
 use ratatui::Frame;
 use ratatui::layout::Margin;
 use ratatui::layout::Rect;
@@ -23,11 +24,11 @@ impl App {
     /// question, and what has been typed after it on the same row. The log stays above it.
     fn with_question<'a>(
         &self,
-        tile: &Tile,
+        log: &Log,
         mut text: Vec<Line<'a>>,
         height: usize,
     ) -> Vec<Line<'a>> {
-        let Some(question) = tile.question() else {
+        let Some(question) = log.question() else {
             return text;
         };
         if height == 0 {
@@ -58,7 +59,7 @@ impl App {
         &self,
         frame: &mut Frame,
         index: usize,
-        tile: &Tile,
+        tile: TileRef,
         name: &str,
         area: Rect,
         selected: bool,
@@ -68,7 +69,7 @@ impl App {
 
         let drawn = tile.draw_rows(height, width, self.short, self.wrap);
         let text = self.styled_rows(index, tile, &drawn, width);
-        let text = self.with_question(tile, text, height);
+        let text = self.with_question(tile.log(), text, height);
         let block = self.frame_of(tile, name, area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
         render_scrollbars(frame, tile, area, (height, width), (drawn.x, drawn.max_x));
@@ -79,7 +80,7 @@ impl App {
     fn styled_rows(
         &self,
         index: usize,
-        tile: &Tile,
+        tile: TileRef,
         drawn: &Drawn,
         width: usize,
     ) -> Vec<Line<'static>> {
@@ -100,7 +101,7 @@ impl App {
                     &drawn.shown[row.line],
                     &self.theme,
                     highlight,
-                    tile.label_cols(),
+                    tile.log().label_cols(),
                     row.from + drawn.x,
                     width - row.indent,
                     marked,
@@ -148,7 +149,7 @@ impl App {
 
     /// The border of a tile: its title on the left, whether it follows on the right, and a
     /// border that says whether it is the selected tile.
-    fn frame_of(&self, tile: &Tile, name: &str, area: Rect, selected: bool) -> Block<'static> {
+    fn frame_of(&self, tile: TileRef, name: &str, area: Rect, selected: bool) -> Block<'static> {
         // A long name (a path) is cut at the start, where the end is the part that identifies
         // the file, to leave room for the rest of the title and the follow label on the right.
         let extras = tile.title("").chars().count().saturating_sub(2);
@@ -208,7 +209,7 @@ const THUMB: Style = Style::new().fg(Color::White).remove_modifier(Modifier::DIM
 /// and can be scrolled sideways.
 fn render_scrollbars(
     frame: &mut Frame,
-    tile: &Tile,
+    tile: TileRef,
     area: Rect,
     (height, width): (usize, usize),
     (x, max_x): (usize, usize),
@@ -266,19 +267,19 @@ mod tests {
     fn the_question_sits_at_the_bottom_with_the_answer_after_it_and_the_log_above() {
         let app = App::new();
         let mut source = Source::fake_stdin();
-        let tile = source.tile_mut(0).unwrap();
+        let log = source.log_mut();
         let (ask, _answers) = Ask::for_test("deploy@web1's password: ", Kind::Secret);
-        tile.ask_for_test(ask);
+        log.ask_for_test(ask);
         for c in "abc".chars() {
-            tile.type_char(c);
+            log.type_char(c);
         }
 
-        let log = vec![
+        let lines = vec![
             Line::from("first"),
             Line::from("second"),
             Line::from("third"),
         ];
-        let shown = app.with_question(source.main(), log, 4);
+        let shown = app.with_question(source.log(), lines, 4);
         let rows: Vec<String> = shown.iter().map(plain).collect();
         assert_eq!(
             rows,
@@ -287,7 +288,7 @@ mod tests {
 
         // In a tile only three rows tall the log gives way: the question always shows.
         let shown = app.with_question(
-            source.main(),
+            source.log(),
             vec![Line::from("a"), Line::from("b"), Line::from("c")],
             2,
         );
@@ -299,20 +300,20 @@ mod tests {
     fn a_long_question_shows_its_last_lines_and_keeps_the_answer_on_the_last() {
         let app = App::new();
         let mut source = Source::fake_stdin();
-        let tile = source.tile_mut(0).unwrap();
+        let log = source.log_mut();
         let text = "The authenticity of host 'web1' can't be established.\nED25519 key fingerprint is SHA256:abc.\nContinue (yes/no)? ";
         let (ask, _answers) = Ask::for_test(text, Kind::Confirm);
-        tile.ask_for_test(ask);
-        tile.type_char('y');
+        log.ask_for_test(ask);
+        log.type_char('y');
 
-        let shown = app.with_question(source.main(), Vec::new(), 10);
+        let shown = app.with_question(source.log(), Vec::new(), 10);
         let rows: Vec<String> = shown.iter().map(plain).collect();
         assert_eq!(rows.len(), 3);
         assert!(rows[0].starts_with("The authenticity"));
         assert_eq!(rows[2], "Continue (yes/no)? y ", "typed in the open");
 
         // Not enough room for all of it: the end of the question is what is kept.
-        let shown = app.with_question(source.main(), Vec::new(), 2);
+        let shown = app.with_question(source.log(), Vec::new(), 2);
         assert!(plain(&shown[0]).starts_with("ED25519"));
         assert!(plain(&shown[1]).starts_with("Continue"));
     }

@@ -9,9 +9,7 @@ use crate::lines::Lines;
 use crate::timestamp;
 use crate::when::When;
 
-use super::content::SourceContent;
-use super::frozen::Bounded;
-use super::{Content, Tile};
+use super::{Content, TileMut, TileRef};
 
 /// Rows read per step while scanning, and the most rows a scan looks at.
 const SCAN_CHUNK: usize = 512;
@@ -32,11 +30,11 @@ pub struct Landed {
     pub past_end: bool,
 }
 
-impl Tile {
+impl TileRef<'_> {
     /// The time of the nearest line before row `seq` that has one, looking a little way up
     /// (`None` above the first line, or if none of those rows has a time).
-    pub fn time_before(&self, seq: u64, now: i64) -> Option<i64> {
-        let lines = Bounded::of(&self.content, self.frozen_end);
+    pub fn time_before(self, seq: u64, now: i64) -> Option<i64> {
+        let lines = self.bounded();
         let from = seq.saturating_sub(BEFORE_ROWS).max(lines.first_seq());
         if from >= seq {
             return None;
@@ -48,29 +46,11 @@ impl Tile {
             .find_map(|row| timestamp::parse(row, now))
     }
 
-    /// Shows the first line at or after `when`, marked, with context above it. The tile does not
-    /// need a line at exactly that time. A file is searched on disk (so lines that are not
-    /// loaded are found too); anything else is searched in the rows it holds.
-    pub fn jump_to_time(&mut self, when: &When) -> Result<Landed> {
-        let now = timestamp::now_ms();
-        let height = self.shown_height.get();
-        if let Content::Source(SourceContent {
-            path: Some(path),
-            lines,
-            ..
-        }) = &self.content
-        {
-            let (path, floor) = (path.clone(), lines.floor());
-            return self.jump_to_time_in_file(&path, floor, when, now, height);
-        }
-        self.jump_to_time_in_rows(when, now, height)
-    }
-
     /// Where `:goto -5m` counts from: the time of the marked line (where a jump, `]` or `n`
     /// landed) if it is on screen, else of the first line shown that has one.
-    pub fn shown_time(&self) -> Option<i64> {
+    pub fn shown_time(self) -> Option<i64> {
         let now = timestamp::now_ms();
-        let skip = self.label_cols();
+        let skip = self.log.label_cols();
         let time_of =
             |row: &String| timestamp::parse(&row.chars().skip(skip).collect::<String>(), now);
         let height = self.shown_height.get();
@@ -79,7 +59,7 @@ impl Tile {
         let top = self
             .first_drawn_seq()
             .unwrap_or_else(|| self.top_seq(height));
-        let rows = Bounded::of(&self.content, self.frozen_end).range(top, height);
+        let rows = self.bounded().range(top, height);
         let marked = self
             .marked_rows()
             .and_then(|marked| marked.start.checked_sub(top))
@@ -87,16 +67,31 @@ impl Tile {
             .and_then(time_of);
         marked.or_else(|| rows.iter().find_map(time_of))
     }
+}
+
+impl TileMut<'_> {
+    /// Shows the first line at or after `when`, marked, with context above it. The tile does not
+    /// need a line at exactly that time. A file is searched on disk (so lines that are not
+    /// loaded are found too); anything else is searched in the rows it holds.
+    pub fn jump_to_time(&mut self, when: &When) -> Result<Landed> {
+        let now = timestamp::now_ms();
+        let height = self.shown_height.get();
+        if let (Content::Main { .. }, Some(path)) = (&self.content, self.log.path()) {
+            let path = path.to_string();
+            return self.jump_to_time_in_file(&path, when, now, height);
+        }
+        self.jump_to_time_in_rows(when, now, height)
+    }
 
     fn jump_to_time_in_file(
         &mut self,
         path: &str,
-        floor: u64,
         when: &When,
         now: i64,
         height: usize,
     ) -> Result<Landed> {
         let cannot_read = || format!("cannot read {path}");
+        let floor = self.log.lines().floor();
         let len = fs::metadata(path).with_context(cannot_read)?.len();
         let tail = history::read_before(path, len, floor, NEWEST_ROWS).with_context(cannot_read)?;
         let newest = tail
@@ -120,8 +115,8 @@ impl Tile {
     }
 
     fn jump_to_time_in_rows(&mut self, when: &When, now: i64, height: usize) -> Result<Landed> {
-        let skip = self.label_cols();
-        let lines = self.content.lines();
+        let skip = self.log.label_cols();
+        let lines = self.by_ref().lines();
         let (first, end) = (lines.first_seq(), lines.end_seq());
         let time_of =
             |row: &str| timestamp::parse(&row.chars().skip(skip).collect::<String>(), now);

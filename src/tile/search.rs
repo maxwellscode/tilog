@@ -7,8 +7,7 @@ use crate::highlight::Highlight;
 use crate::lines::Lines;
 use crate::severity;
 
-use super::Tile;
-use super::frozen::Bounded;
+use super::{Tile, TileMut};
 
 /// Where a search starts, relative to the view.
 #[derive(Clone, Copy, PartialEq)]
@@ -46,7 +45,7 @@ const SEARCH_CHUNK: usize = 256;
 /// A search gives up after looking at this many rows, so one key press can't hang the screen.
 const SEARCH_LIMIT: u64 = 500_000;
 
-impl Tile {
+impl TileMut<'_> {
     /// Moves the view to a row containing a match of `highlight`.
     ///
     /// Returns `None` (and moves nothing) if there is no match in what is loaded, otherwise
@@ -60,7 +59,7 @@ impl Tile {
         height: usize,
         direction: Find,
     ) -> Option<bool> {
-        let bounded = Bounded::of(&self.content, self.frozen_end);
+        let bounded = self.by_ref().bounded();
         let lines: &dyn Lines = &bounded;
         let (first, end) = (lines.first_seq(), lines.end_seq());
         let top = self.view.top(lines, self.lines_tall(height));
@@ -97,18 +96,14 @@ impl Tile {
         Some(wrapped)
     }
 
-    /// The row the last search jumped to (it may be off screen, or from an older search).
-    pub fn match_row(&self) -> Option<u64> {
-        self.match_row
-    }
-
     /// Moves to the next (`forward`) or previous line that looks like an error and marks it.
     /// Same result as `find_match`.
     pub fn find_error(&mut self, forward: bool, height: usize) -> Option<bool> {
         let direction = if forward { Find::Next } else { Find::Previous };
         // `find_match` continues from `match_row`: lend it the error position, then give the
         // search its own back.
-        let search_row = mem::replace(&mut self.match_row, self.error_row);
+        let error_row = self.error_row;
+        let search_row = mem::replace(&mut self.match_row, error_row);
         let found = self.find_match(severity::errors(), height, direction);
         self.error_row = mem::replace(&mut self.match_row, search_row);
         let wrapped = found?;
@@ -120,7 +115,7 @@ impl Tile {
     /// the view stays where it is, if there is none.
     pub fn first_error(&mut self, forward: bool, height: usize) -> bool {
         let row = {
-            let bounded = Bounded::of(&self.content, self.frozen_end);
+            let bounded = self.by_ref().bounded();
             let lines: &dyn Lines = &bounded;
             if forward {
                 scan_forward(lines, severity::errors(), lines.first_seq())
@@ -137,13 +132,43 @@ impl Tile {
         true
     }
 
+    /// Filters: moves to the next (`forward`) or previous entry, shows it in the filter's own
+    /// pane, and returns where it is in the source, so the main tile can show it too.
+    pub fn step_match(&mut self, forward: bool, height: usize) -> Option<MatchStep> {
+        let anchor = self
+            .first_drawn_seq()
+            .unwrap_or_else(|| self.by_ref().top_seq(height));
+        let view = self.content.matches_mut()?;
+        let (index, wrapped) = view.step(forward, anchor)?;
+        let (at, rows) = view.entry_link(index);
+        let (first, total) = (view.first_row(index), view.kept());
+        let last = first + rows as u64;
+        let tall = self.lines_tall(height);
+        let top = self.by_ref().top_seq(height);
+        if first < top || last > top + tall as u64 {
+            self.view.jump_to(first.saturating_sub(height as u64 / 3));
+        }
+        Some(MatchStep {
+            at,
+            rows,
+            index,
+            total,
+            wrapped,
+        })
+    }
+}
+
+impl Tile {
+    /// The row the last search jumped to (it may be off screen, or from an older search).
+    pub fn match_row(&self) -> Option<u64> {
+        self.match_row
+    }
+
     /// Is this a filter, whose entries `n` / `N` can walk through and the main tile can follow?
     pub fn is_filter(&self) -> bool {
         self.content.matches().is_some()
     }
 
-    /// Rows to draw highlighted: the entry `n` / `N` is at (in a filter, among its rows; in the
-    /// main tile, the place the filter brought it to).
     /// The line a jump marked (`:goto`, `]`, a marker), without a filter's own current entry.
     pub fn jump_mark(&self) -> Option<Range<u64>> {
         self.marked.clone()
@@ -156,38 +181,13 @@ impl Tile {
         }
     }
 
+    /// Rows to draw highlighted: the entry `n` / `N` is at (in a filter, among its rows; in the
+    /// main tile, the place the filter brought it to).
     pub fn marked_rows(&self) -> Option<Range<u64>> {
         self.content
             .matches()
             .and_then(|view| view.current_rows())
             .or_else(|| self.marked.clone())
-    }
-
-    /// Filters: moves to the next (`forward`) or previous entry, shows it in the filter's own
-    /// pane, and returns where it is in the source, so the main tile can show it too.
-    pub fn step_match(&mut self, forward: bool, height: usize) -> Option<MatchStep> {
-        let anchor = self
-            .first_drawn_seq()
-            .unwrap_or_else(|| self.top_seq(height));
-        let view = self.content.matches_mut()?;
-        let (index, wrapped) = view.step(forward, anchor)?;
-        let (at, rows) = view.entry_link(index);
-        let (first, total) = (view.first_row(index), view.kept());
-        let last = first + rows as u64;
-        let tall = self.lines_tall(height);
-        let top = self
-            .view
-            .top(&Bounded::of(&self.content, self.frozen_end), tall);
-        if first < top || last > top + tall as u64 {
-            self.view.jump_to(first.saturating_sub(height as u64 / 3));
-        }
-        Some(MatchStep {
-            at,
-            rows,
-            index,
-            total,
-            wrapped,
-        })
     }
 
     /// Filters: where the entry that contains the row the last search jumped to lies in the

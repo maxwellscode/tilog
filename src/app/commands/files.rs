@@ -6,7 +6,6 @@ use crate::command::Between;
 use crate::completion;
 use crate::config;
 use crate::source::Source;
-use crate::tile::Tile;
 use crate::timestamp;
 
 impl App {
@@ -21,7 +20,7 @@ impl App {
             None => None,
         };
         let path = completion::expand_home(path);
-        let result = self.with_target(|tile| {
+        let result = self.target().map(|tile| {
             tile.write_to(&path, force, times)
                 .map(|count| (count, tile.holds_whole_log()))
         });
@@ -54,10 +53,7 @@ impl App {
         let name = self.sources.get(index).map_or("tilog", Source::name);
         let name = name.strip_suffix(".gz").unwrap_or(name);
         let name = name.strip_suffix(".log").unwrap_or(name);
-        let filter = self
-            .tile_ref(self.target_index())
-            .and_then(Tile::filter)
-            .map(|filter| filter.label());
+        let filter = self.target().and_then(|tile| Some(tile.filter()?.label()));
         let mut parts: Vec<String> = [Some(name.to_string()), filter]
             .into_iter()
             .flatten()

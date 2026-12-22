@@ -11,7 +11,7 @@ use crate::when::When;
 impl App {
     /// `:goto -5m`: the moment that far from the first line shown, which needs a time.
     pub(in crate::app) fn goto_by(&mut self, ms: i64) {
-        let from = self.with_target(|tile| tile.shown_time());
+        let from = self.target().map(|tile| tile.shown_time());
         match from {
             Some(Some(from)) => self.goto_time(&When::at(from + ms)),
             Some(None) => self.error("no time in the lines shown: scroll to a line that has one"),
@@ -24,7 +24,7 @@ impl App {
     /// what the other services did at the same time.
     pub(in crate::app) fn sync(&mut self) {
         let here = self.here();
-        let time = match self.with_target(|tile| tile.shown_time()) {
+        let time = match self.target().map(|tile| tile.shown_time()) {
             Some(Some(time)) => time,
             Some(None) => {
                 self.error("no time in the lines shown: scroll to a line that has one");
@@ -79,7 +79,7 @@ impl App {
                 continue;
             }
             let when = at(source);
-            match source.tile_mut(0).map(|tile| tile.jump_to_time(&when)) {
+            match source.tile_mut(0).map(|mut tile| tile.jump_to_time(&when)) {
                 Some(Ok(_)) => moved += 1,
                 _ => without += 1,
             }

@@ -9,7 +9,7 @@ use crate::filter::FilterSpec;
 use crate::glob;
 use crate::group::GroupRule;
 use crate::highlight::Highlight;
-use crate::tile::{Find, Tile};
+use crate::tile::Find;
 
 pub(super) mod files;
 mod time;
@@ -63,7 +63,7 @@ impl App {
                 }
                 self.info("following everywhere");
             }
-            Command::Follow { all: false } => match self.with_target(Tile::jump_to_end) {
+            Command::Follow { all: false } => match self.with_target(|tile| tile.jump_to_end()) {
                 Some(()) => self.info("following"),
                 None => self.error(NO_SOURCE),
             },
@@ -73,7 +73,7 @@ impl App {
                 }
                 self.info("paused everywhere (:follow -a resumes)");
             }
-            Command::Pause { all: false } => match self.with_target(Tile::pause) {
+            Command::Pause { all: false } => match self.with_target(|tile| tile.pause()) {
                 Some(()) => self.info("paused (F or :follow resumes)"),
                 None => self.error(NO_SOURCE),
             },
@@ -245,10 +245,9 @@ impl App {
             self.error(NO_SOURCE);
             return;
         };
-        if source.tile_mut(0).is_some_and(Tile::clear) {
-            let name = source.name().to_string();
-            self.info(format!("cleared {name} (new lines show as they come)"));
-        }
+        source.clear();
+        let name = source.name().to_string();
+        self.info(format!("cleared {name} (new lines show as they come)"));
     }
 
     /// `:close filters`: closes every filter tile of the source of the open tab (on the

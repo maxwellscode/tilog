@@ -22,6 +22,7 @@ mod kinds;
 mod layout;
 mod line;
 mod lines;
+mod log;
 mod merge;
 mod number;
 mod overlap;

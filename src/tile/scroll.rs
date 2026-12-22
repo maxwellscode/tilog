@@ -1,15 +1,14 @@
 //! Moving the view of a tile: up, down, sideways, to a line.
 
-use super::content::SourceContent;
 use super::frozen::Bounded;
-use super::{Content, Tile};
+use super::{Content, Tile, TileMut, TileRef};
 use crate::lines::Lines;
 
-impl Tile {
+impl TileRef<'_> {
     /// For a vertical scrollbar: how many positions the view can take (`total`), and which
     /// one it is at. `height` is the number of visible rows. `None` if everything fits.
-    pub fn vertical_extent(&self, height: usize) -> Option<(usize, usize)> {
-        let lines = Bounded::of(&self.content, self.frozen_end);
+    pub fn vertical_extent(self, height: usize) -> Option<(usize, usize)> {
+        let lines = self.bounded();
         let total = usize::try_from(lines.end_seq() - lines.first_seq()).ok()?;
         if total <= height {
             return None;
@@ -26,7 +25,7 @@ impl Tile {
     /// The most the text can be scrolled sideways: the longest *visible* line, minus the width.
     /// (Lines that are scrolled off screen vertically can't be measured, for a filter tile
     /// they'd have to be read from disk first.)
-    pub fn max_hscroll(&self, height: usize, width: usize) -> usize {
+    pub fn max_hscroll(self, height: usize, width: usize) -> usize {
         if self.wrap.get() {
             return 0;
         }
@@ -37,44 +36,96 @@ impl Tile {
             .max();
         longest.unwrap_or(0).saturating_sub(width)
     }
+}
 
-    // `self.view` (mutable) and `self.content` (shared) are different fields, so borrowing
-    // both at once is fine.
-    /// A filter's `n` / `N` continue from the entry they stopped at. Once the pane is scrolled
-    /// that is no longer where you are: they start again from the top of the view, as `n` in
-    /// `less` does. So to get near an entry in a long filter, scroll there, then step.
-    fn forget_step(&mut self) {
-        if let Some(view) = self.content.matches_mut() {
-            view.forget_current();
-        }
-    }
-
+impl TileMut<'_> {
     pub fn scroll_up(&mut self, height: usize, n: u64) {
         self.forget_step();
         self.stop_where_shown();
         // About to scroll past the oldest loaded line: fetch older ones from disk first.
         let tall = self.lines_tall(height);
-        let lines = Bounded::of(&self.content, self.frozen_end);
-        if self
-            .view
-            .top(&lines, tall)
-            .saturating_sub(lines.first_seq())
-            < n
-        {
+        let top = self.by_ref().top_seq(height);
+        if top.saturating_sub(self.by_ref().bounded().first_seq()) < n {
             self.load_older();
         }
-        self.view
-            .scroll_up(&Bounded::of(&self.content, self.frozen_end), tall, n);
+        self.tile.view.scroll_up(
+            &Bounded::of(&self.tile.content, self.log, self.tile.frozen_end),
+            tall,
+            n,
+        );
     }
 
     pub fn scroll_down(&mut self, height: usize, n: u64) {
         self.forget_step();
         self.extend_window(height, n);
         let tall = self.lines_tall(height);
-        self.view
-            .scroll_down(&Bounded::of(&self.content, self.frozen_end), tall, n);
+        self.tile.view.scroll_down(
+            &Bounded::of(&self.tile.content, self.log, self.tile.frozen_end),
+            tall,
+            n,
+        );
         if self.view.is_following() {
             self.leave_window(); // scrolled down to the end of the file: back to the live view
+        }
+    }
+
+    pub fn scroll_right(&mut self, height: usize, width: usize, n: usize) {
+        self.hscroll = (self.hscroll + n).min(self.by_ref().max_hscroll(height, width));
+    }
+
+    pub fn jump_to_start(&mut self) {
+        self.forget_step();
+        self.tile.view.jump_to_start(&Bounded::of(
+            &self.tile.content,
+            self.log,
+            self.tile.frozen_end,
+        ));
+    }
+
+    /// Stops following, with the view where it is now.
+    pub fn pause(&mut self) {
+        self.stop_where_shown();
+        let tall = self.lines_tall(self.shown_height.get());
+        self.tile.view.scroll_up(
+            &Bounded::of(&self.tile.content, self.log, self.tile.frozen_end),
+            tall,
+            0,
+        );
+    }
+
+    pub fn jump_to_end(&mut self) {
+        self.forget_step();
+        self.leave_window();
+        self.marked = None;
+        self.view.jump_to_end();
+    }
+
+    /// 1-based line number, as users count: of the part of the file first loaded for the main
+    /// tile (its end, for a big file), of the matches for a filter tile.
+    pub fn jump_to_line(&mut self, line: u64) {
+        self.forget_step();
+        let seq = match &self.content {
+            Content::Main { .. } => self.log.lines().seq_of_line(line),
+            Content::Filter(_) | Content::StreamFilter(_) => line.saturating_sub(1),
+        };
+        let lines = self.by_ref().lines();
+        if (lines.first_seq()..lines.end_seq()).contains(&seq) {
+            let height = self.shown_height.get();
+            self.show_row(seq, height);
+        } else {
+            self.marked = None;
+            self.view.jump_to(seq); // past either end: the view is clamped to the nearest edge
+        }
+    }
+}
+
+impl Tile {
+    /// A filter's `n` / `N` continue from the entry they stopped at. Once the pane is scrolled
+    /// that is no longer where you are: they start again from the top of the view, as `n` in
+    /// `less` does. So to get near an entry in a long filter, scroll there, then step.
+    fn forget_step(&mut self) {
+        if let Some(view) = self.content.matches_mut() {
+            view.forget_current();
         }
     }
 
@@ -94,53 +145,9 @@ impl Tile {
         self.hscroll = self.hscroll.saturating_sub(n);
     }
 
-    pub fn scroll_right(&mut self, height: usize, width: usize, n: usize) {
-        self.hscroll = (self.hscroll + n).min(self.max_hscroll(height, width));
-    }
-
     /// How many rows the tile had when it was last drawn.
     pub fn height(&self) -> usize {
         self.shown_height.get()
-    }
-
-    pub fn jump_to_start(&mut self) {
-        self.forget_step();
-        self.view
-            .jump_to_start(&Bounded::of(&self.content, self.frozen_end));
-    }
-
-    /// Stops following, with the view where it is now.
-    pub fn pause(&mut self) {
-        self.stop_where_shown();
-        let tall = self.lines_tall(self.shown_height.get());
-        self.view
-            .scroll_up(&Bounded::of(&self.content, self.frozen_end), tall, 0);
-    }
-
-    pub fn jump_to_end(&mut self) {
-        self.forget_step();
-        self.leave_window();
-        self.marked = None;
-        self.view.jump_to_end();
-    }
-
-    /// 1-based line number, as users count: of the part of the file first loaded for the main
-    /// tile (its end, for a big file), of the matches for a filter tile.
-    pub fn jump_to_line(&mut self, line: u64) {
-        self.forget_step();
-        let seq = match &self.content {
-            Content::Source(SourceContent { lines, .. }) | Content::Merged { lines, .. } => {
-                lines.seq_of_line(line)
-            }
-            Content::Filter(_) | Content::StreamFilter(_) => line.saturating_sub(1),
-        };
-        let lines = self.content.lines();
-        if (lines.first_seq()..lines.end_seq()).contains(&seq) {
-            self.show_row(seq, self.shown_height.get());
-        } else {
-            self.marked = None;
-            self.view.jump_to(seq); // past either end: the view is clamped to the nearest edge
-        }
     }
 
     /// A frozen view (see `frozen`) is cut off at the end the lines had. Showing a line beyond

@@ -25,7 +25,7 @@ fn n_in_a_filter_pane_moves_the_main_pane_to_the_match() {
     app.run_command_line("filter needle");
     let areas = app.areas(Rect::new(0, 0, 120, 30));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.tile_ref(1).and_then(Tile::matches) != Some(1) {
+    while app.tile_ref(1).and_then(|tile| tile.matches()) != Some(1) {
         assert!(
             std::time::Instant::now() < deadline,
             "the filter found nothing"
@@ -74,7 +74,7 @@ fn follow_all_resumes_following_in_every_tile_of_every_source() {
     app.tab = 0;
     app.run_command_line("follow -a");
     for source in &app.sources {
-        assert!(source.tiles().iter().all(|tile| tile.is_following()));
+        assert!(source.tiles().all(|tile| tile.is_following()));
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -90,14 +90,14 @@ fn filter_a_opens_the_filter_on_every_source_and_pause_all_freezes_them() {
     for source in &app.sources {
         assert_eq!(source.tiles().len(), 2, "main tile and one filter");
         assert_eq!(
-            source.tiles()[1].filter().map(|f| f.label()),
+            source.tile(1).unwrap().filter().map(|f| f.label()),
             Some("line".into())
         );
     }
 
     app.run_command_line("pause -a");
     for source in &app.sources {
-        assert!(source.tiles().iter().all(|tile| !tile.is_following()));
+        assert!(source.tiles().all(|tile| !tile.is_following()));
     }
     app.run_command_line("follow -a");
     assert!(
@@ -164,7 +164,7 @@ fn a_search_in_a_file_filter_pane_also_moves_the_main_pane() {
     app.run_command_line("filter WARN");
     let areas = app.areas(Rect::new(0, 0, 120, 30));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.tile_ref(1).and_then(Tile::matches) != Some(2) {
+    while app.tile_ref(1).and_then(|tile| tile.matches()) != Some(2) {
         assert!(
             std::time::Instant::now() < deadline,
             "the filter found nothing"
@@ -302,7 +302,7 @@ fn clear_empties_the_view_and_close_filters_closes_the_filter_tiles() {
         info_text(&app),
         "cleared log0.log (new lines show as they come)"
     );
-    assert_eq!(app.sources[0].main().total_lines(), 0);
+    assert_eq!(app.sources[0].total_lines(), 0);
     assert_eq!(app.sources[0].tiles().len(), 2, "the filter tile stays");
 
     app.run_command_line("close filters");
@@ -333,7 +333,11 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     app.add_path(path.to_str().unwrap()).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 7) {
+    while app
+        .sources
+        .first()
+        .is_none_or(|source| source.total_lines() < 7)
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the lines never arrived"
@@ -364,7 +368,6 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     assert!(!app.overlays.is_open(BoxKind::Errors));
     let filters: Vec<String> = app.sources[0]
         .tiles()
-        .iter()
         .filter_map(|tile| tile.filter().map(|filter| filter.label().to_string()))
         .collect();
     assert_eq!(filters, ["db: pool exhausted after"]);
@@ -419,7 +422,7 @@ fn on_the_overview_a_kind_is_filtered_for_only_where_it_was_found() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while app.sources[..3]
         .iter()
-        .any(|source| source.main().total_lines() < 2)
+        .any(|source| source.total_lines() < 2)
     {
         assert!(
             std::time::Instant::now() < deadline,
@@ -496,7 +499,11 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
     app.add_path(path.to_str().unwrap()).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 43) {
+    while app
+        .sources
+        .first()
+        .is_none_or(|source| source.total_lines() < 43)
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the lines never arrived"

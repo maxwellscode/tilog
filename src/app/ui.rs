@@ -122,7 +122,7 @@ impl App {
             (false, 1) => format!("{} + 1 rotated", source.path()),
             (false, older) => format!("{} + {older} rotated", source.path()),
         };
-        for (index, (tile, rect)) in source.tiles().iter().zip(&areas.tiles).enumerate() {
+        for (index, (tile, rect)) in source.tiles().zip(&areas.tiles).enumerate() {
             self.render_tile(
                 frame,
                 index,

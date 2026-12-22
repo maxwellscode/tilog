@@ -247,7 +247,11 @@ fn the_line_where_a_marker_is_carries_its_name() {
     app.add_path(path.to_str().unwrap()).unwrap();
     app.tab = 1;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.tile_ref(0).is_none_or(|tile| tile.total_lines() < 30) {
+    while app
+        .sources
+        .first()
+        .is_none_or(|source| source.total_lines() < 30)
+    {
         assert!(
             std::time::Instant::now() < deadline,
             "the lines never arrived"
@@ -292,7 +296,7 @@ fn on_the_overview_a_marker_or_a_time_moves_every_source() {
         app.add_path(path.to_str().unwrap()).unwrap();
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while app.sources.iter().any(|s| s.main().total_lines() < 60) {
+    while app.sources.iter().any(|s| s.total_lines() < 60) {
         assert!(
             std::time::Instant::now() < deadline,
             "the lines never arrived"

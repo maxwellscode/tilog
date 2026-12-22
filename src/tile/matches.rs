@@ -116,12 +116,12 @@ impl Matches for StreamFilterView {
 }
 
 impl Content {
-    /// The matches of a filter tile; `None` for a main tile or the merged timeline.
+    /// The matches of a filter tile; `None` for a main tile.
     pub(super) fn matches(&self) -> Option<&dyn Matches> {
         match self {
             Content::Filter(view) => Some(view),
             Content::StreamFilter(view) => Some(view),
-            Content::Source(_) | Content::Merged { .. } => None,
+            Content::Main { .. } => None,
         }
     }
 
@@ -129,7 +129,7 @@ impl Content {
         match self {
             Content::Filter(view) => Some(view),
             Content::StreamFilter(view) => Some(view),
-            Content::Source(_) | Content::Merged { .. } => None,
+            Content::Main { .. } => None,
         }
     }
 }

@@ -1,14 +1,15 @@
-//! One window on screen: some content plus its own scroll state.
+//! One window on screen: what it shows of its source and where it is scrolled to. A tile holds
+//! no log lines of its own; they are the source's (`crate::log`). So most of what a tile does
+//! needs the two together, and that is what `TileRef` and `TileMut` are.
 //!
-//! The pieces live in submodules, each adding methods to `Tile`: `scroll` (moving the view),
-//! `search` (finding text, stepping through filter matches), `window` (showing a stretch of the
-//! file that is not its live end), `title`, and `content` (where the lines come from).
+//! The pieces live in submodules, each adding methods: `scroll` (moving the view), `search`
+//! (finding text, stepping through filter matches), `window` (showing a stretch of the file that
+//! is not its live end), `title`, and `content` (the kinds of tiles).
 
 mod content;
 mod entry;
 mod errors;
 mod frozen;
-mod login;
 mod matches;
 mod rows;
 pub use rows::Drawn;
@@ -24,43 +25,31 @@ mod window;
 mod write;
 
 use std::cell::{Cell, RefCell};
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-use std::ops::Range;
-use std::time::Instant;
+use std::ops::{Deref, DerefMut, Range};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
-use crate::buffer::RingBuffer;
 use crate::filter::Filter;
 use crate::filter_view::FilterView;
 use crate::group::GroupRule;
-use crate::history;
 use crate::lines::Lines;
-use crate::merge::{self, MemberInit, Merger};
-use crate::pipe;
+use crate::log::Log;
 use crate::short;
-use crate::spec::CommandSpec;
-use crate::stream;
 use crate::stream_filter::StreamFilterView;
-use crate::tail::{self, Status};
 use crate::viewport::Viewport;
 
 pub use search::{Find, Link};
 
-use content::{Content, SourceContent};
+use content::Content;
 use frozen::Bounded;
 
 /// The height assumed for a tile that has not been drawn yet.
 const DEFAULT_HEIGHT: usize = 20;
 
-/// Rows kept by a merged timeline: more than one source's worth.
-const MERGED_CAPACITY: usize = 20_000;
-
 /// The most rows one selection copies, so dragging over a huge log can't stall the program.
 const MAX_COPY_ROWS: usize = 200_000;
 
-/// One window on screen: some content plus its own scroll state.
+/// One window on screen: what it shows, and its own scroll state.
 pub struct Tile {
     content: Content,
     view: Viewport,
@@ -89,6 +78,73 @@ pub struct Tile {
     frozen_end: Option<u64>,
 }
 
+/// A tile and the log it looks at, to read from. It derefs to the tile, for what can be said
+/// without the log.
+#[derive(Clone, Copy)]
+pub struct TileRef<'a> {
+    tile: &'a Tile,
+    log: &'a Log,
+}
+
+/// A tile and the log it looks at, to move the view. (The log is not only read: scrolling up
+/// has it load older lines.)
+pub struct TileMut<'a> {
+    tile: &'a mut Tile,
+    log: &'a mut Log,
+}
+
+impl<'a> TileRef<'a> {
+    pub fn new(tile: &'a Tile, log: &'a Log) -> Self {
+        Self { tile, log }
+    }
+
+    /// The log the tile looks at.
+    pub fn log(self) -> &'a Log {
+        self.log
+    }
+
+    /// The lines of the tile, all of them.
+    fn lines(self) -> &'a dyn Lines {
+        self.tile.content.lines(self.log)
+    }
+
+    /// The lines of the tile as the view sees them (see `frozen`).
+    fn bounded(self) -> Bounded<'a> {
+        Bounded::of(&self.tile.content, self.log, self.tile.frozen_end)
+    }
+}
+
+impl<'a> TileMut<'a> {
+    pub fn new(tile: &'a mut Tile, log: &'a mut Log) -> Self {
+        Self { tile, log }
+    }
+
+    /// The same tile, to read from.
+    pub fn by_ref(&self) -> TileRef<'_> {
+        TileRef::new(self.tile, self.log)
+    }
+}
+
+impl Deref for TileRef<'_> {
+    type Target = Tile;
+    fn deref(&self) -> &Tile {
+        self.tile
+    }
+}
+
+impl Deref for TileMut<'_> {
+    type Target = Tile;
+    fn deref(&self) -> &Tile {
+        self.tile
+    }
+}
+
+impl DerefMut for TileMut<'_> {
+    fn deref_mut(&mut self) -> &mut Tile {
+        self.tile
+    }
+}
+
 impl Tile {
     fn new(content: Content) -> Self {
         Self {
@@ -107,191 +163,54 @@ impl Tile {
         }
     }
 
-    /// The main tile: follows `path`, keeping the newest `capacity` lines.
-    ///
-    /// Opens the file *at its end*: it finds where the last `capacity` lines begin by reading
-    /// backwards, and starts there. A multi-gigabyte file opens as fast as a small one.
-    pub fn source(path: &str, capacity: usize) -> Result<Self> {
-        let start =
-            history::tail_start(path, capacity).with_context(|| format!("cannot open {path}"))?;
-        let rx = tail::spawn(path, start)?;
-        let content = Content::Source(SourceContent {
-            path: Some(path.to_string()),
-            live_capacity: capacity,
-            lines: RingBuffer::new(capacity),
-            rx,
-            status: None,
-            _guard: None,
-            window: None,
-            asking: None,
-        });
-        Ok(Self::new(content))
+    /// The main tile: the source's log itself.
+    pub fn main() -> Self {
+        Self::new(Content::Main { window: None })
     }
 
-    /// The main tile of a command (ssh, docker, kubectl, ...): starts it, keeps its newest
-    /// `capacity` lines, and restarts it when it drops.
-    pub fn stream(spec: CommandSpec, capacity: usize) -> Self {
-        let (rx, guard) = stream::spawn(spec, capacity);
-        let content = Content::Source(SourceContent {
-            path: None,
-            live_capacity: capacity,
-            lines: RingBuffer::new(capacity),
-            rx,
-            status: Some(Status::Connecting),
-            _guard: Some(guard),
-            window: None,
-            asking: None,
-        });
-        Self::new(content)
-    }
-
-    /// The main tile of standard input: keeps the newest `capacity` lines. Fails if stdin is a
-    /// terminal, or is already a source.
-    pub fn stdin(capacity: usize) -> Result<Self> {
-        let content = Content::Source(SourceContent {
-            path: None,
-            live_capacity: capacity,
-            lines: RingBuffer::new(capacity),
-            rx: pipe::spawn()?,
-            status: Some(Status::Connected),
-            _guard: None,
-            window: None,
-            asking: None,
-        });
-        Ok(Self::new(content))
-    }
-
-    /// A filter tile for a command's output. It is fed with `backfill` (the lines already in
-    /// memory, the first of which has sequence number `first_seq` in the source) now, and with
-    /// every new line later through `feed`.
-    /// `prefix_cols` characters at the start of each line are not log text (see `label_cols`).
-    pub fn stream_filtered(
-        filter: Filter,
-        rule: GroupRule,
-        backfill: &[String],
-        first_seq: u64,
-        prefix_cols: usize,
-    ) -> Self {
-        let mut view = StreamFilterView::new(filter, rule, prefix_cols, first_seq);
-        for line in backfill {
-            view.feed(line);
-        }
-        Self::new(Content::StreamFilter(view))
-    }
-
-    /// A tile that interleaves several sources by timestamp. Starts with the lines they already
-    /// have in memory, merged; new lines arrive through `merge_feed`.
-    pub fn merged(members: Vec<MemberInit>) -> Self {
-        let (merger, rows) = Merger::start(members);
-        let width = merger.label_width();
-        let mut lines = RingBuffer::new(MERGED_CAPACITY);
-        for (member, text) in rows {
-            lines.push(0, merge::format_row(merger.label(member), width, &text));
-        }
-        let content = Content::Merged {
-            lines,
-            label_cols: merge::row_prefix_len(width),
-            merger,
-        };
-        Self::new(content)
-    }
-
-    /// New lines of the source `id`, for a merged tile. Other tiles ignore them.
-    pub fn merge_feed(&mut self, id: u64, lines: &[String]) {
-        if let Content::Merged { merger, .. } = &mut self.content {
-            let now = Instant::now();
-            for line in lines {
-                merger.feed(id, line, now);
-            }
-        }
-    }
-
-    /// Characters at the start of every row that are a source label, not log text. 0 unless
-    /// this is a merged tile.
-    pub fn label_cols(&self) -> usize {
-        match &self.content {
-            Content::Merged { label_cols, .. } => *label_cols,
-            _ => 0,
-        }
-    }
-
-    /// Every line currently in memory, oldest first (what a new stream filter starts from).
-    pub fn snapshot(&self) -> Vec<String> {
-        let lines = self.content.lines();
-        let count = usize::try_from(lines.end_seq() - lines.first_seq()).unwrap_or(usize::MAX);
-        lines.range(lines.first_seq(), count)
-    }
-
-    /// Puts lines into the buffer of a main tile as if they had arrived from the source.
-    #[cfg(test)]
-    pub fn push_for_test(&mut self, lines: &[String]) {
-        if let Content::Source(SourceContent { lines: buffer, .. }) = &mut self.content {
-            for line in lines {
-                buffer.push(0, line.clone());
-            }
-        }
-    }
-
-    /// Sequence number of the oldest line held (the first of `snapshot`).
-    pub fn oldest_seq(&self) -> u64 {
-        self.content.lines().first_seq()
-    }
-
-    /// Does this tile need to be shown each new line of the source (a stream filter)?
-    pub fn wants_lines(&self) -> bool {
-        matches!(self.content, Content::StreamFilter(_))
-    }
-
-    /// Shows new lines of the source to a stream filter. Other tiles ignore them.
-    pub fn feed(&mut self, lines: &[String]) {
-        if let Content::StreamFilter(view) = &mut self.content {
-            for line in lines {
-                view.feed(line);
-            }
-        }
-    }
-
-    /// A tile showing every entry of `path` that matches `filter`, from the start of the file.
+    /// A tile showing every entry of the file `path` that matches `filter`, from its start.
     /// `rule` says which lines belong together as one entry.
     pub fn filtered(path: &str, filter: Filter, rule: GroupRule) -> Result<Self> {
         let content = Content::Filter(FilterView::start(path, filter, rule)?);
         Ok(Self::new(content))
     }
 
-    /// Takes in what the background thread has delivered. Returns `true` if more may be
-    /// waiting, so the UI should come back right away instead of idling.
-    pub fn pump(&mut self) -> bool {
-        self.pump_collecting(None)
+    /// A filter tile for a log that is no file and can't be read again: it starts from the lines
+    /// `log` holds now, and is shown every new one through `feed`.
+    pub fn stream_filtered(filter: Filter, rule: GroupRule, log: &Log) -> Self {
+        // Rows of a merged timeline start with a source label, which is shown but not searched.
+        let first_seq = log.lines().first_seq();
+        let mut view = StreamFilterView::new(filter, rule, log.label_cols(), first_seq);
+        for line in log.lines().iter() {
+            view.feed(line);
+        }
+        Self::new(Content::StreamFilter(view))
     }
 
-    /// Like `pump`, and also copies every new line into `fresh`, so the source can pass them on
-    /// to its stream filters.
-    pub fn pump_collecting(&mut self, mut fresh: Option<&mut Vec<String>>) -> bool {
-        let following = self.view.is_following();
-        // A view that stopped following keeps the lines it has: freeze them before taking in
-        // what arrived since, and let go once it follows again.
-        if following {
+    /// Shows a new line of the log to a stream filter. Other tiles don't need it.
+    pub fn feed(&mut self, line: &str) {
+        if let Content::StreamFilter(view) = &mut self.content {
+            view.feed(line);
+        }
+    }
+
+    /// Called before new lines are taken in: a view that stopped following keeps the lines it
+    /// has, so they are frozen now, and let go once it follows again.
+    pub fn hold_still(&mut self, log: &Log) {
+        if self.view.is_following() {
             self.frozen_end = None;
         } else if self.frozen_end.is_none() {
-            self.frozen_end = Some(self.content.lines().end_seq());
+            self.frozen_end = Some(self.content.lines(log).end_seq());
         }
+    }
+
+    /// A filter tile takes in the matches found since. Returns `true` if more may be waiting.
+    pub fn pump(&mut self) -> bool {
         match &mut self.content {
-            Content::Source(source) => source.pump(following, fresh),
+            Content::Main { .. } => false,
             Content::Filter(view) => view.pump(),
             Content::StreamFilter(view) => {
                 view.tick();
-                false
-            }
-            Content::Merged { lines, merger, .. } => {
-                // Lines whose turn has come, in time order.
-                let width = merger.label_width();
-                for (member, text) in merger.release(Instant::now()) {
-                    let row = merge::format_row(merger.label(member), width, &text);
-                    if let Some(fresh) = fresh.as_deref_mut() {
-                        fresh.push(row.clone());
-                    }
-                    lines.push(0, row);
-                }
                 false
             }
         }
@@ -300,52 +219,6 @@ impl Tile {
     /// The filter of a filtered tile, `None` for the main tile.
     pub fn filter(&self) -> Option<&Filter> {
         self.content.matches().map(|view| view.filter())
-    }
-
-    /// The text rows to draw in a tile `height` rows tall, made safe to draw.
-    pub fn visible(&self, height: usize) -> Vec<String> {
-        self.shown_height.set(height.max(1));
-        let lines = Bounded::of(&self.content, self.frozen_end);
-        let rows = lines.range(self.view.top(&lines, self.lines_tall(height)), height);
-        rows.iter().map(|row| printable(row)).collect()
-    }
-
-    /// `rows` as the view the tile was last drawn with shows them.
-    fn in_view(&self, rows: Vec<String>) -> Vec<String> {
-        if self.short.get() {
-            short::rows(rows, self.label_cols())
-        } else {
-            rows
-        }
-    }
-
-    /// Lines received from the file since tilog started (for a filter tile: rows shown).
-    pub fn total_lines(&self) -> u64 {
-        match &self.content {
-            Content::Source(SourceContent { lines, .. }) | Content::Merged { lines, .. } => {
-                lines.received()
-            }
-            Content::Filter(_) | Content::StreamFilter(_) => {
-                self.content.matches().map_or(0, |view| view.end_seq())
-            }
-        }
-    }
-
-    /// A number that changes whenever something shown by the tile changed without a key press:
-    /// lines arrived, matches were found, a scan finished, a command changed state. The app
-    /// redraws only when this (or the clock, or an input event) changed, so an idle screen
-    /// costs no work.
-    pub fn activity(&self) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        self.total_lines().hash(&mut hasher);
-        self.matches().hash(&mut hasher);
-        self.is_asking().hash(&mut hasher);
-        match &self.content {
-            Content::Source(SourceContent { status, .. }) => status.hash(&mut hasher),
-            Content::Filter(view) => view.is_scanning().hash(&mut hasher),
-            Content::StreamFilter(_) | Content::Merged { .. } => {}
-        }
-        hasher.finish()
     }
 
     /// Number of matching entries, for filter tiles.
@@ -357,38 +230,36 @@ impl Tile {
     pub fn is_following(&self) -> bool {
         self.view.is_following()
     }
+}
+
+impl TileRef<'_> {
+    /// The text rows to draw in a tile `height` rows tall, made safe to draw.
+    pub fn visible(self, height: usize) -> Vec<String> {
+        self.shown_height.set(height.max(1));
+        let lines = self.bounded();
+        let rows = lines.range(self.view.top(&lines, self.lines_tall(height)), height);
+        rows.iter().map(|row| printable(row)).collect()
+    }
+
+    /// `rows` as the view the tile was last drawn with shows them.
+    fn in_view(self, rows: Vec<String>) -> Vec<String> {
+        if self.short.get() {
+            short::rows(rows, self.log.label_cols())
+        } else {
+            rows
+        }
+    }
 
     /// Sequence number of the first line on screen, for a tile `height` rows tall.
-    pub fn top_seq(&self, height: usize) -> u64 {
-        self.view.top(
-            &Bounded::of(&self.content, self.frozen_end),
-            self.lines_tall(height),
-        )
+    pub fn top_seq(self, height: usize) -> u64 {
+        self.view.top(&self.bounded(), self.lines_tall(height))
     }
 
     /// The text of lines `from_seq` to `to_seq` (inclusive), as it is shown.
-    pub fn text_between(&self, from_seq: u64, to_seq: u64) -> Vec<String> {
+    pub fn text_between(self, from_seq: u64, to_seq: u64) -> Vec<String> {
         let count = usize::try_from(to_seq.saturating_sub(from_seq) + 1).unwrap_or(usize::MAX);
-        let rows =
-            Bounded::of(&self.content, self.frozen_end).range(from_seq, count.min(MAX_COPY_ROWS));
+        let rows = self.bounded().range(from_seq, count.min(MAX_COPY_ROWS));
         self.in_view(rows.iter().map(|row| printable(row)).collect())
-    }
-
-    /// Empties the tile. Only the main tile can be cleared; returns `false` otherwise.
-    pub fn clear(&mut self) -> bool {
-        match &mut self.content {
-            Content::Source(SourceContent { lines, window, .. }) => {
-                *window = None;
-                lines.clear();
-                self.marked = None;
-                true
-            }
-            Content::Merged { lines, .. } => {
-                lines.clear();
-                true
-            }
-            Content::Filter(_) | Content::StreamFilter(_) => false,
-        }
     }
 }
 

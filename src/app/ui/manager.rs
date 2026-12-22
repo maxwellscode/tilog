@@ -67,7 +67,7 @@ impl App {
         }
         for (index, source) in self.sources.iter().enumerate() {
             let main = source.main();
-            let state = main.state().unwrap_or_else(|| {
+            let state = source.log().state().unwrap_or_else(|| {
                 if main.is_following() {
                     "live"
                 } else {
@@ -83,7 +83,7 @@ impl App {
                 } else {
                     described(source, source_width)
                 },
-                &thousands(main.total_lines()),
+                &thousands(source.total_lines()),
                 &rate_text(source.rate()),
                 &if filters == 0 {
                     String::new()

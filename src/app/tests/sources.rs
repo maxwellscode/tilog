@@ -441,10 +441,7 @@ fn rotated_reads_the_older_files_first_and_a_session_keeps_it() {
     app.tab = 1;
     let wait_for = |app: &mut App, lines: u64| {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while app
-            .tile_ref(0)
-            .is_none_or(|tile| tile.total_lines() < lines)
-        {
+        while app.sources[0].total_lines() < lines {
             assert!(
                 std::time::Instant::now() < deadline,
                 "the lines never arrived"
@@ -461,7 +458,7 @@ fn rotated_reads_the_older_files_first_and_a_session_keeps_it() {
         "app.log reads 1 rotated file first (:rotated 0 goes back)"
     );
     wait_for(&mut app, 2);
-    let lines = app.tile_ref(0).unwrap().snapshot();
+    let lines = app.sources[0].log().snapshot();
     assert_eq!(
         lines,
         [
@@ -647,8 +644,8 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
     app.run_command_line("filter line");
     app.run_command_line("filter -v from");
     let labels = |app: &App| -> Vec<String> {
-        app.sources[0].tiles()[1..]
-            .iter()
+        app.sources[0]
+            .tiles()
             .filter_map(|tile| tile.filter().map(|filter| filter.label()))
             .collect()
     };

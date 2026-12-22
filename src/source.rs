@@ -1,10 +1,12 @@
-//! A source: one log (a file, standard input or a command) read once, and the tiles that
-//! show it. `merged` is the timeline made of several sources.
+//! A source: one log (a file, standard input or a command), which it reads once, and the tiles
+//! that show it. `merged` is the timeline made of several sources.
 
 mod filters;
 mod merged;
 
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -13,12 +15,13 @@ use anyhow::{Context, Result, bail};
 use crate::filter::{Filter, FilterSpec};
 use crate::group::GroupRule;
 use crate::layout::rotate;
+use crate::log::Log;
 use crate::session::{FilterTile, SourceState};
 use crate::spec::SourceSpec;
 use crate::split::Split;
-use crate::tile::Tile;
+use crate::tile::{Tile, TileMut, TileRef};
 
-/// Maximum number of lines kept in memory for a source's main tile.
+/// Maximum number of lines a source keeps in memory.
 const MAX_LINES: usize = 10_000;
 
 /// Most filter tiles per source (the main tile is not counted).
@@ -30,9 +33,9 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 /// One log (a file, or the output of a command) and everything shown for it: the main tile plus
 /// any filter tiles forked from it.
 ///
-/// This is the "one ingest per source" idea. The main tile (`tiles[0]`) reads the source once.
-/// The overview and the source's own tab both show that same tile, so a source costs the same
-/// no matter how many places display it.
+/// This is the "one ingest per source" idea. The source reads its log once and holds the lines
+/// (`log`); the tiles only look at them. The overview and the source's own tab both show the
+/// main tile (`tiles[0]`), so a source costs the same no matter how many places display it.
 pub struct Source {
     /// Never changes and is never reused, unlike the position in the list of sources, which
     /// shifts when one is closed. A merged timeline follows its members by this.
@@ -47,6 +50,8 @@ pub struct Source {
     /// was chosen in the configuration.
     name: String,
     custom_name: Option<String>,
+    /// What is read, and the newest lines of it.
+    log: Log,
     /// `tiles[0]` is always the main tile.
     tiles: Vec<Tile>,
     /// Index into `tiles` of the tile that receives scroll keys and commands.
@@ -59,7 +64,7 @@ pub struct Source {
     clock_offset_ms: i64,
     /// For a merged timeline: the ids of the sources it is made of.
     members: Vec<u64>,
-    /// New lines of the main tile since they were last taken, kept only on request.
+    /// New lines since they were last taken, kept only on request (for a merged timeline).
     collect_fresh: bool,
     fresh: Vec<String>,
     /// Lines per second over the last sampling interval, and the line count at its start.
@@ -83,21 +88,21 @@ impl Source {
     /// `rotated` of the log's rotated files read first.
     pub fn open_with(text: &str, name: Option<&str>, rotated: u32) -> Result<Self> {
         let spec = SourceSpec::parse(text)?.with_rotated(rotated)?;
-        let (main, derived_name) = match &spec {
+        let (log, derived_name) = match &spec {
             SourceSpec::File(path) => {
                 let name = Path::new(path)
                     .file_name()
                     .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                (Tile::source(path, MAX_LINES)?, name)
+                (Log::file(path, MAX_LINES)?, name)
             }
             SourceSpec::Command(command) => {
                 // A missing compressed file is reported now, like a missing plain one.
                 if let Some(path) = command.gzip_path().or(command.local_path()) {
                     fs::metadata(path).with_context(|| format!("cannot open {path}"))?;
                 }
-                (Tile::stream(command.clone(), MAX_LINES), command.name())
+                (Log::command(command.clone(), MAX_LINES), command.name())
             }
-            SourceSpec::Stdin => (Tile::stdin(MAX_LINES)?, "stdin".to_string()),
+            SourceSpec::Stdin => (Log::stdin(MAX_LINES)?, "stdin".to_string()),
             SourceSpec::Merged => bail!("a merged timeline is made with :merge"),
         };
         // Standard input has no path to show; the others are shown as they are typed.
@@ -110,7 +115,7 @@ impl Source {
             name.map_or(derived_name, str::to_string),
             name,
             spec,
-            main,
+            log,
         ))
     }
 
@@ -120,14 +125,8 @@ impl Source {
         let SourceSpec::Command(command) = SourceSpec::parse("cmd:true").unwrap() else {
             unreachable!()
         };
-        let main = Tile::stream(command, MAX_LINES);
-        Self::assemble(
-            "stdin".into(),
-            "stdin".into(),
-            None,
-            SourceSpec::Stdin,
-            main,
-        )
+        let log = Log::command(command, MAX_LINES);
+        Self::assemble("stdin".into(), "stdin".into(), None, SourceSpec::Stdin, log)
     }
 
     fn assemble(
@@ -135,7 +134,7 @@ impl Source {
         name: String,
         custom_name: Option<&str>,
         spec: SourceSpec,
-        main: Tile,
+        log: Log,
     ) -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         Self {
@@ -145,7 +144,8 @@ impl Source {
             path,
             name,
             custom_name: custom_name.map(str::to_string),
-            tiles: vec![main],
+            log,
+            tiles: vec![Tile::main()],
             focus: 0,
             group: GroupRule::default(),
             split: Split::default(),
@@ -187,7 +187,7 @@ impl Source {
 
     /// Is a question from `ssh` waiting for an answer in this source's tile?
     pub fn is_asking(&self) -> bool {
-        self.tiles[0].is_asking()
+        self.log.is_asking()
     }
 
     /// `true` once for each new question, so the app can take notice of it.
@@ -265,22 +265,35 @@ impl Source {
         }
     }
 
-    /// Lines per second received during the last sampling interval.
-    /// Changes whenever anything in this source's tiles changed on its own (see
-    /// `Tile::activity`).
+    /// A number that changes whenever something shown of this source changed without a key
+    /// press: lines arrived, matches were found, a scan finished, a command changed state. The
+    /// app redraws only when this (or the clock, or an input event) changed, so an idle screen
+    /// costs no work.
     pub fn activity(&self) -> u64 {
-        self.tiles
-            .iter()
-            .fold(0u64, |sum, tile| sum.rotate_left(7) ^ tile.activity())
+        let mut hasher = DefaultHasher::new();
+        self.total_lines().hash(&mut hasher);
+        self.log.is_asking().hash(&mut hasher);
+        self.log.status().hash(&mut hasher);
+        for tile in &self.tiles {
+            tile.matches().hash(&mut hasher);
+            tile.filter_state().hash(&mut hasher);
+        }
+        hasher.finish()
     }
 
+    /// Lines received since tilog started.
+    pub fn total_lines(&self) -> u64 {
+        self.log.lines().received()
+    }
+
+    /// Lines per second received during the last sampling interval.
     pub fn rate(&self) -> f64 {
         self.rate
     }
 
     /// Called about once a second with the seconds since the previous call.
     pub fn update_rate(&mut self, seconds: f64) {
-        let total = self.main().total_lines();
+        let total = self.total_lines();
         // The first sample would count the lines read when the source was opened (the backlog
         // of a file) as if they were written during that second, so it only sets the baseline.
         self.rate = if self.rate_started {
@@ -300,8 +313,28 @@ impl Source {
         &self.name
     }
 
-    pub fn tiles(&self) -> &[Tile] {
-        &self.tiles
+    /// The log this source reads.
+    pub fn log(&self) -> &Log {
+        &self.log
+    }
+
+    pub fn log_mut(&mut self) -> &mut Log {
+        &mut self.log
+    }
+
+    /// Every tile: the main one, then the filters.
+    pub fn tiles(&self) -> impl ExactSizeIterator<Item = TileRef<'_>> {
+        self.tiles.iter().map(|tile| TileRef::new(tile, &self.log))
+    }
+
+    pub fn tile(&self, index: usize) -> Option<TileRef<'_>> {
+        let tile = self.tiles.get(index)?;
+        Some(TileRef::new(tile, &self.log))
+    }
+
+    pub fn tile_mut(&mut self, index: usize) -> Option<TileMut<'_>> {
+        let tile = self.tiles.get_mut(index)?;
+        Some(TileMut::new(tile, &mut self.log))
     }
 
     pub fn focus(&self) -> usize {
@@ -316,26 +349,29 @@ impl Source {
         &mut self.split
     }
 
-    pub fn main(&self) -> &Tile {
-        &self.tiles[0]
+    pub fn main(&self) -> TileRef<'_> {
+        TileRef::new(&self.tiles[0], &self.log)
     }
 
     /// Every tile of this source stops following, where it is.
     pub fn pause_all(&mut self) {
         for tile in &mut self.tiles {
-            tile.pause();
+            TileMut::new(tile, &mut self.log).pause();
         }
     }
 
     /// Every tile of this source jumps to its newest line and follows.
     pub fn follow_all(&mut self) {
         for tile in &mut self.tiles {
-            tile.jump_to_end();
+            TileMut::new(tile, &mut self.log).jump_to_end();
         }
     }
 
-    pub fn tile_mut(&mut self, index: usize) -> Option<&mut Tile> {
-        self.tiles.get_mut(index)
+    /// Empties the log: the main tile shows only what comes in from now on. The filter tiles
+    /// keep what they found.
+    pub fn clear(&mut self) {
+        self.log.clear();
+        self.tiles[0].log_cleared();
     }
 
     pub fn set_focus(&mut self, index: usize) {
@@ -350,18 +386,23 @@ impl Source {
 
     /// Takes in what the background threads delivered. Returns `true` if more may be waiting.
     ///
-    /// Filters on a command's output have no thread of their own: the new lines of the main
-    /// tile are handed to them here.
+    /// Filters on a command's output have no thread of their own: they are shown each new line
+    /// as the log takes it in.
     pub fn pump(&mut self) -> bool {
-        let feeding = self.collect_fresh || self.tiles.iter().any(Tile::wants_lines);
-        let mut fresh = Vec::new();
-        let mut busy = self.tiles[0].pump_collecting(feeding.then_some(&mut fresh));
-        for tile in &mut self.tiles[1..] {
-            tile.feed(&fresh);
-            busy |= tile.pump();
+        for tile in &mut self.tiles {
+            tile.hold_still(&self.log);
         }
-        if self.collect_fresh {
-            self.fresh.append(&mut fresh);
+        let keep_older = !self.tiles[0].is_following();
+        let mut busy = self.log.pump(keep_older, |line| {
+            for tile in &mut self.tiles[1..] {
+                tile.feed(line);
+            }
+            if self.collect_fresh {
+                self.fresh.push(line.to_string());
+            }
+        });
+        for tile in &mut self.tiles[1..] {
+            busy |= tile.pump();
         }
         busy
     }
@@ -475,7 +516,7 @@ mod tests {
         assert_eq!(restored.tiles().len(), 3);
         assert_eq!(restored.focus(), 2);
         assert_eq!(
-            restored.tiles()[2].filter().unwrap().label(),
+            restored.tile(2).unwrap().filter().unwrap().label(),
             "SEVERE + b",
             "lowercase ignores case anyway: no (i)"
         );
@@ -484,5 +525,47 @@ mod tests {
         assert_eq!((source.tiles().len(), source.focus()), (1, 0));
         assert_eq!(source.close_filters(), 0);
         std::fs::remove_file(&path).unwrap();
+    }
+    #[test]
+    fn a_timeline_starts_from_the_live_lines_whatever_the_main_tile_shows() {
+        let path =
+            std::env::temp_dir().join(format!("tilog-source-live-{}.log", std::process::id()));
+        let lines: String = (0..MAX_LINES + 2000)
+            .map(|n| format!("2026-12-22 10:00:00 INFO line {n}\n"))
+            .collect();
+        std::fs::write(&path, lines).unwrap();
+        let mut source = Source::open(path.to_str().unwrap()).unwrap();
+        let start = std::time::Instant::now();
+        while source.total_lines() < MAX_LINES as u64 {
+            assert!(start.elapsed().as_secs() < 5, "the lines never arrived");
+            source.pump();
+        }
+
+        // The main tile goes back to the start of the file, which is no longer held.
+        let mut main = source.tile_mut(0).unwrap();
+        assert!(main.show_offset(0, 1, 20));
+        assert!(main.is_history_view());
+        let merged = Source::merged(&[&source]);
+        let last = merged.main().visible(1);
+        assert!(last[0].ends_with("line 11999"), "{last:?}");
+        assert_eq!(merged.log().snapshot().len(), MAX_LINES);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_filter_on_a_stream_sees_every_new_line_once() {
+        let mut source = Source::fake_stdin();
+        let (tx, rx) = std::sync::mpsc::channel();
+        source.log = Log::for_test(rx, None); // holds 100 lines
+        source.open_filter(&spec("hit", false, false)).unwrap();
+        // More at once than the log holds: the filter must not miss what is dropped again.
+        let line = |n: u64| (n, format!("2026-12-22 10:00:00 INFO hit {n}"));
+        tx.send(crate::tail::TailMsg::Lines((0..500).map(line).collect()))
+            .unwrap();
+        source.pump();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        source.pump(); // the last entry is complete once nothing followed it
+        assert_eq!(source.tile(1).unwrap().matches(), Some(500));
+        assert_eq!(source.log().snapshot().len(), 100);
     }
 }

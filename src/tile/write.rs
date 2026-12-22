@@ -4,8 +4,7 @@ use std::fs::OpenOptions;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
-use super::content::SourceContent;
-use super::{Content, Tile};
+use super::{Content, TileRef};
 use crate::lines::Lines;
 use crate::timestamp;
 use crate::when::When;
@@ -13,7 +12,7 @@ use crate::when::When;
 /// Rows fetched per step, so a filter over a huge file is read in pieces.
 const WRITE_CHUNK: usize = 4096;
 
-impl Tile {
+impl TileRef<'_> {
     /// Writes every line of the tile to `path`, one per line, as they are in the log (for a
     /// filter, every match, read from disk; for the main tile, the lines that are loaded).
     /// `replace` allows overwriting an existing file; otherwise it must not exist. With
@@ -21,7 +20,7 @@ impl Tile {
     /// phase); a line without a time goes with the entry above it. Returns the number of lines
     /// written.
     pub fn write_to(
-        &self,
+        self,
         path: &Path,
         replace: bool,
         between: Option<(When, Option<When>)>,
@@ -35,7 +34,7 @@ impl Tile {
         }
         let mut out = BufWriter::new(options.open(path)?);
 
-        let lines = self.content.lines();
+        let lines = self.lines();
         let now = timestamp::now_ms();
         // The moments, read like `:goto` reads them: a time without a date on the day of the
         // newest line.
@@ -74,11 +73,9 @@ impl Tile {
     /// Does the tile hold the whole log, so that `write_to` saves all of it? A file's main tile
     /// holds only the end of it unless the whole file is small; a command's output is only
     /// what is in memory too, but there is nothing more to get.
-    pub fn holds_whole_log(&self) -> bool {
+    pub fn holds_whole_log(self) -> bool {
         match &self.content {
-            Content::Source(SourceContent { lines, window, .. }) => {
-                window.is_none() && !lines.has_older()
-            }
+            Content::Main { window } => window.is_none() && !self.log.lines().has_older(),
             _ => true,
         }
     }
