@@ -10,10 +10,27 @@ use crossterm::event;
 use crossterm::event::{Event, KeyEventKind};
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
 use crossterm::{execute, queue};
-use ratatui::DefaultTerminal;
+use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
 use ratatui::layout::Rect;
+use std::io::{BufWriter, Stdout};
 use std::time::Duration;
 use std::time::Instant;
+
+/// The terminal the screen is drawn on: standard output through a buffer big enough for a whole
+/// frame. Standard output by itself buffers 1 KiB, so a full screen of colored text went out
+/// in dozens of small writes (most of the cost of scrolling); now a frame is one write, made
+/// when ratatui flushes at the end of `draw`.
+pub type Screen = Terminal<CrosstermBackend<BufWriter<Stdout>>>;
+
+/// How much output is collected before it is written: a full frame of a big terminal.
+const OUTPUT_BUFFER: usize = 256 * 1024;
+
+/// The screen, for a terminal already set up (raw mode, alternate screen: see `ratatui::run`).
+pub fn screen() -> std::io::Result<Screen> {
+    let output = BufWriter::with_capacity(OUTPUT_BUFFER, std::io::stdout());
+    Terminal::new(CrosstermBackend::new(output))
+}
 
 /// What the last drawn screen was made from, to tell when it is out of date: the sources'
 /// activity, and the second (the clock, the rates and the retry countdowns change once a second).
@@ -35,7 +52,7 @@ impl Drawn {
 impl App {
     /// `mut self`: we own the App and may modify it. We still consume it, as before.
     /// Returns the line to print once the screen is gone, if there is one (see `farewell`).
-    pub fn run(mut self, terminal: &mut DefaultTerminal) -> Result<Option<String>> {
+    pub fn run(mut self, terminal: &mut Screen) -> Result<Option<String>> {
         // What the screen showed last time: nothing is drawn again until something changes.
         // Redrawing costs more than everything else the program does while idle.
         let mut drawn = Drawn::default();

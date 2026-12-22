@@ -25,6 +25,7 @@ mod recall;
 mod report;
 mod resize;
 mod run;
+pub use run::screen;
 mod selection;
 mod sources;
 mod stats;

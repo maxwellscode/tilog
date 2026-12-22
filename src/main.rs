@@ -151,10 +151,12 @@ fn main() -> Result<()> {
                 app.show_error(&format!("config: {err:#}"));
             }
 
-            let result = ratatui::run(|terminal| {
+            // `ratatui::run` sets the terminal up and puts it back afterwards, a panic included.
+            // The screen is drawn through a terminal of our own on the same output, buffered.
+            let result = ratatui::run(|_| {
                 diag::install_panic_hook();
                 let _mouse = MouseCapture::enable()?; // dropped when this closure ends
-                app.run(terminal)
+                app.run(&mut app::screen()?)
             });
             // Ended by a signal: the terminal may be gone, so whatever failed while letting go
             // of it doesn't matter. The exit status says which signal it was, as a shell does.
