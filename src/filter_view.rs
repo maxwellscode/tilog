@@ -290,6 +290,12 @@ impl FilterView {
         self.entries.len()
     }
 
+    /// Where in the file the entry that row `row` is part of starts.
+    pub fn offset_of_row(&self, row: u64) -> Option<u64> {
+        (row < self.entries.total_rows())
+            .then(|| self.entries.offset(self.entries.begun_by(row) - 1))
+    }
+
     /// Did more entries match than are kept?
     pub fn is_limited(&self) -> bool {
         self.limited

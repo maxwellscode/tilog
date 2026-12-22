@@ -23,8 +23,11 @@ mod tests;
 mod time;
 mod title;
 mod window;
+
+use time::FoundMoment;
 mod write;
 
+use std::cell::RefCell;
 use std::ops::{Deref, DerefMut, Range};
 
 use anyhow::Result;
@@ -61,6 +64,8 @@ pub struct Tile {
     layout: Layout,
     /// While the view is not following: the end the lines had when it stopped (see `frozen`).
     frozen_end: Option<u64>,
+    /// The rows of the markers, for the scroll bar (see `TileRef::rows_at`).
+    moments: RefCell<Vec<FoundMoment>>,
 }
 
 /// A tile and the log it looks at, to read from. It derefs to the tile, for what can be said
@@ -141,6 +146,7 @@ impl Tile {
             marked: None,
             layout: Layout::default(),
             frozen_end: None,
+            moments: RefCell::default(),
         }
     }
 

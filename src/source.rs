@@ -219,11 +219,12 @@ impl Source {
         self.clock_offset_ms
     }
 
-    /// ` · clock -1h`, for the tile's title and the sources box; nothing without an offset.
-    pub fn clock_note(&self) -> String {
+    /// ` [:offset -1h]`, for the tile's title and the sources box: the command, so it is clear
+    /// how to change it. Nothing without an offset.
+    pub fn offset_label(&self) -> String {
         match self.clock_offset_ms {
             0 => String::new(),
-            ms => format!(" · clock {}", crate::merge::describe_offset(ms)),
+            ms => format!(" [:offset {}]", crate::merge::describe_offset(ms)),
         }
     }
 

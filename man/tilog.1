@@ -347,6 +347,7 @@ line where a marker is carries its name at the right edge. \fB:marker clear depl
 one, \fB:marker clear\fR all.
 Sessions and \fB\-\-continue\fR keep them, so a rollout watched before a restart still counts
 from its start. \fB:mark\fR is the same.
+The scroll bar has a \fB#\fR where each marker is.
 .TP
 .B :markers
 The markers box: every marker with its time, as a line of time
@@ -399,7 +400,7 @@ landed), or of the first line on screen with a time; clock offsets are taken int
 Shift this source's timestamps (clock skew, time zones), for the merged timeline, which is built
 again at once with the new shift, for \fB:sync\fR, and for markers set at the moment they were
 typed. Timestamps without a zone are taken as UTC: a log written in UTC+1 needs \fB\-1h\fR.
-The title of the tile shows it, \fBclock \-1h\fR; \fB:offset 0\fR takes it away.
+The title of the tile shows it, \fB[:offset \-1h]\fR; \fB:offset 0\fR takes it away.
 .TP
 \fB:merge\fR [\fIsource\fR...]
 One tab with the sources interleaved by timestamp. Tab numbers or names; all by default. Its

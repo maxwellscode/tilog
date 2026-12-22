@@ -55,5 +55,8 @@ pub(in crate::app) const GRABBED_LINE: Style = Style::new()
 /// the tab bar.
 pub(in crate::app) const MARKER_LABEL: Style = bold(BLACK, Color::Indexed(37));
 
+/// The clock offset in a tile's title, `[:offset -1h]`: orange (`#ff8700`). Bold as the title is.
+pub(in crate::app) const OFFSET: Style = Style::new().fg(Color::Indexed(208));
+
 /// A window of older lines read from disk: white on dark magenta (`#870087`).
 pub(in crate::app) const HISTORY: Style = bold(WHITE, Color::Indexed(90));

@@ -34,4 +34,19 @@ impl Content {
             Self::StreamFilter(view) => view,
         }
     }
+
+    /// Where in the file the line (or the entry) of row `row` starts; `None` if the row is not
+    /// held. Nothing is read. For a command, whose rows never change their number, always 0.
+    pub(super) fn offset_of(&self, log: &Log, row: u64) -> Option<u64> {
+        match self {
+            Self::Main { window: None } => log.lines().offset_at(row),
+            Self::Main {
+                window: Some(window),
+            } => window.lines.offset_at(row),
+            Self::Filter(view) => view.offset_of_row(row),
+            Self::StreamFilter(view) => (view.first_seq()..view.end_seq())
+                .contains(&row)
+                .then_some(0),
+        }
+    }
 }

@@ -1,6 +1,9 @@
 //! The markers in the log: the line where a marker is (the first one at or after its time)
 //! carries its name, `#deploy`, at the right edge, so the phases of a rollout show while
 //! scrolling. Only the lines on screen are looked at, and only when there are markers.
+//!
+//! The scroll bar has a `#` where each of those lines is: how far back the deploy was, and
+//! whether what is on screen came before or after it.
 
 use super::style;
 use crate::app::App;
@@ -45,6 +48,21 @@ impl App {
             before = Some(time);
         }
         labels
+    }
+
+    /// The rows of the scroll bar, `height` in all, that stand for the line of a marker. Only
+    /// the lines that can be scrolled to count, as for the bar itself.
+    pub(super) fn marker_rows(&self, tile: TileRef, offset_ms: i64, height: usize) -> Vec<usize> {
+        if self.markers.is_empty() {
+            return Vec::new();
+        }
+        let now = timestamp::now_ms();
+        let moments = self.markers.iter();
+        let moments = moments.map(|marker| marker.at.in_clock_of(offset_ms));
+        tile.rows_at(moments, now)
+            .into_iter()
+            .filter_map(|row| tile.bar_row(row, height))
+            .collect()
     }
 }
 

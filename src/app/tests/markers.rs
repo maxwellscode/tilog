@@ -504,17 +504,97 @@ fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
     );
 
     // The title says that the clock is shifted, until it no longer is.
-    assert!(rows.iter().any(|row| row.contains("pi.log · clock -1h ")));
+    assert!(rows.iter().any(|row| row.contains("pi.log [:offset -1h] ")));
     app.run_command_line("offset 0");
     terminal.draw(|frame| app.draw(frame)).unwrap();
     let cells = terminal.backend().buffer().content();
     let text: String = cells.iter().map(|cell| cell.symbol()).collect();
-    assert!(!text.contains("· clock"), "{text}");
+    assert!(!text.contains(":offset"), "{text}");
 
     // A time that was typed is read as it stands in the log on screen.
     app.run_command_line("goto 09:10");
     assert_eq!(info_text(&app), "jumped to 09:10:00");
     app.run_command_line("stats 09:50");
     assert_eq!(app.overlays.stats_box().unwrap().rows[0].stats.lines, 10);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Every line of the log is one of ten rows of the bar, and the marker's row has the `#`.
+#[test]
+fn the_scroll_bar_shows_where_the_markers_are() {
+    let dir = std::env::temp_dir().join(format!("tilog-app-bar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("rollout.log");
+    // 100 lines, one a second; the lines of a stack trace have no time.
+    let content: String = (0..100)
+        .map(|n| match n % 10 {
+            7..=9 => "    at com.example.Pool.take(Pool.java:42)\n".to_string(),
+            _ => format!("2026-10-03 08:{:02}:{:02} INFO line {n}\n", n / 60, n % 60),
+        })
+        .collect();
+    std::fs::write(&path, content).unwrap();
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.sources[0].total_lines() < 100 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let bar = |app: &mut App, rows: u16| -> String {
+        let backend = ratatui::backend::TestBackend::new(80, rows);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        (2..rows - 2).map(|y| buffer[(79, y)].symbol()).collect()
+    };
+    // The tab bar, two borders and the status line leave ten rows.
+    assert_eq!(bar(&mut app, 14), "│││││││││┃");
+    app.run_command_line("marker drain 08:00:35");
+    app.run_command_line("marker deploy 08:00:36");
+    // Between line 56 and line 60: only lines without a time are there.
+    app.run_command_line("marker verify 08:00:58");
+    assert_eq!(bar(&mut app, 14), "│││#││#││┃", "35 and 36 share a row");
+    app.run_command_line("marker now 08:01:33");
+    assert_eq!(bar(&mut app, 14), "│││#││#││#", "over the thumb");
+    app.run_command_line("marker clear");
+    // The first line, a time before every line, and one after them all.
+    for time in ["08:00:00", "07:00:00", "2026-10-04 08:00:00"] {
+        app.run_command_line(&format!("marker x {time}"));
+        assert_eq!(bar(&mut app, 14), "│││││││││┃", "{time}");
+    }
+    // It stays on its line: 100 more lines push it up the bar.
+    app.run_command_line("marker x 2026-10-03 08:00:35");
+    assert_eq!(bar(&mut app, 14), "│││#│││││┃");
+    let more: String = (0..100)
+        .map(|n| format!("2026-10-03 08:10:{:02} INFO more\n", n / 2))
+        .collect();
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    std::io::Write::write_all(&mut file, more.as_bytes()).unwrap();
+    while app.sources[0].total_lines() < 200 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lines never arrived"
+        );
+        app.pump_sources();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(bar(&mut app, 14), "│#│││││││┃");
+    app.run_command_line("clear");
+    assert!(!bar(&mut app, 14).contains('#'), "its line is gone");
+    // Everything fits: there is no bar to put it on.
+    let mut app = App::new();
+    app.add_path(path.to_str().unwrap()).unwrap();
+    app.tab = 1;
+    app.pump_sources();
+    app.run_command_line("marker x 08:00:35");
+    assert!(!bar(&mut app, 250).contains('#'));
     std::fs::remove_dir_all(dir).unwrap();
 }

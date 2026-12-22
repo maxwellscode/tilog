@@ -22,6 +22,16 @@ impl TileRef<'_> {
         Some((total - height + 1, position))
     }
 
+    /// Which of the `height` rows of the scrollbar stands for row `seq` of the tile.
+    pub fn bar_row(self, seq: u64, height: usize) -> Option<usize> {
+        let lines = self.bounded();
+        let (first, end) = (lines.first_seq(), lines.end_seq());
+        if !(first..end).contains(&seq) {
+            return None;
+        }
+        usize::try_from((seq - first) * height as u64 / (end - first)).ok()
+    }
+
     /// The most the text can be scrolled sideways: the longest *visible* line, minus the width.
     /// (Lines that are scrolled off screen vertically can't be measured, for a filter tile
     /// they'd have to be read from disk first.)

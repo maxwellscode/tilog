@@ -71,10 +71,23 @@ impl App {
         let layout = tile.layout();
         let text = self.styled_rows(index, tile, width);
         let text = self.with_question(tile.log(), text, height);
-        let clock = self.source_of(index).map(Source::clock_note);
-        let block = self.frame_of(tile, name, &clock.unwrap_or_default(), area, selected);
+        let offset = self.source_of(index).map(Source::offset_label);
+        let block = self.frame_of(tile, name, &offset.unwrap_or_default(), area, selected);
         frame.render_widget(Paragraph::new(text).block(block), area);
         render_scrollbars(frame, tile, area, (height, width), (layout.x, layout.max_x));
+        if tile.vertical_extent(height).is_some() {
+            let offset = self.source_of(index).map_or(0, Source::clock_offset_ms);
+            let style = if self.no_color {
+                Style::new().reversed().not_dim()
+            } else {
+                style::MARKER_LABEL.not_dim()
+            };
+            // Over the thumb, which is there to be seen on either side of it.
+            for row in self.marker_rows(tile, offset, height) {
+                let at = (area.right() - 1, area.y + 1 + row as u16);
+                frame.buffer_mut()[at].set_symbol("#").set_style(style);
+            }
+        }
     }
 
     /// The source of the tile drawn at `index`: on the overview a tile is a source, in a tab
@@ -158,17 +171,26 @@ impl App {
         &self,
         tile: TileRef,
         name: &str,
-        clock: &str,
+        offset: &str,
         area: Rect,
         selected: bool,
     ) -> Block<'static> {
         // A long name (a path) is cut at the start, where the end is the part that identifies
         // the file, to leave room for the rest of the title and the follow label on the right.
-        let extras = tile.title(clock).chars().count().saturating_sub(2);
+        let extras = tile.title(offset).chars().count().saturating_sub(2);
         let name_room = usize::from(area.width)
             .saturating_sub(2 + 8 + 2 + extras)
             .max(8);
-        let name = ellipsize_start(name, name_room) + clock;
+        let title = tile.title(&(ellipsize_start(name, name_room) + offset));
+        // The offset stands out: it changes what the times in this tile mean.
+        let title = match title.split_once(offset) {
+            Some((name, rest)) if !offset.is_empty() => Line::from(vec![
+                Span::raw(name.to_string()),
+                Span::styled(offset.to_string(), style::OFFSET),
+                Span::raw(rest.to_string()),
+            ]),
+            _ => Line::from(title),
+        };
 
         // Whether the view follows the newest line sits in the top right corner, where the eye
         // looks for it: bright when following, plain when paused.
@@ -205,7 +227,7 @@ impl App {
             Style::new().dark_gray()
         };
         Block::bordered()
-            .title(tile.title(&name))
+            .title(title)
             .title_top(Line::from(mode).right_aligned())
             .border_style(border)
     }
