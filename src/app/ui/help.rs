@@ -241,6 +241,76 @@ pub(in crate::app) fn help_lines(inner_width: usize) -> Vec<Line<'static>> {
 mod tests {
     use super::*;
 
+    /// The headings of the man page's KEYS entries (the line after each `.TP`), as plain
+    /// words: `\fBj k\fR, \fB\(ua \(da\fR` is `j k ↑ ↓`.
+    fn man_key_headings() -> Vec<Vec<String>> {
+        let man = crate::cli::MAN_PAGE;
+        let keys = &man[man.find(".SH KEYS").unwrap()..];
+        let keys = &keys[..keys[4..].find(".SH").unwrap() + 4];
+        let lines: Vec<&str> = keys.lines().collect();
+        lines
+            .windows(2)
+            .filter(|pair| pair[0] == ".TP")
+            .map(|pair| {
+                let mut text = pair[1].trim_start_matches(".B ").to_string();
+                for (roff, plain) in [
+                    ("\\fB", ""),
+                    ("\\fR", ""),
+                    ("\\fI", ""),
+                    ("\\-", "-"),
+                    ("\\(ua", "↑"),
+                    ("\\(da", "↓"),
+                    ("\\(<-", "←"),
+                    ("\\(->", "→"),
+                    (",", " "),
+                ] {
+                    text = text.replace(roff, plain);
+                }
+                text.split_whitespace().map(str::to_string).collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_key_in_the_help_is_in_the_man_page_too() {
+        let headings = man_key_headings();
+        let man_keys: Vec<&String> = headings.iter().flatten().collect();
+        for (_, rows) in KEYS {
+            for (keys, _) in *rows {
+                let words: Vec<&str> = keys.split_whitespace().collect();
+                // A row named in words (`in a box`, `mouse`) is said somewhere in the page.
+                if words
+                    .iter()
+                    .all(|word| word.len() > 1 && word.chars().all(char::is_lowercase))
+                {
+                    assert!(
+                        crate::cli::MAN_PAGE.contains(keys),
+                        "{keys} is not in the man page"
+                    );
+                    continue;
+                }
+                // Each key has an entry; `Ctrl+W U K` is short for Ctrl+W, Ctrl+U, Ctrl+K.
+                let mut modifier = "";
+                for word in words {
+                    let key = match word.split_once('+') {
+                        Some((held, _)) if !held.is_empty() => {
+                            modifier = held;
+                            word.to_string()
+                        }
+                        _ if word.len() == 1 && !modifier.is_empty() => {
+                            format!("{modifier}+{word}")
+                        }
+                        _ => word.to_string(),
+                    };
+                    assert!(
+                        man_keys.iter().any(|man| **man == key),
+                        "{key} (from `{keys}` in ?) has no entry under KEYS in the man page"
+                    );
+                }
+            }
+        }
+    }
+
     fn plain(line: &Line) -> String {
         line.spans
             .iter()
