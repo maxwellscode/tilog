@@ -59,7 +59,7 @@ The first public version.
 - The scroll bar has a `#` where each marker is, so it shows how far back the deploy was.
 - `:offset` counts for markers too: `:stats #deploy` and the others start at the same moment in a
   log written in another time zone. The tile's title shows it next to
-  `follow` (`offset -1h`); the merged timeline's says `2 offsets`, and a click lists them.
+  `follow` (`offset -1h`); the merged timeline's says `◂ 2 offsets`, and a click lists them.
 - A marker set at a typed time (`:marker deploy 08:16`) and one set now are on one clock, the tab
   bar's: `:markers` has them in the right order with the right gaps. In a log with an `:offset`,
   the box also shows each marker's time as that log writes it.
@@ -95,6 +95,8 @@ The first public version.
   errors are no longer counted a second time.
 - In a JSON log, an error's kind is its message and the error's message (or the request and its
   status), with its time, not the fields after the timestamp.
+- A marker that is not of today is shown with its date. In a narrow tile a note in the title, such
+  as `live only`, is shown whole or not at all.
 - On a narrow screen the tab bar keeps the names readable: the marker gives way to them.
   A tile's number on the overview is never cut off.
 - A merged timeline is named `<merged>` in its tab, as it is no file of that name; its title

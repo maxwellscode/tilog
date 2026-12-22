@@ -163,7 +163,7 @@ impl App {
         let name = there[next].name.clone();
         let time = match self.marker_here(there[next]) {
             Some(here) => format!("{}, {here}", self.marker_time(there[next])),
-            None => self.marker_clock(there[next]),
+            None => self.marker_time(there[next]),
         };
         let place = match there.len() {
             1 => "the only one here".to_string(),
@@ -337,10 +337,11 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// When a marker is: `14:05:12 UTC`, in the clock of the tab bar.
+    /// When a marker is: `14:05:12 UTC`, in the clock of the tab bar, and with its date if it
+    /// is not of today, `2026-10-03 14:05:12 UTC`.
     pub(super) fn marker_time(&self, marker: &Marker) -> String {
         match marker.at.moment() {
-            Some(moment) => self.clock.show(moment),
+            Some(moment) => self.clock.show_day(moment, timestamp::now_ms()),
             None => marker.at.clock_text(),
         }
     }
@@ -356,9 +357,13 @@ impl App {
         ))
     }
 
-    /// `marker_time` without the clock's zone, `14:05:12`, where the tab bar's clock says it.
+    /// The time of day alone, `14:05:12`, where there is little room and the tab bar's clock
+    /// says the zone.
     pub(super) fn marker_clock(&self, marker: &Marker) -> String {
-        let time = self.marker_time(marker);
+        let Some(moment) = marker.at.moment() else {
+            return marker.at.clock_text();
+        };
+        let time = self.clock.show(moment);
         time.split(' ').next().unwrap_or_default().to_string()
     }
 

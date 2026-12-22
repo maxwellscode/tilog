@@ -19,16 +19,36 @@ pub enum Clock {
 impl Clock {
     /// The time `ms` (milliseconds since 1970) as the clock shows it, with its zone.
     pub fn show(self, ms: i64) -> String {
+        self.day_and_time(ms).1
+    }
+
+    /// `show`, with the date in front if that is another day than the one of `now`:
+    /// `2026-10-03 19:32:12 UTC`.
+    pub fn show_day(self, ms: i64, now: i64) -> String {
+        let (day, time) = self.day_and_time(ms);
+        if day == self.day_and_time(now).0 {
+            time
+        } else {
+            format!("{day} {time}")
+        }
+    }
+
+    /// The date, and the time with its zone, as this clock has them.
+    fn day_and_time(self, ms: i64) -> (String, String) {
+        let utc = || {
+            let day = timestamp::file_stamp(ms)[..10].to_string();
+            (day, format!("{} UTC", timestamp::utc_clock(ms)))
+        };
         match self {
-            Self::Utc => format!("{} UTC", timestamp::utc_clock(ms)),
-            Self::Local => local(ms).unwrap_or_else(|| format!("{} UTC", timestamp::utc_clock(ms))),
+            Self::Utc => utc(),
+            Self::Local => local(ms).unwrap_or_else(utc),
         }
     }
 }
 
-/// `15:56:04 CET`, from the system's time zone (`TZ`, or `/etc/localtime`). `None` if the
+/// `2026-10-03` and `15:56:04 CET`, from the system's time zone (`TZ`, or `/etc/localtime`). `None` if the
 /// system can't say.
-fn local(ms: i64) -> Option<String> {
+fn local(ms: i64) -> Option<(String, String)> {
     // `time_t`, whatever its width here (64 bits on most targets, 32 on some): the type comes
     // from `localtime_r` below.
     #[allow(clippy::useless_conversion)]
@@ -55,9 +75,14 @@ fn local(ms: i64) -> Option<String> {
     let zone = zone
         .filter(|zone| !zone.is_empty())
         .unwrap_or_else(|| zone_offset(offset));
-    Some(format!(
-        "{:02}:{:02}:{:02} {zone}",
-        tm.tm_hour, tm.tm_min, tm.tm_sec
+    Some((
+        format!(
+            "{:04}-{:02}-{:02}",
+            i64::from(tm.tm_year) + 1900,
+            tm.tm_mon + 1,
+            tm.tm_mday
+        ),
+        format!("{:02}:{:02}:{:02} {zone}", tm.tm_hour, tm.tm_min, tm.tm_sec),
     ))
 }
 
@@ -79,6 +104,25 @@ mod tests {
             Clock::Utc.show(8 * 3_600_000 + 14 * 60_000 + 2000),
             "08:14:02 UTC"
         );
+    }
+
+    #[test]
+    fn a_moment_of_another_day_has_its_date() {
+        let at = |text: &str| timestamp::parse(text, 0).unwrap();
+        let now = at("2026-10-04 00:10:00");
+        let show = |text: &str| Clock::Utc.show_day(at(text), now);
+        assert_eq!(show("2026-10-04 00:01:00"), "00:01:00 UTC");
+        assert_eq!(show("2026-10-03 23:59:00"), "2026-10-03 23:59:00 UTC");
+        // In whatever zone this runs, a moment is on the day of itself and not of last week.
+        let local = |ms: i64| Clock::Local.show_day(ms, now);
+        assert_eq!(local(now), Clock::Local.show(now));
+        let last_week = now - 7 * 86_400_000;
+        assert!(
+            local(last_week).starts_with("2026-09-2"),
+            "{}",
+            local(last_week)
+        );
+        assert!(local(last_week).ends_with(&Clock::Local.show(last_week)));
     }
 
     #[test]

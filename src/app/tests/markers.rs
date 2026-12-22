@@ -513,7 +513,7 @@ fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
         .chunks(100)
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect();
-    assert!(merged[1].starts_with("┌ <merged 1: 2:> ─") && merged[1].contains(" 1 offset ─ "));
+    assert!(merged[1].starts_with("┌ <merged 1: 2:> ─") && merged[1].contains(" ◂ 1 offset ─ "));
     let labelled: Vec<&String> = merged.iter().filter(|r| r.contains(" #deploy ")).collect();
     // (The tab bar has it as well.)
     assert_eq!(
@@ -672,19 +672,31 @@ fn the_hash_key_goes_from_marker_to_marker_newest_first() {
         key(app, KeyCode::Char('#'));
         info_text(app)
     };
-    assert_eq!(press(&mut app), "#verify 08:10:00 (1 of 3, # for the next)");
-    assert_eq!(press(&mut app), "#deploy 08:00:00 (2 of 3, # for the next)");
-    assert_eq!(press(&mut app), "#drain 00:10:00 (3 of 3, # for the next)");
+    assert_eq!(
+        press(&mut app),
+        "#verify 2026-10-03 08:10:00 UTC (1 of 3, # for the next)"
+    );
+    assert_eq!(
+        press(&mut app),
+        "#deploy 2026-10-03 08:00:00 UTC (2 of 3, # for the next)"
+    );
+    assert_eq!(
+        press(&mut app),
+        "#drain 2026-10-03 00:10:00 UTC (3 of 3, # for the next)"
+    );
     assert!(app.sources[0].main().is_history_view(), "read from disk");
     let at = app.sources[0].main().marked_rows().unwrap();
     let line = app.sources[0].main().text_between(at.start, at.start);
     assert_eq!(line, ["2026-10-03 00:10:00 INFO line 600"]);
-    assert_eq!(press(&mut app), "#verify 08:10:00 (1 of 3, # for the next)");
+    assert_eq!(
+        press(&mut app),
+        "#verify 2026-10-03 08:10:00 UTC (1 of 3, # for the next)"
+    );
     press(&mut app);
     key(&mut app, KeyCode::Char('G'));
     assert_eq!(
         press(&mut app),
-        "#verify 08:10:00 (1 of 3, # for the next)",
+        "#verify 2026-10-03 08:10:00 UTC (1 of 3, # for the next)",
         "from the live end"
     );
 
@@ -693,7 +705,10 @@ fn the_hash_key_goes_from_marker_to_marker_newest_first() {
     for name in ["drain", "deploy"] {
         app.run_command_line(&format!("marker clear {name}"));
     }
-    assert_eq!(press(&mut app), "#verify 08:10:00 (the only one here)");
+    assert_eq!(
+        press(&mut app),
+        "#verify 2026-10-03 08:10:00 UTC (the only one here)"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -726,7 +741,7 @@ fn a_typed_marker_and_one_set_now_are_on_one_clock() {
     app.run_command_line("marker typed 18:30");
     assert_eq!(
         info_text(&app),
-        "#typed set at 17:30:00 UTC (18:30:00 in this log)"
+        "#typed set at 2026-10-03 17:30:00 UTC (18:30:00 in this log)"
     );
     app.run_command_line("markers");
     let lines: Vec<String> = app

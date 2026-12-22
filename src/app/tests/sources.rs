@@ -643,8 +643,8 @@ fn a_click_on_the_offsets_of_the_merged_timeline_lists_them() {
         }
     };
     let (counted, listed) = (
-        " 2 offsets ─ follow ┐",
-        " 2: offset -1h, 3: offset -2h ─ follow ┐",
+        " ◂ 2 offsets ─ follow ┐",
+        " ▾ 2: offset -1h, 3: offset -2h ─ follow ┐",
     );
     for tab in [4, 0] {
         app.tab = tab;

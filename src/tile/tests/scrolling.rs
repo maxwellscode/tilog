@@ -68,7 +68,7 @@ fn opens_at_the_end_and_loads_older_lines_when_scrolling_up() {
         tile.on().visible(3),
         ["line 0997", "line 0998", "line 0999"]
     );
-    assert!(tile.on().title("x").contains("more above"));
+    assert!(tile.on().title("x", usize::MAX).contains("more above"));
 
     // Scrolling up past what is loaded fetches older lines from disk.
     tile.on_mut().scroll_up(3, 150);
@@ -76,7 +76,7 @@ fn opens_at_the_end_and_loads_older_lines_when_scrolling_up() {
     assert!(!tile.view.is_following());
 
     // Everything older fits in the history allowance, so nothing is "above" any more.
-    assert!(!tile.on().title("x").contains("more above"));
+    assert!(!tile.on().title("x", usize::MAX).contains("more above"));
     tile.on_mut().scroll_up(3, 5000);
     assert_eq!(tile.on().visible(1), ["line 0000"]);
 
@@ -84,7 +84,7 @@ fn opens_at_the_end_and_loads_older_lines_when_scrolling_up() {
     tile.on_mut().jump_to_end();
     tile.pump();
     assert_eq!(tile.on().visible(1), ["line 0999"]);
-    assert!(tile.on().title("x").contains("more above"));
+    assert!(tile.on().title("x", usize::MAX).contains("more above"));
 
     std::fs::remove_file(&path).unwrap();
 }
@@ -119,7 +119,7 @@ fn a_small_file_is_loaded_completely() {
     let mut tile = Alone::file(path.to_str().unwrap(), 100).unwrap();
     wait_for_lines(&mut tile, 2);
     assert_eq!(tile.on().visible(10), ["a", "b"]);
-    assert!(!tile.on().title("x").contains("more above"));
+    assert!(!tile.on().title("x", usize::MAX).contains("more above"));
     tile.lay_out(1);
     tile.on_mut().jump_to_line(2);
     assert_eq!(tile.on().visible(1), ["b"]);

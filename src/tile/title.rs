@@ -3,6 +3,9 @@
 use super::content::Content;
 use super::{Tile, TileRef};
 
+/// The start or end of a name that is always shown, however narrow the tile.
+pub const NAME_MIN: usize = 8;
+
 impl Tile {
     /// What a filter tile is doing, in a word or two for the filters box: still reading the
     /// log, stopped at its limit, or (for a command) finding matches in what comes in from now
@@ -20,7 +23,15 @@ impl Tile {
 
 impl TileRef<'_> {
     /// `name` labels a main tile (the source's name or path); filter tiles describe themselves.
-    pub fn title(self, name: &str) -> String {
+    /// The note at the end is left out if it doesn't fit in `room` columns as a whole.
+    pub fn title(self, name: &str, room: usize) -> String {
+        let with_note = |title: String, note: &str| {
+            // A name to be put in later has at least `NAME_MIN` columns.
+            let later = NAME_MIN.saturating_sub(name.chars().count());
+            let width = title.chars().count() + note.chars().count() + later + 2;
+            let note = if width <= room { note } else { "" };
+            format!(" {title}{note} ")
+        };
         match &self.content {
             // The app names the timeline with the tabs it is made of.
             Content::Main { .. } if self.log.is_merged() => format!(" {name} "),
@@ -39,7 +50,7 @@ impl TileRef<'_> {
                     .state()
                     .map(|state| format!(" · {state}"))
                     .unwrap_or_default();
-                format!(" {name}{state}{more} ")
+                with_note(format!("{name}{state}"), more)
             }
             Content::Filter(_) | Content::StreamFilter(_) => {
                 let Some(view) = self.content.matches() else {
@@ -57,11 +68,12 @@ impl TileRef<'_> {
                 let at = view.current_index().map_or(String::new(), |i| {
                     format!("{}/", crate::number::thousands(i as u64 + 1))
                 });
-                format!(
-                    " filter: {} · {at}{}{scanning} ",
+                let title = format!(
+                    "filter: {} · {at}{}",
                     view.filter().label(),
                     matches(view.len())
-                )
+                );
+                with_note(title, scanning)
             }
         }
     }

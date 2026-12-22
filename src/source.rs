@@ -534,7 +534,7 @@ mod tests {
                 s.log().state().is_some_and(|s| s == "ended: finished")
             });
             assert_eq!(source.total_lines(), lines as u64);
-            source.tile(0).unwrap().title("x")
+            source.tile(0).unwrap().title("x", usize::MAX)
         };
         assert!(!open("short.log", MAX_LINES).contains("dropped"));
         assert!(open("long.log", MAX_LINES + 1).contains("older lines dropped"));

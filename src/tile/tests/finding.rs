@@ -23,7 +23,7 @@ fn stepping_through_a_filter_reports_each_match_with_its_place() {
     assert_eq!(second.at, Link::Offset(offsets[300]));
     let wrapped = tile.on_mut().step_match(true, 10).unwrap();
     assert!(wrapped.wrapped && wrapped.index == 0);
-    assert!(tile.marked_rows().is_some() && tile.on().title("").contains("1/2"));
+    assert!(tile.marked_rows().is_some() && tile.on().title("", usize::MAX).contains("1/2"));
     std::fs::remove_file(&path).unwrap();
 }
 

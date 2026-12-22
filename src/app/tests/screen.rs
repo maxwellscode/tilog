@@ -375,3 +375,37 @@ fn a_selection_dragged_past_the_edge_scrolls_on_to_the_end_of_a_long_line() {
     assert!(!app.drag_scroll(&areas));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A note at the end of a title is there as a whole or not at all: never `· liv`.
+#[test]
+fn a_note_in_a_title_is_never_cut() {
+    let (dir, paths) = logs("title-notes", 2);
+    let mut app = App::new();
+    for path in &paths {
+        app.add_path(path).unwrap();
+    }
+    app.run_command_line("merge");
+    app.tab = 3;
+    app.run_command_line("filter line");
+    let mut with_note = 0;
+    for width in 64..130 {
+        let backend = ratatui::backend::TestBackend::new(width, 12);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let cells = terminal.backend().buffer().content();
+        let row = &cells[usize::from(width)..2 * usize::from(width)];
+        let title: String = row.iter().map(|cell| cell.symbol()).collect();
+        let whole = title.contains(" · live only ");
+        assert!(
+            title.contains("matches ") || title.contains("match "),
+            "{title}"
+        );
+        assert!(whole || !title.contains("· l"), "{title}");
+        with_note += usize::from(whole);
+    }
+    assert!(
+        (1..66).contains(&with_note),
+        "shown once it fits: {with_note}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

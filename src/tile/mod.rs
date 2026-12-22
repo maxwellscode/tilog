@@ -22,6 +22,7 @@ mod stats;
 mod tests;
 mod time;
 mod title;
+pub use title::NAME_MIN;
 mod window;
 
 use time::Moments;

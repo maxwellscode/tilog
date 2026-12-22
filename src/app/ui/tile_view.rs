@@ -8,7 +8,7 @@ use crate::app::{App, BORDER_ROWS};
 use crate::log::Log;
 use crate::source::Source;
 use crate::theme::{self, Theme};
-use crate::tile::TileRef;
+use crate::tile::{NAME_MIN, TileRef};
 use ratatui::Frame;
 use ratatui::layout::Margin;
 use ratatui::layout::Rect;
@@ -186,11 +186,12 @@ impl App {
     ) -> Block<'static> {
         // A long name (a path) is cut at the start, where the end is the part that identifies
         // the file, to leave room for the rest of the title and the labels on the right.
-        let extras = tile.title("").chars().count()
-            + offset.as_ref().map_or(0, |label| label.chars().count() + 1);
-        let name_room = usize::from(area.width)
-            .saturating_sub(2 + 8 + extras)
-            .max(8);
+        let labels =
+            mode_text(tile).len() + offset.as_ref().map_or(0, |label| label.chars().count() + 1);
+        let room = usize::from(area.width).saturating_sub(2 + labels);
+        let name_room = room
+            .saturating_sub(tile.title("", room).chars().count())
+            .max(NAME_MIN);
         // (The merged timeline's starts with what it is.)
         let cut = if tile.log().is_merged() {
             ellipsize_end
@@ -205,7 +206,7 @@ impl App {
             }
             _ => cut(name, name_room),
         };
-        let title = tile.title(&name);
+        let title = tile.title(&name, room);
 
         // Whether the view follows the newest line sits in the top right corner, where the eye
         // looks for it: bright when following, plain when paused.

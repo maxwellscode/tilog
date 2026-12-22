@@ -1,6 +1,6 @@
 //! The clock offset of a source in its tile's title: a label beside `follow`, as it changes what
 //! the times below mean. The merged timeline's says how many of its tabs have one, and which
-//! when it is clicked.
+//! when it is clicked: the triangle says so, and points to where the list opens.
 
 use super::text::ellipsize_end;
 use crate::app::App;
@@ -28,7 +28,7 @@ pub(super) fn mode_text(tile: TileRef) -> &'static str {
 
 impl App {
     /// The label of the tile drawn at `index`, `area.width` columns wide: ` offset -1h `, for
-    /// the merged timeline ` 2 offsets ` or ` 2: offset -1h, 3: offset -2h `. A filter tile has
+    /// the merged timeline ` ◂ 2 offsets ` or ` ▾ 2: offset -1h, 3: offset -2h `. A filter tile has
     /// none: it is beside the main tile, which does.
     pub(super) fn offset_label(&self, index: usize, tile: TileRef, area: Rect) -> Option<String> {
         if self.tab > 0 && index > 0 {
@@ -57,8 +57,11 @@ impl App {
             .collect();
         match labels.len() {
             0 => None,
-            _ if self.offsets_listed => Some(labels.join(", ")),
-            count => Some(number::count(count as u64, "offset", "offsets")),
+            _ if self.offsets_listed => Some(format!("▾ {}", labels.join(", "))),
+            count => {
+                let count = number::count(count as u64, "offset", "offsets");
+                Some(format!("◂ {count}"))
+            }
         }
     }
 

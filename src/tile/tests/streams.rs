@@ -32,7 +32,7 @@ fn a_stream_filter_knows_where_its_entries_are_in_the_source() {
     );
     assert_eq!(third.total, 3);
     assert!(tile.on_mut().step_match(true, 10).unwrap().wrapped);
-    assert!(tile.on().title("").contains("1/3"));
+    assert!(tile.on().title("", usize::MAX).contains("1/3"));
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn a_question_is_answered_by_typing_and_a_secret_is_not_shown() {
     tile.log.submit_answer();
     assert!(!tile.log.is_asking());
     assert_eq!(answers.recv().unwrap().as_deref(), Some("s3cet"));
-    assert!(tile.on().title("x").find("waiting").is_none());
+    assert!(tile.on().title("x", usize::MAX).find("waiting").is_none());
 
     // A yes/no question is typed in the open; Esc gives up.
     let (ask, answers) = Ask::for_test("Continue connecting (yes/no)? ", Kind::Confirm);
@@ -78,7 +78,11 @@ fn a_question_is_answered_by_typing_and_a_secret_is_not_shown() {
         tile.log.type_char(c);
     }
     assert_eq!(tile.log.question().unwrap().shown, "ye");
-    assert!(tile.on().title("x").contains("waiting for your answer"));
+    assert!(
+        tile.on()
+            .title("x", usize::MAX)
+            .contains("waiting for your answer")
+    );
     tile.log.cancel_answer();
     assert_eq!(answers.recv().unwrap(), None);
     std::fs::remove_file(&path).unwrap();
@@ -97,7 +101,7 @@ fn a_reader_that_vanishes_without_a_word_says_so_in_the_title() {
     tile.pump();
     let lines = tile.on().lines();
     assert_eq!(lines.end_seq() - lines.first_seq(), 1, "what came is kept");
-    let title = tile.on().title("app.log");
+    let title = tile.on().title("app.log", usize::MAX);
     assert!(title.contains("ended: stopped by a bug"), "{title}");
 }
 
@@ -111,5 +115,9 @@ fn a_reader_that_ended_properly_keeps_its_reason() {
     .unwrap();
     drop(tx);
     tile.pump();
-    assert!(tile.on().title("stdin").contains("ended: input closed"));
+    assert!(
+        tile.on()
+            .title("stdin", usize::MAX)
+            .contains("ended: input closed")
+    );
 }

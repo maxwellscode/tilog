@@ -245,7 +245,7 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     app.run_command_line("marker rollout 00:00");
     assert_eq!(
         info_text(&app),
-        "#rollout set at 00:00:00 UTC (:stats #rollout counts from it)"
+        "#rollout set at 2026-10-03 00:00:00 UTC (:stats #rollout counts from it)"
     );
     app.run_command_line("marker");
     assert!(info_text(&app).starts_with("#marker set at "));
