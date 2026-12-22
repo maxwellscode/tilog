@@ -1,6 +1,7 @@
 //! Markers: the markers box, `#marker` in place of a time, and the marker's name on its line.
 
 use super::*;
+use crate::app::overlay::{BoxKind, Overlay};
 use crate::command::{Between, Moment, StatsWindow};
 
 #[test]
@@ -24,7 +25,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     };
 
     app.run_command_line("markers");
-    assert!(app.markers_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Markers));
     assert_eq!(
         error_text(&app),
         "no markers yet: set one with :marker deploy"
@@ -36,7 +37,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         app.run_command_line(&format!("marker {phase}"));
     }
     app.run_command_line("markers");
-    assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 0);
+    assert_eq!(app.overlays.markers_box().unwrap().highlighted, 0);
     terminal.draw(|frame| app.render(frame)).unwrap();
     let text: String = terminal
         .backend()
@@ -77,9 +78,9 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(app.prompt.input.text(), "marker ");
     app.prompt.input.set("marker check 08:30");
     press(&mut app, KeyCode::Enter);
-    assert!(app.markers_box.is_some());
+    assert!(app.overlays.is_open(BoxKind::Markers));
     assert_eq!(
-        app.markers_box.as_ref().unwrap().highlighted,
+        app.overlays.markers_box().unwrap().highlighted,
         1,
         "between verify and deploy"
     );
@@ -89,7 +90,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     // Enter jumps there, as `:goto deploy` does, and closes the box.
     press(&mut app, KeyCode::Char('j'));
     press(&mut app, KeyCode::Enter);
-    assert!(app.markers_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Markers));
     assert_eq!(info_text(&app), "jumped to 08:20:00");
     app.run_command_line("goto #drain");
     assert_eq!(info_text(&app), "jumped to 08:10:00");
@@ -101,9 +102,15 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     press(&mut app, KeyCode::Char('s'));
     assert_eq!(app.prompt.input.text(), "stats #verify");
     press(&mut app, KeyCode::Enter);
-    assert!(app.markers_box.is_some(), "the markers box is under it");
-    app.markers_box = None;
-    let stats_box = app.stats_box.take().expect("the log volume box opens");
+    assert!(
+        app.overlays.is_open(BoxKind::Markers),
+        "the markers box is under it"
+    );
+    app.overlays.close(BoxKind::Markers);
+    let stats_box = app
+        .overlays
+        .take_stats_box()
+        .expect("the log volume box opens");
     assert_eq!(
         stats_box.window,
         StatsWindow::Between(Between {
@@ -115,7 +122,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
 
     // A phase, from one marker to the next: counted, and written to a file.
     app.run_command_line("stats #drain..#deploy");
-    let stats_box = app.stats_box.take().expect("the box opens");
+    let stats_box = app.overlays.take_stats_box().expect("the box opens");
     assert_eq!(stats_box.rows[0].stats.lines, 10, "08:10 to 08:19");
     let out = dir.join("drain.txt");
     app.run_command_line(&format!("write #drain..#deploy {}", out.display()));
@@ -128,10 +135,10 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert!(written.starts_with("2026-10-03 08:10:00") && written.lines().count() == 10);
     // The other way round is read as written: it counts nothing.
     app.run_command_line("stats #deploy..#drain");
-    let stats_box = app.stats_box.take().expect("the box opens");
+    let stats_box = app.overlays.take_stats_box().expect("the box opens");
     assert_eq!(stats_box.rows[0].stats.lines, 0);
     // The box says when each marker is, so that a phase the wrong way round shows.
-    app.stats_box = Some(stats_box);
+    app.overlays.open(Overlay::Stats(stats_box));
     terminal.draw(|frame| app.render(frame)).unwrap();
     let text: String = terminal
         .backend()
@@ -141,22 +148,22 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         .map(|cell| cell.symbol())
         .collect();
     assert!(text.contains("#deploy 08:20:00 to #drain 08:10:00"));
-    app.stats_box = None;
+    app.overlays.close(BoxKind::Stats);
     // With dates, a phase that ends before it starts is said at once.
     app.run_command_line("marker late 2026-10-03 08:30");
     app.run_command_line("marker early 2026-10-03 08:25");
     app.run_command_line("stats #late..#early");
-    assert!(app.stats_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Stats));
     assert_eq!(
         error_text(&app),
         "#late..#early ends before it starts: use #early..#late"
     );
     // A plain time stands where a marker could, and the box says it as written.
     app.run_command_line("stats #drain..08:15");
-    let stats_box = app.stats_box.take().expect("the box opens");
+    let stats_box = app.overlays.take_stats_box().expect("the box opens");
     assert_eq!(stats_box.rows[0].stats.lines, 5, "08:10 to 08:14");
     app.run_command_line("stats 08:30..2026-10-03T08:33");
-    assert_eq!(app.stats_box.as_ref().unwrap().rows[0].stats.lines, 3);
+    assert_eq!(app.overlays.stats_box().unwrap().rows[0].stats.lines, 3);
     terminal.draw(|frame| app.render(frame)).unwrap();
     let text: String = terminal
         .backend()
@@ -166,7 +173,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
         .map(|cell| cell.symbol())
         .collect();
     assert!(text.contains("08:30:00 to 2026-10-03 08:33:00"));
-    app.stats_box = None;
+    app.overlays.close(BoxKind::Stats);
     app.run_command_line(&format!("write -f 08:50..08:52 {}", out.display()));
     assert!(
         info_text(&app).starts_with("wrote 2 lines (08:50:00 to 08:52:00) to "),
@@ -208,7 +215,7 @@ fn the_markers_box_jumps_to_a_marker_counts_from_it_and_removes_them() {
     assert_eq!(info_text(&app), "press D again to remove all 2 markers");
     press(&mut app, KeyCode::Char('D'));
     assert_eq!(info_text(&app), "2 markers cleared");
-    assert!(app.markers.is_empty() && app.markers_box.is_none());
+    assert!(app.markers.is_empty() && !app.overlays.is_open(BoxKind::Markers));
     assert_eq!(
         marked(&app),
         None,
@@ -362,7 +369,7 @@ fn now_tops_the_markers_box_when_the_latest_marker_was_set_live() {
         .map(|(row, _)| row)
         .collect();
     assert_eq!(rows, [None, None, Some(0), None, Some(1), None, None]);
-    assert_eq!(app.markers_box.as_ref().unwrap().highlighted, 0);
+    assert_eq!(app.overlays.markers_box().unwrap().highlighted, 0);
 }
 
 #[test]
@@ -401,9 +408,9 @@ fn a_hash_lists_the_markers_while_they_are_typed() {
     type_in(&mut app, "dr");
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.prompt.input.text(), "stats #drain");
-    assert!(app.stats_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Stats));
     press(&mut app, KeyCode::Enter);
-    assert!(app.stats_box.is_some(), "the line ran");
+    assert!(app.overlays.is_open(BoxKind::Stats), "the line ran");
     press(&mut app, KeyCode::Esc);
 
     // Typed out in full, Enter runs it at once; after `..` the second of a phase is listed.

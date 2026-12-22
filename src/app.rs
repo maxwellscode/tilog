@@ -18,6 +18,7 @@ mod filters_box;
 mod keys;
 mod manager;
 pub(super) mod marker;
+mod overlay;
 mod recall;
 mod report;
 mod resize;
@@ -31,14 +32,11 @@ mod ui;
 
 use self::areas::Areas;
 use self::ask::Replace;
-use self::errors::ErrorsBox;
-use self::filters_box::FiltersBox;
 use self::keys::Prompt;
-use self::manager::SourcesBox;
+use self::overlay::Overlays;
 use self::recall::Recall;
 use self::report::ReportJob;
 use self::resize::Resize;
-use self::stats::StatsBox;
 use crate::clock::Clock;
 use crate::config::NamedSource;
 use crate::grid::Grid;
@@ -186,8 +184,6 @@ pub struct App {
     markers: Vec<marker::Marker>,
     /// The line the last jump to a marker marked (see `marker::MarkerJump`).
     marker_jump: Option<marker::MarkerJump>,
-    /// The markers box (`:markers`), while it is open.
-    markers_box: Option<marker::MarkersBox>,
     /// Whether the tab bar shows the newest marker's time instead of the time since it (a
     /// click on it switches).
     marker_absolute: bool,
@@ -215,14 +211,9 @@ pub struct App {
     grid: Grid,
     /// The line between two tiles under the mouse or being dragged.
     resize: Resize,
-    show_help: bool,
-    /// The box that lists the open sources (`S`), while it is open.
-    sources_box: Option<SourcesBox>,
-    filters_box: Option<FiltersBox>,
-    /// The log volume box (Ctrl+G, `:stats`), while it is open.
-    stats_box: Option<StatsBox>,
-    /// The errors box (`E`), while it is open.
-    errors_box: Option<ErrorsBox>,
+    /// The boxes open over the tiles (the help, the sources, filters, markers, errors and log
+    /// volume boxes), the last one opened on top.
+    overlays: Overlays,
     /// A report being made (`:report`), until it is written.
     report_job: Option<ReportJob>,
     /// How far the help screen is scrolled.
@@ -252,7 +243,6 @@ impl App {
             clock: Clock::default(),
             markers: Vec::new(),
             marker_absolute: false,
-            markers_box: None,
             marker_jump: None,
             named_sources: Vec::new(),
             highlight: None,
@@ -263,11 +253,7 @@ impl App {
             selection: None,
             last_press: None,
             resize: Resize::default(),
-            show_help: false,
-            sources_box: None,
-            filters_box: None,
-            stats_box: None,
-            errors_box: None,
+            overlays: Overlays::default(),
             report_job: None,
             drag_at: None,
             grid: Grid::default(),
@@ -342,10 +328,10 @@ impl App {
     /// tab is open, else the one selected on the overview. It may be past the last source when
     /// there are none.
     pub(super) fn here(&self) -> usize {
-        if let Some(filters_box) = &self.filters_box {
+        if let Some(filters_box) = self.overlays.filters_box() {
             return filters_box.source;
         }
-        if let Some(sources_box) = &self.sources_box {
+        if let Some(sources_box) = self.overlays.sources_box() {
             return sources_box.highlighted;
         }
         self.tab.checked_sub(1).unwrap_or(self.selected)

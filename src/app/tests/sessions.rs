@@ -1,6 +1,7 @@
 //! Sessions, `:new`, `--continue`, and quitting with Ctrl+C.
 
 use super::*;
+use crate::app::overlay::BoxKind;
 
 #[test]
 fn a_session_leaves_out_standard_input_and_keeps_the_positions_right() {
@@ -221,7 +222,7 @@ fn one_ctrl_c_does_not_quit_two_in_a_row_do() {
     // Twice in a row quits, from the help screen too.
     press(&mut app, KeyCode::Char('?'));
     app.on_key(ctrl_c, &areas);
-    assert!(!app.quit && !app.show_help);
+    assert!(!app.quit && !app.overlays.is_open(BoxKind::Help));
     app.on_key(ctrl_c, &areas);
     assert!(app.quit);
 }

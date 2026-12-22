@@ -1,6 +1,7 @@
 //! Filters, search, error keys and jumps in time, across tiles and sources.
 
 use super::*;
+use crate::app::overlay::BoxKind;
 
 #[test]
 fn n_in_a_filter_pane_moves_the_main_pane_to_the_match() {
@@ -359,7 +360,7 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     };
 
     press(&mut app, KeyCode::Char('E'));
-    let open = app.errors_box.as_ref().expect("E opens the box");
+    let open = app.overlays.errors_box().expect("E opens the box");
     let kinds: Vec<(&str, u64)> = open
         .summary
         .kinds
@@ -377,7 +378,7 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     // The second kind, then Enter: a filter tile for it, and the box is gone.
     press(&mut app, KeyCode::Char('j'));
     press(&mut app, KeyCode::Enter);
-    assert!(app.errors_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Errors));
     let filters: Vec<String> = app.sources[0]
         .tiles()
         .iter()
@@ -387,10 +388,10 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
 
     // A window: only the last 3 minutes.
     app.run_command_line("errors 3m");
-    let open = app.errors_box.as_ref().unwrap();
+    let open = app.overlays.errors_box().unwrap();
     assert_eq!(open.summary.entries(), 2, "08:04 and 08:06, from 08:04 on");
     press(&mut app, KeyCode::Char('q'));
-    assert!(app.errors_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Errors));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -456,7 +457,7 @@ fn on_the_overview_a_kind_is_filtered_for_only_where_it_was_found() {
     };
 
     press(&mut app, KeyCode::Char('E'));
-    let open = app.errors_box.as_ref().expect("E opens the box");
+    let open = app.overlays.errors_box().expect("E opens the box");
     let kinds: Vec<(&str, u64, usize)> = open
         .summary
         .kinds
@@ -538,11 +539,11 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
         };
         app.on_mouse(event, &areas);
     };
-    let selected = |app: &App| app.errors_box.as_ref().unwrap().selected;
+    let selected = |app: &App| app.overlays.errors_box().unwrap().selected;
 
     press(&mut app, KeyCode::Char('E'));
     let view = app.errors_view(screen).unwrap();
-    assert_eq!(app.errors_box.as_ref().unwrap().summary.kinds.len(), 41);
+    assert_eq!(app.overlays.errors_box().unwrap().summary.kinds.len(), 41);
     assert!(view.list.visible < 41, "more kinds than fit");
 
     // l and h scroll the kinds sideways, as far as the long one goes, and back.
@@ -584,12 +585,12 @@ fn the_errors_box_scrolls_by_page_wheel_and_click() {
     mouse(&mut app, left, view.list.area.x + 10, fifth);
     assert_eq!(selected(&app), 4);
     mouse(&mut app, left, view.list.area.x + 10, fifth);
-    assert!(app.errors_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Errors));
     assert_eq!(app.sources[0].tiles().len(), 2, "a filter tile for it");
 
     // A click outside the box closes it.
     press(&mut app, KeyCode::Char('E'));
     mouse(&mut app, left, 0, 1);
-    assert!(app.errors_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Errors));
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -6,6 +6,7 @@
 //! `f` it follows the log: counted again every few seconds, but only when new lines came in (or
 //! the window, as in `:stats 10m`, moves with the clock), so a quiet log costs nothing.
 
+use crate::app::overlay::{BoxKind, Overlay};
 use std::time::{Duration, Instant};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -74,14 +75,14 @@ impl App {
                 (None, rows)
             }
         };
-        self.stats_box = Some(StatsBox {
+        self.overlays.open(Overlay::Stats(StatsBox {
             window,
             scope,
             rows,
             following: false,
             counted_at: Instant::now(),
             activity: self.activity(),
-        });
+        }));
     }
 
     /// The lines a `:stats` or `:errors` window means. `None` (and an error said) when a marker
@@ -99,12 +100,12 @@ impl App {
 
     /// Counts the open box again, the same lines, and keeps it following if it was.
     fn recount(&mut self) {
-        let Some(open) = self.stats_box.as_ref() else {
+        let Some(open) = self.overlays.stats_box() else {
             return;
         };
         let (window, following) = (open.window.clone(), open.following);
         self.stats(window);
-        if let Some(open) = self.stats_box.as_mut() {
+        if let Some(open) = self.overlays.stats_box_mut() {
             open.following = following;
         }
     }
@@ -112,7 +113,7 @@ impl App {
     /// From the main loop: a following box counts again once `FOLLOW_EVERY` has passed and
     /// there is something new to count. Returns whether it did, so the screen is drawn again.
     pub(super) fn follow_stats(&mut self, now: Instant) -> bool {
-        let due = self.stats_box.as_ref().is_some_and(|open| {
+        let due = self.overlays.stats_box().is_some_and(|open| {
             open.following
                 && now.duration_since(open.counted_at) >= FOLLOW_EVERY
                 && (open.activity != self.activity() || matches!(open.window, StatsWindow::Last(_)))
@@ -135,11 +136,11 @@ impl App {
     pub(super) fn on_stats_box_key(&mut self, key: KeyEvent) {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
-            KeyCode::Char('g') if ctrl => self.stats_box = None,
-            KeyCode::Char('q') | KeyCode::Esc => self.stats_box = None,
+            KeyCode::Char('g') if ctrl => self.overlays.close(BoxKind::Stats),
+            KeyCode::Char('q') | KeyCode::Esc => self.overlays.close(BoxKind::Stats),
             KeyCode::Char('r') => self.recount(),
             KeyCode::Char('f') => {
-                let Some(open) = self.stats_box.as_mut() else {
+                let Some(open) = self.overlays.stats_box_mut() else {
                     return;
                 };
                 open.following = !open.following;

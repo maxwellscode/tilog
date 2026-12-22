@@ -18,6 +18,7 @@ mod tile_view;
 
 pub(in crate::app) use help::{help_inner_width, help_lines};
 
+use crate::app::overlay::BoxKind;
 use crate::app::{App, Areas};
 use crate::source::Source;
 use ratatui::Frame;
@@ -44,16 +45,21 @@ impl App {
             }
         }
         self.render_status(frame, areas.status);
-        // The menu and the matches of a prompt opened from the sources box go over it.
-        self.render_sources_box(frame);
-        self.render_filters_box(frame);
-        self.render_markers_box(frame);
-        self.render_stats_box(frame);
-        self.render_errors_box(frame);
+        // The boxes from the bottom up; the menu and the matches of a prompt opened from a box
+        // go over it, and the help over everything.
+        for open in self.overlays.kinds() {
+            match open {
+                BoxKind::Sources => self.render_sources_box(frame),
+                BoxKind::Filters => self.render_filters_box(frame),
+                BoxKind::Markers => self.render_markers_box(frame),
+                BoxKind::Stats => self.render_stats_box(frame),
+                BoxKind::Errors => self.render_errors_box(frame),
+                BoxKind::Help => {}
+            }
+        }
         self.render_menu(frame, &areas);
         self.render_candidates(frame, &areas);
-
-        if self.show_help {
+        if self.overlays.is_open(BoxKind::Help) {
             self.render_help(frame);
         }
     }

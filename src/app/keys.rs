@@ -10,6 +10,7 @@ mod mouse;
 mod normal;
 mod prompt;
 
+use crate::app::overlay::BoxKind;
 use crate::app::{App, Areas, INFO_SECONDS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::time::{Duration, Instant};
@@ -84,7 +85,7 @@ impl App {
             return;
         }
         self.quit_asked = None;
-        if self.show_help {
+        if self.overlays.is_open(BoxKind::Help) {
             self.on_help_key(key, areas);
             return;
         }
@@ -94,26 +95,16 @@ impl App {
             self.on_save_question_key(key);
             return;
         }
-        if self.prompt.open.is_none() && self.stats_box.is_some() {
-            self.on_stats_box_key(key);
-            return;
-        }
-        if self.prompt.open.is_none() && self.errors_box.is_some() {
-            self.on_errors_box_key(key, areas);
-            return;
-        }
-        // The filters box first: it can be opened from the sources box, over it.
-        if self.prompt.open.is_none() && self.filters_box.is_some() {
-            self.on_filters_box_key(key);
-            return;
-        }
-        if self.prompt.open.is_none() && self.sources_box.is_some() {
-            self.on_sources_box_key(key);
-            return;
-        }
-        if self.prompt.open.is_none() && self.markers_box.is_some() {
-            self.on_markers_box_key(key);
-            return;
+        // The box on top gets the keys, unless a prompt it opened is in front of it.
+        if self.prompt.open.is_none() {
+            match self.overlays.top() {
+                Some(BoxKind::Stats) => return self.on_stats_box_key(key),
+                Some(BoxKind::Errors) => return self.on_errors_box_key(key, areas),
+                Some(BoxKind::Filters) => return self.on_filters_box_key(key),
+                Some(BoxKind::Sources) => return self.on_sources_box_key(key),
+                Some(BoxKind::Markers) => return self.on_markers_box_key(key),
+                Some(BoxKind::Help) | None => {}
+            }
         }
         if self.prompt.open.is_none() && self.answer_question(key) {
             return;
@@ -155,16 +146,11 @@ impl App {
             return;
         }
         self.selection = None;
-        self.show_help = false;
-        self.stats_box = None;
-        self.errors_box = None;
         self.save_question = None;
         self.after_save = None;
-        // A prompt opened from the sources box goes first; the box with the next Ctrl+C.
+        // A prompt opened from a box goes first; the boxes with the next Ctrl+C.
         if self.prompt.open.is_none() {
-            self.filters_box = None;
-            self.sources_box = None;
-            self.markers_box = None;
+            self.overlays.clear();
         }
         if self.prompt.open.is_some() {
             self.close_prompt();
@@ -197,7 +183,7 @@ impl App {
         let (visible, max) = Self::help_room(areas);
 
         match key.code {
-            KeyCode::Char('q' | '?') | KeyCode::Esc => self.show_help = false,
+            KeyCode::Char('q' | '?') | KeyCode::Esc => self.overlays.close(BoxKind::Help),
             KeyCode::Char('j') | KeyCode::Down | KeyCode::Enter => self.help_scroll += 1,
             KeyCode::Char('k') | KeyCode::Up => {
                 self.help_scroll = self.help_scroll.saturating_sub(1);

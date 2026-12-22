@@ -1,6 +1,7 @@
 //! What the screen shows and the mouse does: questions in tiles, sizes, short and wrapped lines, selecting.
 
 use super::*;
+use crate::app::overlay::BoxKind;
 
 #[test]
 fn typing_answers_the_question_of_the_selected_tile_on_the_overview() {
@@ -27,7 +28,12 @@ fn typing_answers_the_question_of_the_selected_tile_on_the_overview() {
         key(&mut app, KeyCode::Char(c));
     }
     key(&mut app, KeyCode::Backspace);
-    assert!(!app.quit && app.tab == 0 && app.prompt.open.is_none() && !app.show_help);
+    assert!(
+        !app.quit
+            && app.tab == 0
+            && app.prompt.open.is_none()
+            && !app.overlays.is_open(BoxKind::Help)
+    );
     key(&mut app, KeyCode::Enter);
     assert_eq!(answers.recv().unwrap().as_deref(), Some("q:1&"));
 

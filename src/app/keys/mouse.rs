@@ -1,5 +1,6 @@
 //! The mouse: clicking tabs and windows, the wheel, dragging to select text.
 
+use crate::app::overlay::BoxKind;
 use crate::app::{App, Areas, H_STEP, WHEEL_LINES};
 use crate::select::Selection;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -9,7 +10,7 @@ impl App {
     /// Returns whether the screen needs drawing again.
     pub(in crate::app) fn on_mouse(&mut self, mouse: MouseEvent, areas: &Areas) -> bool {
         self.select_open_tab();
-        if self.show_help {
+        if self.overlays.is_open(BoxKind::Help) {
             let down = match mouse.kind {
                 MouseEventKind::ScrollDown => true,
                 MouseEventKind::ScrollUp => false,
@@ -18,36 +19,18 @@ impl App {
             self.scroll_help(down, WHEEL_LINES as usize, areas);
             return true;
         }
-        if self.stats_box.is_some() {
-            return false;
-        }
-        if self.errors_box.is_some() {
+        // The box on top gets the mouse. A mouse that only moves changes nothing in a box.
+        if let Some(top) = self.overlays.top() {
             if mouse.kind == MouseEventKind::Moved {
                 return false;
             }
-            self.on_errors_box_mouse(mouse, areas);
-            return true;
-        }
-        if self.filters_box.is_some() {
-            if mouse.kind == MouseEventKind::Moved {
-                return false;
+            match top {
+                BoxKind::Stats | BoxKind::Help => return false,
+                BoxKind::Errors => self.on_errors_box_mouse(mouse, areas),
+                BoxKind::Filters => self.on_filters_box_mouse(mouse, areas),
+                BoxKind::Sources => self.on_sources_box_mouse(mouse, areas),
+                BoxKind::Markers => self.on_markers_box_mouse(mouse, areas),
             }
-            self.on_filters_box_mouse(mouse, areas);
-            return true;
-        }
-        if self.sources_box.is_some() {
-            // A mouse that only moves changes nothing in the box.
-            if mouse.kind == MouseEventKind::Moved {
-                return false;
-            }
-            self.on_sources_box_mouse(mouse, areas);
-            return true;
-        }
-        if self.markers_box.is_some() {
-            if mouse.kind == MouseEventKind::Moved {
-                return false;
-            }
-            self.on_markers_box_mouse(mouse, areas);
             return true;
         }
         // The lines between tiles first: a press there resizes instead of selecting text.

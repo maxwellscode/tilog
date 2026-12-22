@@ -108,7 +108,7 @@ impl App {
         let width = u16::try_from(widest + 2)
             .unwrap_or(u16::MAX)
             .saturating_add(BORDER_ROWS);
-        let highlighted = self.markers_box.as_ref().map_or(0, |b| b.highlighted);
+        let highlighted = self.overlays.markers_box().map_or(0, |b| b.highlighted);
         let line = lines
             .iter()
             .position(|(row, _)| *row == Some(highlighted))
@@ -117,7 +117,7 @@ impl App {
     }
 
     pub(super) fn render_markers_box(&self, frame: &mut Frame) {
-        let Some(markers_box) = &self.markers_box else {
+        let Some(markers_box) = self.overlays.markers_box() else {
             return;
         };
         let lines = self.markers_box_lines();

@@ -5,6 +5,7 @@
 //! the line where it is, and `:markers` lists them all. They are kept in the session, so `--continue` after
 //! quitting mid-rollout still counts from its start.
 
+use crate::app::overlay::{BoxKind, Overlay};
 use std::ops::Range;
 
 use super::App;
@@ -106,7 +107,7 @@ impl App {
         ));
         // Added from the box (`a`): the new one is highlighted there.
         let row = self.marker_row(self.markers.len() - 1);
-        if let Some(markers_box) = &mut self.markers_box {
+        if let Some(markers_box) = self.overlays.markers_box_mut() {
             markers_box.highlighted = row;
         }
     }
@@ -153,11 +154,11 @@ impl App {
             self.error("no markers yet: set one with :marker deploy");
             return;
         }
-        self.show_help = false;
-        self.markers_box = Some(MarkersBox {
+        self.overlays.close(BoxKind::Help);
+        self.overlays.open(Overlay::Markers(MarkersBox {
             highlighted: self.marker_row(self.markers.len() - 1),
             removing: None,
-        });
+        }));
     }
 
     /// `:goto rollout`: the focused tile jumps to where the marker is.
@@ -236,11 +237,11 @@ impl App {
     /// Keeps the highlight on a marker that exists; with none left there is nothing to show.
     fn keep_markers_box_in_range(&mut self) {
         let last = self.markers.len().checked_sub(1);
-        match (&mut self.markers_box, last) {
+        match (self.overlays.markers_box_mut(), last) {
             (Some(markers_box), Some(last)) => {
                 markers_box.highlighted = markers_box.highlighted.min(last);
             }
-            (Some(_), None) => self.markers_box = None,
+            (Some(_), None) => self.overlays.close(BoxKind::Markers),
             (None, _) => {}
         }
     }

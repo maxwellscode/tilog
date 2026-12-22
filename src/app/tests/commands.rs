@@ -1,6 +1,7 @@
 //! The `:` prompt and its commands: `:write`, `:reload`, `:stats`, the menu and messages.
 
 use super::*;
+use crate::app::overlay::BoxKind;
 use crate::command::{Between, Moment, StatsWindow};
 
 #[test]
@@ -211,7 +212,7 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     };
 
     press(&mut app, KeyCode::Char('g'), KeyModifiers::CONTROL);
-    let stats_box = app.stats_box.as_ref().expect("Ctrl+G opens the box");
+    let stats_box = app.overlays.stats_box().expect("Ctrl+G opens the box");
     let labels: Vec<&str> = stats_box
         .rows
         .iter()
@@ -226,27 +227,30 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     );
 
     press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
-    assert!(app.stats_box.is_some(), "other keys leave the box open");
+    assert!(
+        app.overlays.is_open(BoxKind::Stats),
+        "other keys leave the box open"
+    );
     press(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
-    assert!(app.stats_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Stats));
 
     app.run_command_line("stats 10m");
     assert_eq!(
-        app.stats_box.as_ref().unwrap().window,
+        app.overlays.stats_box().unwrap().window,
         StatsWindow::Last(600_000)
     );
     press(&mut app, KeyCode::Char('r'), KeyModifiers::NONE);
     assert_eq!(
-        app.stats_box.as_ref().unwrap().window,
+        app.overlays.stats_box().unwrap().window,
         StatsWindow::Last(600_000),
         "r keeps the window"
     );
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
-    assert!(app.stats_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Stats));
 
     // Since a marker: none yet, then one with a name, and one without.
     app.run_command_line("stats #rollout");
-    assert!(app.stats_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Stats));
     assert_eq!(
         error_text(&app),
         "no marker #rollout: set one with :marker rollout"
@@ -259,7 +263,7 @@ fn ctrl_g_counts_every_tile_of_the_tab_in_a_box_and_q_closes_it() {
     app.run_command_line("marker");
     assert!(info_text(&app).starts_with("#marker set at "));
     app.run_command_line("stats #rollout");
-    let stats_box = app.stats_box.as_ref().expect("the box opens");
+    let stats_box = app.overlays.stats_box().expect("the box opens");
     assert_eq!(
         stats_box.window,
         StatsWindow::Between(Between {
@@ -364,14 +368,14 @@ fn f_makes_the_log_volume_box_follow_the_log() {
     let later = || std::time::Instant::now() + FOLLOW_EVERY;
 
     app.run_command_line("stats");
-    assert!(!app.stats_box.as_ref().unwrap().following, "off at first");
+    assert!(!app.overlays.stats_box().unwrap().following, "off at first");
     assert!(
         !app.follow_stats(later()),
         "not following: never counted again"
     );
 
     press(&mut app, KeyCode::Char('f'));
-    assert!(app.stats_box.as_ref().unwrap().following);
+    assert!(app.overlays.stats_box().unwrap().following);
     assert_eq!(info_text(&app), "log volume follows new lines (f toggles)");
     assert!(
         !app.follow_stats(later()),
@@ -379,7 +383,7 @@ fn f_makes_the_log_volume_box_follow_the_log() {
     );
     press(&mut app, KeyCode::Char('r'));
     assert!(
-        app.stats_box.as_ref().unwrap().following,
+        app.overlays.stats_box().unwrap().following,
         "r keeps following"
     );
 
@@ -389,7 +393,10 @@ fn f_makes_the_log_volume_box_follow_the_log() {
     press(&mut app, KeyCode::Char('f'));
     assert!(!app.follow_stats(std::time::Instant::now()), "too soon");
     assert!(app.follow_stats(later()));
-    assert!(app.stats_box.as_ref().unwrap().following, "still following");
+    assert!(
+        app.overlays.stats_box().unwrap().following,
+        "still following"
+    );
 
     press(&mut app, KeyCode::Char('f'));
     assert_eq!(info_text(&app), "log volume stays as counted (f toggles)");

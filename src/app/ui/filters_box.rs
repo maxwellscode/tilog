@@ -23,7 +23,7 @@ const GAPS: usize = 3;
 impl App {
     /// The box laid out on `screen`: centered over the tiles, as tall as the filters need.
     pub(in crate::app) fn filters_list(&self, screen: Rect) -> ListBox {
-        let highlighted = self.filters_box.as_ref().map_or(0, |b| b.highlighted);
+        let highlighted = self.overlays.filters_box().map_or(0, |b| b.highlighted);
         let width = screen.width.saturating_sub(4).min(MAX_WIDTH);
         ListBox::place(
             screen,
@@ -36,7 +36,7 @@ impl App {
     }
 
     pub(super) fn render_filters_box(&self, frame: &mut Frame) {
-        let Some(filters_box) = &self.filters_box else {
+        let Some(filters_box) = self.overlays.filters_box() else {
             return;
         };
         let Some(source) = self.sources.get(filters_box.source) else {

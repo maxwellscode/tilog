@@ -3,6 +3,7 @@
 
 use super::marker::Marker;
 use super::{Added, App, MAX_SOURCES};
+use crate::app::overlay::BoxKind;
 use crate::config;
 use crate::session::{self, Session, SourceState};
 use crate::source::Source;
@@ -240,7 +241,7 @@ impl App {
         self.selected = 0;
         self.saved = None;
         self.highlight = None;
-        self.sources_box = None;
+        self.overlays.close(BoxKind::Sources);
         self.markers.clear();
         match &name {
             Some(name) => self.info(format!(

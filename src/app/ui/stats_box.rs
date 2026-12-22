@@ -42,7 +42,7 @@ const EIGHTHS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'
 
 impl App {
     pub(super) fn render_stats_box(&self, frame: &mut Frame) {
-        let Some(stats_box) = &self.stats_box else {
+        let Some(stats_box) = self.overlays.stats_box() else {
             return;
         };
         let screen = frame.area();

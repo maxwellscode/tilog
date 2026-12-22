@@ -3,13 +3,14 @@
 
 use super::Prompt;
 use crate::app::marker::Removing;
+use crate::app::overlay::{BoxKind, Overlay};
 use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
 
 impl App {
     pub(in crate::app) fn on_markers_box_key(&mut self, key: KeyEvent) {
-        let Some(markers_box) = &mut self.markers_box else {
+        let Some(markers_box) = self.overlays.markers_box_mut() else {
             return;
         };
         let row = markers_box.highlighted;
@@ -18,9 +19,9 @@ impl App {
         let last = self.markers.len().saturating_sub(1);
 
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.markers_box = None,
+            KeyCode::Char('q') | KeyCode::Esc => self.overlays.close(BoxKind::Markers),
             KeyCode::Char('?') => {
-                self.show_help = true;
+                self.overlays.open(Overlay::Help);
                 self.help_scroll = 0;
             }
             KeyCode::Char('j') | KeyCode::Down => self.highlight_marker(row + 1),
@@ -55,7 +56,7 @@ impl App {
 
     fn highlight_marker(&mut self, row: usize) {
         let last = self.markers.len().saturating_sub(1);
-        if let Some(markers_box) = &mut self.markers_box {
+        if let Some(markers_box) = self.overlays.markers_box_mut() {
             markers_box.highlighted = row.min(last);
         }
     }
@@ -64,7 +65,7 @@ impl App {
     fn jump_to_marker(&mut self, row: usize) {
         if let Some(marker) = self.marker_at_row(row).map(|i| &self.markers[i]) {
             let name = marker.name.clone();
-            self.markers_box = None;
+            self.overlays.close(BoxKind::Markers);
             self.goto_marker(&name);
         }
     }
@@ -79,7 +80,7 @@ impl App {
             Removing::All if self.markers.len() == 1 => "press D again to remove the marker".into(),
             Removing::All => format!("press D again to remove all {} markers", self.markers.len()),
         };
-        if let Some(markers_box) = &mut self.markers_box {
+        if let Some(markers_box) = self.overlays.markers_box_mut() {
             markers_box.removing = Some(removing);
         }
         self.info(text);
@@ -88,13 +89,13 @@ impl App {
     /// The mouse while the box is open: a click picks a row (a click on the highlighted row
     /// jumps to it), the wheel moves the highlight. Nothing reaches the tiles underneath.
     pub(in crate::app) fn on_markers_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
-        let Some(markers_box) = &self.markers_box else {
+        let Some(markers_box) = self.overlays.markers_box() else {
             return;
         };
         let row = markers_box.highlighted;
         // A pending `d` or `D` is forgotten, as with any key.
         if matches!(mouse.kind, MouseEventKind::Down(_))
-            && let Some(markers_box) = &mut self.markers_box
+            && let Some(markers_box) = self.overlays.markers_box_mut()
         {
             markers_box.removing = None;
         }
@@ -108,7 +109,7 @@ impl App {
                 Some(clicked) => self.highlight_marker(clicked),
                 None => {}
             },
-            ListMouse::Outside => self.markers_box = None,
+            ListMouse::Outside => self.overlays.close(BoxKind::Markers),
             ListMouse::Left | ListMouse::Right | ListMouse::Nothing => {}
         }
     }

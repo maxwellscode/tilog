@@ -2,6 +2,7 @@
 //! source from it or with a command: point it somewhere else (`:edit`), close it, move it.
 
 use super::{App, NO_SOURCE};
+use crate::app::overlay::{BoxKind, Overlay};
 use crate::source::Source;
 use anyhow::{Result, bail};
 
@@ -18,22 +19,22 @@ impl App {
     /// `S` or `:sources`. The row of the source that is showing (or selected) starts out
     /// highlighted.
     pub(super) fn open_sources_box(&mut self) {
-        self.show_help = false;
-        self.sources_box = Some(SourcesBox {
+        self.overlays.close(BoxKind::Help);
+        self.overlays.open(Overlay::Sources(SourcesBox {
             highlighted: self.here(),
             closing: None,
-        });
+        }));
         self.clamp_highlight();
     }
 
     pub(super) fn close_sources_box(&mut self) {
-        self.sources_box = None;
+        self.overlays.close(BoxKind::Sources);
     }
 
     /// Keeps the highlight on a row that exists, after sources came or went.
     pub(super) fn clamp_highlight(&mut self) {
         let last = self.sources.len().saturating_sub(1);
-        if let Some(sources_box) = &mut self.sources_box {
+        if let Some(sources_box) = self.overlays.sources_box_mut() {
             sources_box.highlighted = sources_box.highlighted.min(last);
         }
     }

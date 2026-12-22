@@ -3,6 +3,7 @@
 
 use super::ui::text::count;
 use super::{Added, App, NO_SOURCE, Replace};
+use crate::app::overlay::Overlay;
 use crate::command;
 use crate::command::Command;
 use crate::filter::FilterSpec;
@@ -31,7 +32,7 @@ impl App {
     pub(super) fn execute(&mut self, cmd: Command) {
         match cmd {
             Command::Help => {
-                self.show_help = true;
+                self.overlays.open(Overlay::Help);
                 self.help_scroll = 0;
             }
             Command::Quit => self.quit = true,

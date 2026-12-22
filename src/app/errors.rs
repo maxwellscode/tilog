@@ -6,6 +6,7 @@
 //! Like the log volume box, it reads the lines held, once when it opens and again on `r`.
 
 use super::ui::list_box::ListMouse;
+use crate::app::overlay::{BoxKind, Overlay};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::{App, Areas, NO_SOURCE};
@@ -61,7 +62,7 @@ impl App {
             }
         };
         // Counting again keeps the kind that was highlighted, if it is still there.
-        let previous = self.errors_box.as_ref().and_then(|open| {
+        let previous = self.overlays.errors_box().and_then(|open| {
             (open.window == window)
                 .then(|| open.summary.kinds.get(open.selected))
                 .flatten()
@@ -75,21 +76,21 @@ impl App {
                     .position(|kind| kind.message == message)
             })
             .unwrap_or(0);
-        self.errors_box = Some(ErrorsBox {
+        self.overlays.open(Overlay::Errors(ErrorsBox {
             window,
             scope,
             summary,
             selected,
             top: 0,
             shift: 0,
-        });
+        }));
     }
 
     /// Keys while the box is open: `j`/`k` and the arrows choose, Space and `b` (or the page
     /// keys) a page at a time, `d`/`u` half of one, `h`/`l` and the arrows sideways, Enter
     /// filters for the kind, `r` reads again, `q`, Esc and `E` close it. As in a tile.
     pub(super) fn on_errors_box_key(&mut self, key: KeyEvent, areas: &Areas) {
-        let Some(open) = self.errors_box.as_ref() else {
+        let Some(open) = self.overlays.errors_box() else {
             return;
         };
         let page = self
@@ -97,7 +98,7 @@ impl App {
             .map_or(1, |view| view.list.visible);
         let (row, half) = (open.selected, (page / 2).max(1));
         match key.code {
-            KeyCode::Char('q' | 'E') | KeyCode::Esc => self.errors_box = None,
+            KeyCode::Char('q' | 'E') | KeyCode::Esc => self.overlays.close(BoxKind::Errors),
             KeyCode::Char('j') | KeyCode::Down => self.highlight_kind(row + 1, areas),
             KeyCode::Char('k') | KeyCode::Up => self.highlight_kind(row.saturating_sub(1), areas),
             KeyCode::Char(' ' | 'f') | KeyCode::PageDown => self.highlight_kind(row + page, areas),
@@ -122,7 +123,8 @@ impl App {
     /// The wheel moves the highlight; a click highlights a kind, and a click on the highlighted
     /// one filters for it, as Enter does. A click outside the box closes it.
     pub(in crate::app) fn on_errors_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
-        let (Some(open), Some(view)) = (&self.errors_box, self.errors_view(areas.screen)) else {
+        let (Some(open), Some(view)) = (self.overlays.errors_box(), self.errors_view(areas.screen))
+        else {
             return;
         };
         let row = open.selected;
@@ -136,7 +138,7 @@ impl App {
             ListMouse::Click(clicked) if clicked < open.summary.kinds.len() => {
                 self.highlight_kind(clicked, areas);
             }
-            ListMouse::Outside => self.errors_box = None,
+            ListMouse::Outside => self.overlays.close(BoxKind::Errors),
             ListMouse::Click(_) | ListMouse::Nothing => {}
         }
     }
@@ -151,21 +153,21 @@ impl App {
         } else {
             view.shift.saturating_sub(SIDEWAYS)
         };
-        if let Some(open) = self.errors_box.as_mut() {
+        if let Some(open) = self.overlays.errors_box_mut() {
             open.shift = shift;
         }
     }
 
     /// Highlights kind `row` (the last one if there are fewer) and scrolls it into view.
     fn highlight_kind(&mut self, row: usize, areas: &Areas) {
-        let Some(open) = self.errors_box.as_mut() else {
+        let Some(open) = self.overlays.errors_box_mut() else {
             return;
         };
         open.selected = row.min(open.summary.kinds.len().saturating_sub(1));
         // The view works out what is in view now; the box keeps it, so the list stays put
         // until the highlight leaves it.
         if let Some(view) = self.errors_view(areas.screen)
-            && let Some(open) = self.errors_box.as_mut()
+            && let Some(open) = self.overlays.errors_box_mut()
         {
             open.top = view.list.top;
         }
@@ -175,7 +177,7 @@ impl App {
     /// sources it was found in: in the tab of the one source, or on each of several. The box
     /// closes, so the entries can be read.
     fn filter_for_kind(&mut self) {
-        let Some(open) = self.errors_box.as_ref() else {
+        let Some(open) = self.overlays.errors_box() else {
             return;
         };
         let Some(kind) = open.summary.kinds.get(open.selected) else {
@@ -187,7 +189,7 @@ impl App {
         };
         let found_in = kind.sources.clone();
         let overview = open.scope.is_none();
-        self.errors_box = None;
+        self.overlays.close(BoxKind::Errors);
         let spec = FilterSpec {
             ignore_case: false,
             pattern,

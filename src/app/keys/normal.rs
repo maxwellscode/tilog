@@ -1,6 +1,7 @@
 //! Normal mode: every key navigates.
 
 use super::Prompt;
+use crate::app::overlay::Overlay;
 use crate::app::{App, H_STEP, NO_SOURCE};
 use crate::command::StatsWindow;
 use crate::layout::rotate;
@@ -53,7 +54,7 @@ impl App {
             }
             KeyCode::Char('c') => self.copy_marked(),
             KeyCode::Char('?') => {
-                self.show_help = true;
+                self.overlays.open(Overlay::Help);
                 self.help_scroll = 0;
             }
 

@@ -3,6 +3,7 @@
 //! tab, `a` adds one, `e` changes what it looks for, `d d` closes it and `J`/`K` move it.
 
 use super::ui::list_box::ListMouse;
+use crate::app::overlay::{BoxKind, Overlay};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::keys::Prompt;
@@ -38,34 +39,34 @@ impl App {
             self.error(NO_SOURCE);
             return;
         }
-        self.show_help = false;
+        self.overlays.close(BoxKind::Help);
         // The filter tile that has the focus starts out highlighted.
         let focus = self.sources[source].focus();
-        self.filters_box = Some(FiltersBox {
+        self.overlays.open(Overlay::Filters(FiltersBox {
             source,
             highlighted: focus.saturating_sub(1),
             closing: None,
             prompt_for: None,
-        });
+        }));
     }
 
     /// How many filter tiles the box lists.
     pub(super) fn filters_in_box(&self) -> usize {
-        self.filters_box
-            .as_ref()
+        self.overlays
+            .filters_box()
             .and_then(|open| self.sources.get(open.source))
             .map_or(0, |source| source.tiles().len() - 1)
     }
 
     fn highlight_filter(&mut self, row: usize) {
         let last = self.filters_in_box().saturating_sub(1);
-        if let Some(open) = &mut self.filters_box {
+        if let Some(open) = self.overlays.filters_box_mut() {
             open.highlighted = row.min(last);
         }
     }
 
     pub(super) fn on_filters_box_key(&mut self, key: KeyEvent) {
-        let Some(open) = &mut self.filters_box else {
+        let Some(open) = self.overlays.filters_box_mut() else {
             return;
         };
         let (source, row) = (open.source, open.highlighted);
@@ -75,9 +76,9 @@ impl App {
         let tile = row + 1;
 
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.filters_box = None,
+            KeyCode::Char('q') | KeyCode::Esc => self.overlays.close(BoxKind::Filters),
             KeyCode::Char('?') => {
-                self.show_help = true;
+                self.overlays.open(Overlay::Help);
                 self.help_scroll = 0;
             }
             KeyCode::Char('j') | KeyCode::Down => self.highlight_filter(row + 1),
@@ -104,7 +105,7 @@ impl App {
             }
             KeyCode::Char('d') if row < count => {
                 let label = self.filter_label(source, tile);
-                if let Some(open) = &mut self.filters_box {
+                if let Some(open) = self.overlays.filters_box_mut() {
                     open.closing = Some(row);
                 }
                 self.info(format!("press d again to close {label}"));
@@ -121,7 +122,7 @@ impl App {
     /// The mouse while the box is open: a click picks a row (a click on the highlighted row
     /// focuses its tile), the wheel moves the highlight, a click outside closes the box.
     pub(super) fn on_filters_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
-        let Some(open) = &self.filters_box else {
+        let Some(open) = self.overlays.filters_box() else {
             return;
         };
         let (source, row) = (open.source, open.highlighted);
@@ -130,15 +131,15 @@ impl App {
             ListMouse::Up => self.highlight_filter(row.saturating_sub(1)),
             ListMouse::Click(clicked) if clicked == row => self.open_filter_tile(source, row + 1),
             ListMouse::Click(clicked) => self.highlight_filter(clicked),
-            ListMouse::Outside => self.filters_box = None,
+            ListMouse::Outside => self.overlays.close(BoxKind::Filters),
             ListMouse::Left | ListMouse::Right | ListMouse::Nothing => {}
         }
     }
 
     /// Enter: the tab of the source, with filter tile `tile` focused. The boxes close.
     fn open_filter_tile(&mut self, source: usize, tile: usize) {
-        self.filters_box = None;
-        self.sources_box = None;
+        self.overlays.close(BoxKind::Filters);
+        self.overlays.close(BoxKind::Sources);
         self.tab = source + 1;
         self.selected = source;
         self.sources[source].set_focus(tile);
@@ -146,7 +147,7 @@ impl App {
 
     /// `&` from the box: what is entered goes to the box's source, not to a tile in view.
     fn prompt_from_filters_box(&mut self, purpose: PromptFor, text: &str) {
-        if let Some(open) = &mut self.filters_box {
+        if let Some(open) = self.overlays.filters_box_mut() {
             open.prompt_for = Some(purpose);
         }
         self.open_prompt(Prompt::Filter);
@@ -156,7 +157,7 @@ impl App {
     /// The `&` prompt the box opened, entered: a new filter tile from the whole log, or the
     /// changed condition of a tile. Returns `false` if the prompt wasn't the box's.
     pub(super) fn submit_filter_from_box(&mut self, text: &str) -> bool {
-        let Some(open) = &mut self.filters_box else {
+        let Some(open) = self.overlays.filters_box_mut() else {
             return false;
         };
         let Some(purpose) = open.prompt_for.take() else {
@@ -197,7 +198,7 @@ impl App {
 
     /// Esc in the prompt the box opened: back to the box as it was.
     pub(super) fn forget_filters_prompt(&mut self) {
-        if let Some(open) = &mut self.filters_box {
+        if let Some(open) = self.overlays.filters_box_mut() {
             open.prompt_for = None;
         }
     }

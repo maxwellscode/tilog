@@ -51,7 +51,7 @@ impl App {
 
     /// The errors box laid out on `screen`, if it is open.
     pub(in crate::app) fn errors_view(&self, screen: Rect) -> Option<ErrorsView> {
-        let errors_box = self.errors_box.as_ref()?;
+        let errors_box = self.overlays.errors_box()?;
         let summary = &errors_box.summary;
         let window = match &errors_box.window {
             StatsWindow::All => "all lines".to_string(),

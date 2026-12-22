@@ -1,13 +1,14 @@
 //! Keys and mouse in the sources box: move the highlight, open, add, edit, close, reorder.
 
 use super::Prompt;
+use crate::app::overlay::Overlay;
 use crate::app::ui::list_box::ListMouse;
 use crate::app::{App, Areas};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 impl App {
     pub(in crate::app) fn on_sources_box_key(&mut self, key: KeyEvent) {
-        let Some(sources_box) = &mut self.sources_box else {
+        let Some(sources_box) = self.overlays.sources_box_mut() else {
             return;
         };
         let row = sources_box.highlighted;
@@ -18,7 +19,7 @@ impl App {
         match key.code {
             KeyCode::Char('q' | 'S') | KeyCode::Esc => self.close_sources_box(),
             KeyCode::Char('?') => {
-                self.show_help = true;
+                self.overlays.open(Overlay::Help);
                 self.help_scroll = 0;
             }
             KeyCode::Char('j') | KeyCode::Down => self.highlight_row(row + 1),
@@ -54,7 +55,7 @@ impl App {
             KeyCode::Char('d') => {
                 if let Some(source) = self.sources.get(row) {
                     let name = source.name().to_string();
-                    if let Some(sources_box) = &mut self.sources_box {
+                    if let Some(sources_box) = self.overlays.sources_box_mut() {
                         sources_box.closing = Some(row);
                     }
                     self.info(format!("press d again to close {name}"));
@@ -70,7 +71,7 @@ impl App {
     }
 
     fn highlight_row(&mut self, row: usize) {
-        if let Some(sources_box) = &mut self.sources_box {
+        if let Some(sources_box) = self.overlays.sources_box_mut() {
             sources_box.highlighted = row;
         }
         self.clamp_highlight();
@@ -79,7 +80,7 @@ impl App {
     /// The mouse while the box is open: a click picks a row (a click on the highlighted row
     /// opens it), the wheel moves the highlight. Nothing reaches the tiles underneath.
     pub(in crate::app) fn on_sources_box_mouse(&mut self, mouse: MouseEvent, areas: &Areas) {
-        let Some(sources_box) = &self.sources_box else {
+        let Some(sources_box) = self.overlays.sources_box() else {
             return;
         };
         let row = sources_box.highlighted;

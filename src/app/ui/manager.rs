@@ -26,7 +26,7 @@ const GAPS: usize = 5;
 impl App {
     /// The box laid out on `screen`: centered over the tiles, as tall as the sources need.
     pub(in crate::app) fn sources_list(&self, screen: Rect) -> ListBox {
-        let highlighted = self.sources_box.as_ref().map_or(0, |b| b.highlighted);
+        let highlighted = self.overlays.sources_box().map_or(0, |b| b.highlighted);
         let width = screen.width.saturating_sub(4).min(MAX_WIDTH);
         ListBox::place(
             screen,
@@ -39,7 +39,7 @@ impl App {
     }
 
     pub(super) fn render_sources_box(&self, frame: &mut Frame) {
-        let Some(sources_box) = &self.sources_box else {
+        let Some(sources_box) = self.overlays.sources_box() else {
             return;
         };
         let list = self.sources_list(frame.area());

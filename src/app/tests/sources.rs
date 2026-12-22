@@ -1,6 +1,7 @@
 //! Opening, changing, closing and merging sources, and the sources box.
 
 use super::*;
+use crate::app::overlay::BoxKind;
 
 #[test]
 fn the_same_log_is_not_opened_twice() {
@@ -378,7 +379,7 @@ fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
 
     press(&mut app, 'S');
     assert_eq!(
-        app.sources_box.as_ref().unwrap().highlighted,
+        app.overlays.sources_box().unwrap().highlighted,
         1,
         "starts on the open tab"
     );
@@ -387,7 +388,7 @@ fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
     press(&mut app, 'J');
     assert_eq!(names(&app), ["log0.log", "log2.log", "log1.log"]);
     assert_eq!(app.tab, 3);
-    assert_eq!(app.sources_box.as_ref().unwrap().highlighted, 2);
+    assert_eq!(app.overlays.sources_box().unwrap().highlighted, 2);
     press(&mut app, 'K');
     assert_eq!(names(&app), ["log0.log", "log1.log", "log2.log"]);
 
@@ -405,11 +406,11 @@ fn the_sources_box_closes_with_d_twice_and_moves_with_j_and_k() {
     press(&mut app, 'e');
     assert!(app.prompt.input.text().starts_with("edit /"));
     app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
-    assert!(app.prompt.open.is_none() && app.sources_box.is_some());
+    assert!(app.prompt.open.is_none() && app.overlays.is_open(BoxKind::Sources));
 
     // Enter opens the highlighted source's tab and closes the box.
     app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &areas);
-    assert!(app.sources_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Sources));
     assert_eq!(app.tab, 2);
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -689,7 +690,7 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
             .filter_map(|tile| tile.filter().map(|filter| filter.label()))
             .collect()
     };
-    let highlighted = |app: &App| app.filters_box.as_ref().unwrap().highlighted;
+    let highlighted = |app: &App| app.overlays.filters_box().unwrap().highlighted;
     let before = labels(&app);
     assert_eq!(before.len(), 2);
 
@@ -702,7 +703,7 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
     type_in(&mut app, "INFO");
     key(&mut app, KeyCode::Enter);
     assert_eq!(labels(&app).len(), 3);
-    assert!(app.filters_box.is_some());
+    assert!(app.overlays.is_open(BoxKind::Filters));
     assert_eq!(highlighted(&app), 2, "the new one is highlighted");
 
     // e: the prompt starts from what it looks for; Enter changes it in its place. It was forked
@@ -732,16 +733,16 @@ fn the_filters_box_opens_adds_changes_moves_and_closes_filter_tiles() {
     app.tab = 0;
     key(&mut app, KeyCode::Char('g'));
     key(&mut app, KeyCode::Enter);
-    assert!(app.filters_box.is_none());
+    assert!(!app.overlays.is_open(BoxKind::Filters));
     assert_eq!((app.tab, app.sources[0].focus()), (1, 1));
 
     // From the sources box, f lists the highlighted source's filters: none for the second.
     app.run_command_line("sources");
     key(&mut app, KeyCode::Char('j'));
     key(&mut app, KeyCode::Char('f'));
-    assert_eq!(app.filters_box.as_ref().unwrap().source, 1);
+    assert_eq!(app.overlays.filters_box().unwrap().source, 1);
     assert_eq!(app.filters_in_box(), 0);
     key(&mut app, KeyCode::Char('q'));
-    assert!(app.filters_box.is_none() && app.sources_box.is_some());
+    assert!(!app.overlays.is_open(BoxKind::Filters) && app.overlays.is_open(BoxKind::Sources));
     std::fs::remove_dir_all(&dir).unwrap();
 }
