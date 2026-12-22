@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
+use crate::entry_index::{EntryIndex, partition};
 use crate::filter::{EntryMatch, Filter};
 use crate::group::GroupRule;
 use crate::line::CappedLine;
@@ -25,7 +26,7 @@ const MAX_MESSAGES_PER_PUMP: usize = 64;
 /// Measured in time, not in wake-ups: watching a busy directory wakes the scanner often.
 const ENTRY_QUIET: Duration = Duration::from_millis(140);
 
-/// The most matching entries a file filter keeps (16 bytes each: 64 MB). A filter that matches
+/// The most matching entries a file filter keeps (about 10 bytes each: 40 MB). A filter that matches
 /// nearly every line of a huge file would otherwise grow with the file. The ones found first
 /// are kept; the title says when there were more.
 const MAX_MATCHES: usize = 4_000_000;
@@ -163,15 +164,10 @@ impl LineSink for FilterSink {
 }
 
 /// Where a matching entry starts in the file, and which display row it begins at.
-struct Entry {
-    offset: u64,
-    first_row: u64,
-}
-
 /// A filtered view of a file: the whole file from the first byte on, then following it.
 ///
-/// It stores 16 bytes per matching entry (where it starts, and which row it begins at) and no
-/// text. The text is read back from disk for the few rows on screen. So memory use stays small
+/// It stores about 10 bytes per matching entry (where it starts, and how many lines it has: see
+/// `EntryIndex`) and no text. The text is read back from disk for the few rows on screen. So memory use stays small
 /// however large the lines, the entries or the file are.
 ///
 /// Rows are what scrolls: a one-line entry is one row, a stack trace is as many rows as it has
@@ -179,8 +175,7 @@ struct Entry {
 pub struct FilterView {
     path: String,
     filter: Filter,
-    entries: Vec<Entry>,
-    total_rows: u64,
+    entries: EntryIndex,
     /// The match `n` / `N` stopped at last, as an index into `entries`.
     current: Option<usize>,
     scanning: bool,
@@ -212,8 +207,7 @@ impl FilterView {
         Ok(Self {
             path: path.to_string(),
             filter,
-            entries: Vec::new(),
-            total_rows: 0,
+            entries: EntryIndex::default(),
             current: None,
             scanning: true,
             limited: false,
@@ -248,21 +242,19 @@ impl FilterView {
                 Ok(ScanMsg::Matches(found)) => {
                     taken += 1;
                     for (offset, lines) in found {
-                        self.entries.push(Entry {
-                            offset,
-                            first_row: self.total_rows,
-                        });
-                        self.total_rows += u64::from(lines);
+                        self.entries.push(offset, lines);
                     }
                 }
                 Ok(ScanMsg::Reset) => {
                     self.entries.clear();
-                    self.total_rows = 0;
                     self.current = None;
                     self.scanning = true;
                     self.limited = false;
                 }
-                Ok(ScanMsg::CaughtUp) => self.scanning = false,
+                Ok(ScanMsg::CaughtUp) => {
+                    self.scanning = false;
+                    self.entries.shrink();
+                }
                 Ok(ScanMsg::Limit) => self.limited = true,
                 Err(_) => return taken > 0, // nothing left (or the thread has ended)
             }
@@ -280,7 +272,7 @@ impl FilterView {
             self.current,
             forward,
             anchor_row,
-            |index| self.entries[index].first_row,
+            |index| self.entries.first_row(index),
         )?;
         self.current = Some(stepped.0);
         Some(stepped)
@@ -288,22 +280,20 @@ impl FilterView {
 
     /// The match that contains display row `row`.
     pub fn entry_of_row(&self, row: u64) -> Option<usize> {
-        self.entries
-            .partition_point(|entry| entry.first_row <= row)
-            .checked_sub(1)
+        self.entries.begun_by(row).checked_sub(1)
     }
 
     /// Where match `index` starts in the file (a byte offset), and how many lines it has.
     pub fn entry(&self, index: usize) -> (u64, usize) {
         (
-            self.entries[index].offset,
-            usize::try_from(self.rows_of(index)).unwrap_or(usize::MAX),
+            self.entries.offset(index),
+            usize::try_from(self.entries.rows_of(index)).unwrap_or(usize::MAX),
         )
     }
 
     /// The first display row of match `index`.
     pub fn first_row(&self, index: usize) -> u64 {
-        self.entries[index].first_row
+        self.entries.first_row(index)
     }
 
     /// Forgets the match `n` / `N` stopped at: the next step starts from the view again.
@@ -318,18 +308,9 @@ impl FilterView {
 
     /// The display rows of the current match.
     pub fn current_rows(&self) -> Option<std::ops::Range<u64>> {
-        let index = self.current?;
-        let first = self.entries.get(index)?.first_row;
-        Some(first..first + self.rows_of(index))
-    }
-
-    /// How many rows entry `index` has: the distance to where the next one begins.
-    fn rows_of(&self, index: usize) -> u64 {
-        let end = self
-            .entries
-            .get(index + 1)
-            .map_or(self.total_rows, |next| next.first_row);
-        end - self.entries[index].first_row
+        let index = self.current.filter(|&index| index < self.entries.len())?;
+        let first = self.entries.first_row(index);
+        Some(first..first + self.entries.rows_of(index))
     }
 }
 
@@ -353,13 +334,14 @@ pub fn step_index(
         (Some(_), true) => (0, true),
         (Some(i), false) if i > 0 => (i - 1, false),
         (Some(_), false) => (count - 1, true),
-        (None, true) => match (0..count).find(|&i| first_row(i) >= anchor_row) {
-            Some(i) => (i, false),
-            None => (0, true),
+        // The first rows only grow, so the nearest entry is found by a binary search.
+        (None, true) => match partition(count, |i| first_row(i) < anchor_row) {
+            i if i < count => (i, false),
+            _ => (0, true),
         },
-        (None, false) => match (0..count).rev().find(|&i| first_row(i) < anchor_row) {
-            Some(i) => (i, false),
-            None => (count - 1, true),
+        (None, false) => match partition(count, |i| first_row(i) < anchor_row) {
+            0 => (count - 1, true),
+            above => (above - 1, false),
         },
     })
 }
@@ -370,19 +352,16 @@ impl Lines for FilterView {
     }
 
     fn end_seq(&self) -> u64 {
-        self.total_rows
+        self.entries.total_rows()
     }
 
     fn range(&self, from_seq: u64, count: usize) -> Vec<String> {
-        if from_seq >= self.total_rows || count == 0 {
+        if from_seq >= self.entries.total_rows() || count == 0 {
             return Vec::new();
         }
         // The entry that contains row `from_seq`: the last one starting at or before it.
-        let first_entry = self
-            .entries
-            .partition_point(|entry| entry.first_row <= from_seq)
-            - 1;
-        let mut skip = from_seq - self.entries[first_entry].first_row;
+        let first_entry = self.entries.begun_by(from_seq) - 1;
+        let mut skip = from_seq - self.entries.first_row(first_entry);
 
         // Opened per call: this only runs for the rows on screen, so it is cheap, and it
         // means the view holds no file handle while idle.
@@ -396,11 +375,11 @@ impl Lines for FilterView {
         // Entries are not next to each other in the file (the ones in between didn't match),
         // so each entry is read from its own offset.
         'entries: for index in first_entry..self.entries.len() {
-            if let Err(e) = reader.seek(SeekFrom::Start(self.entries[index].offset)) {
+            if let Err(e) = reader.seek(SeekFrom::Start(self.entries.offset(index))) {
                 rows.push(format!("<read error: {e}>"));
                 break;
             }
-            for row in 0..self.rows_of(index) {
+            for row in 0..self.entries.rows_of(index) {
                 line.clear();
                 match line.read_from(&mut reader) {
                     Ok(0) => break, // the file got shorter underneath us

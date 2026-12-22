@@ -135,7 +135,7 @@ fn follow(
     sink: &mut impl LineSink,
     wake_rx: &Receiver<()>,
 ) -> io::Result<()> {
-    let mut reader = BufReader::new(file);
+    let mut reader = crate::line::reader(file);
     reader.seek(SeekFrom::Start(start))?;
     let mut pos: u64 = start; // where we have read up to
     let mut line_start: u64 = start; // where the line currently being assembled began
@@ -183,7 +183,7 @@ fn follow(
                             "{} was rotated: on to the new file",
                             path.display()
                         ));
-                        reader = BufReader::new(replacement);
+                        reader = crate::line::reader(replacement);
                         pos = 0;
                         line_start = 0;
                         line.clear();

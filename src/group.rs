@@ -67,6 +67,11 @@ impl GroupRule {
 /// traces put at the start of a line, continues the previous entry. Everything else starts one,
 /// which keeps formats without multi-line entries (nginx, syslog) working line by line.
 fn is_continuation(line: &[u8]) -> bool {
+    // Most log lines start with a date or a time, and no marker or class name starts with a
+    // digit: decided at the first byte, which matters when a big file is scanned.
+    if line.first().is_some_and(u8::is_ascii_digit) {
+        return false;
+    }
     line.is_empty()
         || matches!(line.first(), Some(b' ' | b'\t'))
         || line.starts_with(b"Caused by:")
@@ -86,10 +91,7 @@ fn is_continuation(line: &[u8]) -> bool {
 /// It must look like a class name (`Error` alone is just a word) and end in `Exception`,
 /// `Error` or `Throwable`, followed by a colon or nothing.
 fn names_an_exception(line: &[u8]) -> bool {
-    let name_end = line
-        .iter()
-        .position(|&b| b == b':' || b == b' ')
-        .unwrap_or(line.len());
+    let name_end = memchr::memchr2(b':', b' ', line).unwrap_or(line.len());
     let name = &line[..name_end];
     let ends_like_an_exception = ["Exception", "Error", "Throwable"]
         .iter()
@@ -104,6 +106,15 @@ fn names_an_exception(line: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_starting_with_a_digit_always_starts_an_entry() {
+        let auto = GroupRule::Auto;
+        assert!(auto.starts_entry(b"12:00:01 boot"));
+        // Looks like an exception name otherwise, but no class name starts with a digit.
+        assert!(auto.starts_entry(b"2OperationalError: no"));
+        assert!(!auto.starts_entry(b"OperationalError: no"));
+    }
 
     #[test]
     fn auto_recognizes_stack_trace_lines() {

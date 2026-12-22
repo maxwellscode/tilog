@@ -49,7 +49,7 @@ pub fn read_lines(file: &mut File, start: u64, end: u64) -> io::Result<Vec<(u64,
     file.seek(SeekFrom::Start(start))?;
     // Read through a limit, so the range is never held in memory as a whole: a line of many
     // megabytes is cut as it is read (see `CappedLine`).
-    let mut reader = BufReader::new(file.take(end.saturating_sub(start)));
+    let mut reader = crate::line::reader(file.take(end.saturating_sub(start)));
     let (mut lines, mut offset) = (Vec::new(), start);
     let mut line = CappedLine::new();
     loop {
@@ -68,7 +68,7 @@ pub fn read_lines(file: &mut File, start: u64, end: u64) -> io::Result<Vec<(u64,
 ///
 /// A last line that doesn't end in `\n` yet is left out: it is still being written.
 pub fn read_from(path: &str, start: u64, n: usize) -> io::Result<(Vec<(u64, String)>, u64)> {
-    let mut reader = BufReader::new(File::open(path)?);
+    let mut reader = crate::line::reader(File::open(path)?);
     reader.seek(SeekFrom::Start(start))?;
 
     let mut lines = Vec::new();

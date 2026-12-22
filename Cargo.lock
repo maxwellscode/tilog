@@ -1534,6 +1534,7 @@ dependencies = [
  "anyhow",
  "crossterm",
  "libc",
+ "memchr",
  "notify",
  "ratatui",
  "regex",

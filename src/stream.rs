@@ -5,7 +5,7 @@
 //! command's whole process group right away, so closing a tile or quitting never leaves an
 //! `ssh` or `kubectl` running in the background.
 
-use std::io::{BufReader, PipeReader, Read};
+use std::io::{PipeReader, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -424,7 +424,7 @@ fn forward_output(
     merged: bool,
     overlap: &mut Overlap,
 ) -> Option<String> {
-    let mut reader = BufReader::new(output);
+    let mut reader = crate::line::reader(output);
     let mut line = CappedLine::new();
     let mut last_output = String::new();
     // A batch at a time, and what was collected goes out once everything read so far is used up:

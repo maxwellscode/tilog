@@ -27,7 +27,7 @@ pub fn spawn() -> Result<Receiver<TailMsg>> {
         bail!("stdin can be read once, and it was used already");
     }
     let (tx, rx) = batch::channel();
-    thread::spawn(move || read_lines(BufReader::with_capacity(64 * 1024, io::stdin()), tx));
+    thread::spawn(move || read_lines(crate::line::reader(io::stdin()), tx));
     Ok(rx)
 }
 

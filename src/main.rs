@@ -9,6 +9,7 @@ mod command;
 mod completion;
 mod config;
 mod diag;
+mod entry_index;
 mod filter;
 mod filter_view;
 mod glob;

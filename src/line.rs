@@ -53,7 +53,7 @@ impl CappedLine {
             if chunk.is_empty() {
                 return Ok(used_total);
             }
-            let newline = chunk.iter().position(|&byte| byte == b'\n');
+            let newline = memchr::memchr(b'\n', chunk);
             let used = newline.map_or(chunk.len(), |i| i + 1);
             // Keep what fits; the line ending is not part of the text.
             let text_len = newline.unwrap_or(used);
@@ -106,6 +106,15 @@ pub fn lossy(bytes: &[u8]) -> String {
     }
 }
 
+/// How much a reader that goes through a whole file or stream asks for at a time. The standard
+/// 8 KiB means a system call for every 70 lines or so.
+const READ_BUFFER: usize = 64 * 1024;
+
+/// A buffered reader for going through a whole file, pipe or command output line by line.
+pub fn reader<R: io::Read>(inner: R) -> io::BufReader<R> {
+    io::BufReader::with_capacity(READ_BUFFER, inner)
+}
+
 /// The escape character that starts a terminal escape sequence.
 const ESC: u8 = 0x1b;
 
@@ -113,7 +122,7 @@ const ESC: u8 = 0x1b;
 /// titles and links (`ESC ] ... BEL` or `ESC ] ... ESC \\`), and the short two-byte ones. Text
 /// without an escape character is returned as it is, without a copy.
 pub fn strip_escapes(text: &[u8]) -> Cow<'_, [u8]> {
-    if !text.contains(&ESC) {
+    if memchr::memchr(ESC, text).is_none() {
         return Cow::Borrowed(text);
     }
     let mut out = Vec::with_capacity(text.len());

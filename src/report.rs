@@ -12,7 +12,7 @@
 //!   301  2026-12-14 08:16:51  2026-12-21 05:02:13  PaymentService: Payment failed for order # · ...
 //! ```
 
-use std::io::{BufRead, BufReader, IsTerminal, Read};
+use std::io::{BufRead, IsTerminal, Read};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
@@ -306,7 +306,7 @@ pub fn run(
     match spec {
         SourceSpec::File(path) if rotated == 0 => {
             let file = std::fs::File::open(path).with_context(|| format!("can't open {path}"))?;
-            each(&mut BufReader::new(file))?;
+            each(&mut crate::line::reader(file))?;
         }
         SourceSpec::File(path) => {
             let then = format!("cat -- {}", spec::shell_quote(path));
@@ -352,7 +352,7 @@ fn read_command(
         })
     });
     let stdout: Box<dyn Read> = Box::new(child.stdout.take().context("no output")?);
-    let result = each(&mut BufReader::new(stdout));
+    let result = each(&mut crate::line::reader(stdout));
     let status = child.wait().context("waiting for the command")?;
     let errors = errors
         .and_then(|thread| thread.join().ok())
