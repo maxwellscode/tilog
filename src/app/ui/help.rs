@@ -127,6 +127,10 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
                 "↑ ↓ Ctrl+P N",
                 "in a prompt: earlier searches, filters and commands",
             ),
+            (
+                "Ctrl+W U K",
+                "in a prompt, as in a shell: delete back to the last / or space (a folder of a path at a time), to the start, to the end; Ctrl+A and Ctrl+E move to the ends",
+            ),
         ],
     ),
     (

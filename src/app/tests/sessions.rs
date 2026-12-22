@@ -59,7 +59,9 @@ fn new_with_a_name_starts_a_session_of_that_name() {
     ] {
         app.on_key(KeyEvent::new(code, KeyModifiers::NONE), &areas);
     }
-    assert_eq!(app.prompt.input.text(), format!("save {name}"));
+    let file = crate::session::shown_file(&name).unwrap();
+    assert!(file.ends_with(&format!("/{name}.toml")), "{file}");
+    assert_eq!(app.prompt.input.text(), format!("save {file}"));
     app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &areas);
 
     // A name that can't be a file is said at once.

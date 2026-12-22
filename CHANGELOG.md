@@ -87,7 +87,11 @@ The first public version.
   given, with its filters.
 - The errors box scrolls like a tile: `Space`/`b` a page, `d`/`u` half of one, the wheel, and a
   click to choose a kind (a second click filters for it); `h`/`l` scroll a long kind sideways.
-- `:save` picked from the menu starts from the name of the session that is open.
+- `:save` picked from the menu starts from the file of the session that is open, so it is easy to
+  rename or move; a file in the sessions folder is still called by its name, and `:load prod`
+  says which file it read.
+- The prompt edits as a shell does: Ctrl+W (or Alt+Backspace) deletes back to the last `/` or
+  space, Ctrl+U and Ctrl+K to the start and the end, Ctrl+A/Ctrl+E and Home/End move there.
 - `:load` and `:save` take a file anywhere as well as a name (`:load ops/deploy-watch.toml`), so
   a team can keep a session in its repository; Tab completes session files there. The matches
   box's title is the folder it lists: ` ~/.config/tilog/sessions `.

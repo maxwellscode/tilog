@@ -340,7 +340,7 @@ impl App {
             Ok(path) => {
                 self.session_name = Some(crate::session::shown_name(&name));
                 self.mark_saved();
-                self.info(format!("saved {}", path.display()));
+                self.info(format!("saved {}", crate::completion::with_tilde(&path)));
                 true
             }
             Err(err) => {

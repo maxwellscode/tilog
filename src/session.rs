@@ -158,12 +158,38 @@ pub fn file_of(text: &str) -> Result<PathBuf> {
 }
 
 /// What the session `text` is called on screen and remembered as: its name, or its whole file
-/// with `~`, so that `:save` and `--continue` find it again from any folder.
+/// with `~`, so that `:save` and `--continue` find it again from any folder. A file in the
+/// sessions folder is called by its name, however it was given.
 pub fn shown_name(text: &str) -> String {
-    match file_of(text) {
-        Ok(path) if is_path(text) => with_tilde(&path),
-        _ => text.to_string(),
+    match dir() {
+        Ok(dir) => shown_name_in(&dir, text),
+        Err(_) => text.to_string(),
     }
+}
+
+/// `shown_name`, with the sessions in `folder`.
+fn shown_name_in(folder: &Path, text: &str) -> String {
+    let Ok(path) = file_of(text) else {
+        return text.to_string();
+    };
+    if !is_path(text) {
+        return text.to_string();
+    }
+    let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
+    let in_folder = path.parent() == Some(folder.as_path());
+    let name = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .filter(|name| validate_name(name).is_ok());
+    match name {
+        Some(name) if in_folder && path.extension().is_some_and(|ext| ext == "toml") => name,
+        _ => with_tilde(&path),
+    }
+}
+
+/// The file of the session `text` as it is shown: with `~` for the home folder.
+pub fn shown_file(text: &str) -> Option<String> {
+    file_of(text).ok().map(|path| with_tilde(&path))
 }
 
 /// The state kept for `--continue`, in `state_dir`.
@@ -226,6 +252,21 @@ pub fn validate_name(name: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_in_the_sessions_folder_is_called_by_its_name() {
+        let folder = env::temp_dir().join(format!("tilog-shown-{}", std::process::id()));
+        let file = |name: &str| folder.join(name).display().to_string();
+        assert_eq!(shown_name_in(&folder, &file("prod.toml")), "prod");
+        assert_eq!(shown_name_in(&folder, &file("prod")), "prod", ".toml added");
+        assert_eq!(shown_name_in(&folder, "prod"), "prod");
+        let elsewhere = folder.join("ops/prod.toml");
+        assert_eq!(
+            shown_name_in(&folder, &elsewhere.display().to_string()),
+            with_tilde(&elsewhere),
+            "a file elsewhere is called by its path"
+        );
+    }
     use std::env;
 
     fn sample() -> Session {

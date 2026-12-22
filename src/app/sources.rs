@@ -75,10 +75,13 @@ impl App {
     pub fn load_session(&mut self, name: &str) -> Result<()> {
         let session = Session::load(name)?;
         let problems = self.restore(&session);
+        let file = session::shown_file(name).unwrap_or_default();
         let name = &session::shown_name(name);
         self.session_name = Some(name.clone());
         self.mark_saved();
         match problems.first() {
+            // A name says which file it was; a path already is one.
+            None if file != *name => self.info(format!("loaded session {name} ({file})")),
             None => self.info(format!("loaded session {name}")),
             Some(first) => self.error(format!(
                 "loaded {name}, skipped {}: {first}",

@@ -43,9 +43,25 @@ impl InputBox {
         self.cursor = 0;
     }
 
-    /// Applies an editing key. Keys that aren't editing keys are ignored.
+    /// Applies an editing key. Keys that aren't editing keys are ignored. Besides typing and
+    /// the arrows, the keys of a shell: Home/End and Ctrl+A/E move to the ends, Ctrl+U and
+    /// Ctrl+K delete to them, Ctrl+W and Alt+Backspace delete back to the last `/` or space (a
+    /// folder of a path at a time).
     pub fn handle_key(&mut self, key: KeyEvent) {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
         match key.code {
+            KeyCode::Char('a') if ctrl => self.cursor = 0,
+            KeyCode::Char('e') if ctrl => self.cursor = self.chars.len(),
+            KeyCode::Home => self.cursor = 0,
+            KeyCode::End => self.cursor = self.chars.len(),
+            KeyCode::Char('u') if ctrl => {
+                self.chars.drain(..self.cursor);
+                self.cursor = 0;
+            }
+            KeyCode::Char('k') if ctrl => self.chars.truncate(self.cursor),
+            KeyCode::Char('w') if ctrl => self.delete_word(),
+            KeyCode::Backspace if alt => self.delete_word(),
             // A match *guard* (`if ...`): only plain typing, not Ctrl+x or Alt+x shortcuts.
             KeyCode::Char(c)
                 if !key
@@ -67,6 +83,21 @@ impl InputBox {
             _ => {}
         }
     }
+
+    /// Deletes back from the cursor over separators (`/`, spaces), then to the one before:
+    /// `load ~/ops/prod.toml` becomes `load ~/ops/`, then `load ~/`.
+    fn delete_word(&mut self) {
+        let is_separator = |c: char| c == '/' || c.is_whitespace();
+        let mut start = self.cursor;
+        while start > 0 && is_separator(self.chars[start - 1]) {
+            start -= 1;
+        }
+        while start > 0 && !is_separator(self.chars[start - 1]) {
+            start -= 1;
+        }
+        self.chars.drain(start..self.cursor);
+        self.cursor = start;
+    }
 }
 
 #[cfg(test)]
@@ -75,6 +106,32 @@ mod tests {
 
     fn press(input: &mut InputBox, code: KeyCode) {
         input.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+    }
+
+    #[test]
+    fn the_shell_keys_edit_a_path() {
+        let ctrl = |input: &mut InputBox, c: char| {
+            input.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+        };
+        let mut input = InputBox::default();
+        input.set("save ~/.config/tilog/sessions/prod.toml");
+        ctrl(&mut input, 'w');
+        assert_eq!(input.text(), "save ~/.config/tilog/sessions/");
+        ctrl(&mut input, 'w');
+        assert_eq!(input.text(), "save ~/.config/tilog/");
+        input.handle_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::ALT));
+        assert_eq!(input.text(), "save ~/.config/");
+
+        // Ctrl+A to the start, Ctrl+K deletes to the end; Ctrl+E, Ctrl+U clears it all.
+        ctrl(&mut input, 'a');
+        for _ in 0.."save ".len() {
+            press(&mut input, KeyCode::Right);
+        }
+        ctrl(&mut input, 'k');
+        assert_eq!(input.text(), "save ");
+        ctrl(&mut input, 'e');
+        ctrl(&mut input, 'u');
+        assert_eq!((input.text().as_str(), input.cursor()), ("", 0));
     }
 
     #[test]
