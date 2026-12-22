@@ -166,7 +166,7 @@ impl App {
         } else {
             // Without color, paused is reverse video like follow: both are as easy to spot.
             let paused = if self.no_color {
-                Style::new().reversed().not_bold()
+                Style::new().bold().reversed()
             } else {
                 style::PAUSED
             };
