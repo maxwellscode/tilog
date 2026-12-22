@@ -123,8 +123,10 @@ The first public version.
 - The help is in sections (moving, finding, commands, tiles and tabs), and its border says where
   you are and that `Space` / `b` page; the mouse wheel scrolls it.
 - Whatever is selected or stands out (the active tab, the selected row of a list, the frame of
-  the selected tile, FOLLOW / HISTORY) is bold with its own colors from the fixed palette, so it
-  reads well on any terminal theme. PAUSED stays plain yellow, quieter than FOLLOW.
+  the selected tile) is bold with its own colors from the fixed palette, so it reads well on any
+  terminal theme. A tile's `follow` and `history` labels have those colors too, but are lowercase
+  and not bold, so they read a size smaller than its title; `paused` is plain yellow, quieter
+  still.
 - The line between two tiles under the mouse (or being dragged) is blue, so it reads as
   something to grab, not as a selected frame. A scrollbar on that line keeps its own look.
 - The tab bar shows only `tilog`; the version is at the top of `?` and in `tilog --version`.

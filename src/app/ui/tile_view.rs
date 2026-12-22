@@ -150,7 +150,7 @@ impl App {
     /// border that says whether it is the selected tile.
     fn frame_of(&self, tile: &Tile, name: &str, area: Rect, selected: bool) -> Block<'static> {
         // A long name (a path) is cut at the start, where the end is the part that identifies
-        // the file, to leave room for the rest of the title and the FOLLOW label on the right.
+        // the file, to leave room for the rest of the title and the follow label on the right.
         let extras = tile.title("").chars().count().saturating_sub(2);
         let name_room = usize::from(area.width)
             .saturating_sub(2 + 8 + 2 + extras)
@@ -160,17 +160,17 @@ impl App {
         // Whether the view follows the newest line sits in the top right corner, where the eye
         // looks for it: bright when following, plain when paused.
         let mode = if tile.is_history_view() {
-            Span::styled(" HISTORY ", style::HISTORY)
+            Span::styled(" history ", style::HISTORY)
         } else if tile.is_following() {
-            Span::styled(" FOLLOW ", style::FOLLOW)
+            Span::styled(" follow ", style::FOLLOW)
         } else {
-            // Without color, PAUSED is reverse video like FOLLOW: both are as easy to spot.
+            // Without color, paused is reverse video like follow: both are as easy to spot.
             let paused = if self.no_color {
-                Style::new().bold().reversed()
+                Style::new().reversed().not_bold()
             } else {
                 style::PAUSED
             };
-            Span::styled(" PAUSED ", paused)
+            Span::styled(" paused ", paused)
         };
         // Which tile is selected is also shown without color: bold border against a dim one.
         let border = if selected {

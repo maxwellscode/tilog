@@ -2,7 +2,7 @@
 //!
 //! The normal screen is drawn as usual, and every color is taken out afterwards. What colors
 //! carried is kept as far as a monochrome terminal allows: text that was drawn on a colored
-//! background (the FOLLOW label, the marked row, search hits, the selection) becomes reverse
+//! background (the follow label, the marked row, search hits, the selection) becomes reverse
 //! video, and bold stays bold.
 
 use ratatui::buffer::Buffer;

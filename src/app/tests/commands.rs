@@ -439,7 +439,7 @@ fn a_following_box_since_a_marker_says_how_long_ago_it_was() {
         top.contains("since #deploy") && since.starts_with(|c: char| c.is_ascii_digit()),
         "{top}"
     );
-    assert!(top.contains("FOLLOW"), "{top}");
+    assert!(top.contains("follow"), "{top}");
 
     // A closed range has a fixed length: nothing ticks.
     app.run_command_line("marker verify");

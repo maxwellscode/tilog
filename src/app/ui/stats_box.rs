@@ -18,7 +18,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 
 /// The label of a following box, as on a tile.
-const FOLLOW_LABEL: &str = " FOLLOW ";
+const FOLLOW_LABEL: &str = " follow ";
 /// Room in the title for the time since a marker, ` +59m 59s`.
 const SINCE_ROOM: usize = 9;
 /// Rows that are not tiles: the column names.
@@ -109,7 +109,7 @@ impl App {
             .max("tile".len())
             .min(max_inner.saturating_sub(fixed))
             .max(8);
-        // Room for FOLLOW beside the title, kept whether it shows or not, so `f` doesn't
+        // Room for follow beside the title, kept whether it shows or not, so `f` doesn't
         // change the width of the box.
         let inner = (tile_width + fixed).max(title_room + 2 + FOLLOW_LABEL.len());
         let width = u16::try_from(inner)
@@ -187,7 +187,7 @@ impl App {
             " r re-evaluate · f follow · q close "
         };
         let mut block = Block::bordered().title(title);
-        // Following, it says so as a tile does: FOLLOW in the top right corner.
+        // Following, it says so as a tile does: follow in the top right corner.
         if stats_box.following {
             block = block
                 .title_top(Line::from(Span::styled(FOLLOW_LABEL, style::FOLLOW)).right_aligned());
