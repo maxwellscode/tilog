@@ -39,7 +39,8 @@ The first public version.
   it quits, with `tilog --continue` to bring it back.
 - The Sources box (`S` or `:sources`): every source with its lines, rate and state; open, add,
   change the path of (`e`, or `:edit`), close (`d d`) and reorder (`J` / `K`) sources. `:edit`
-  keeps the filters, sizes and clock offset of the source.
+  keeps the filters, sizes and clock offset of the source. A command typed there is about the
+  highlighted source.
 - Short lines with `t` (lines are drawn in full by default): a timestamp shows its time of day,
   Spring Boot and Tomcat lines leave out process id, thread and package, and JSON and logfmt
   lines read as time, level and message. Search and filters always use the full lines. Sessions

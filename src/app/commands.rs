@@ -30,6 +30,9 @@ impl App {
     /// The one place where commands change the app. Because `match` must be exhaustive,
     /// adding a variant to `Command` will not compile until it is handled here.
     pub(super) fn execute(&mut self, cmd: Command) {
+        if cmd.is_about_lines() {
+            self.open_highlighted();
+        }
         match cmd {
             Command::Help => self.open_help(),
             Command::Quit => self.quit = true,
@@ -277,7 +280,9 @@ impl App {
     pub(super) fn close(&mut self) {
         // A focused filter tile just closes. (A guard like `if source.close_focused()` in a
         // `match` arm can't borrow mutably, hence the plain `if let`.)
-        if let Some(source) = self.current_source_mut()
+        // In the sources box, it is the highlighted source that is meant, not a tile behind it.
+        if self.overlays.sources_box().is_none()
+            && let Some(source) = self.current_source_mut()
             && source.close_focused()
         {
             self.info("tile closed");

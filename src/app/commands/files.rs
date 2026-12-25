@@ -63,7 +63,9 @@ impl App {
             .find_map(|(ending, _)| name.strip_suffix(ending))
             .unwrap_or(name);
         let name = name.strip_suffix(".log").unwrap_or(name);
-        let filter = self.target().and_then(|tile| Some(tile.filter()?.label()));
+        // (In the sources box, the tile behind it may be another source's.)
+        let focused = self.target().filter(|_| self.tab == index + 1);
+        let filter = focused.and_then(|tile| Some(tile.filter()?.label()));
         let mut parts: Vec<String> = [Some(name.to_string()), filter]
             .into_iter()
             .flatten()

@@ -28,6 +28,22 @@ impl App {
         self.overlays.close(BoxKind::Sources);
     }
 
+    /// Leaves the sources box, if it is open, for the tab of the highlighted source, as Enter
+    /// does. In another tab than the one behind the box, the log itself is focused: which of its
+    /// tiles was focused last can't be seen from the box.
+    pub(super) fn open_highlighted(&mut self) {
+        let Some(row) = self.overlays.sources_box().map(|open| open.highlighted) else {
+            return;
+        };
+        self.close_sources_box();
+        if self.tab != row + 1
+            && let Some(source) = self.sources.get_mut(row)
+        {
+            source.set_focus(0);
+            self.tab = row + 1;
+        }
+    }
+
     /// Keeps the highlight on a row that exists, after sources came or went.
     pub(super) fn clamp_highlight(&mut self) {
         let last = self.sources.len().saturating_sub(1);

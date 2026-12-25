@@ -110,6 +110,48 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// Is it about the lines of one source: does it show, count, search or save them? Typed in
+    /// the sources box, it opens the highlighted source first. The others name their source,
+    /// are about all of them, or do something to a source that doesn't have to be in view.
+    pub fn is_about_lines(&self) -> bool {
+        match self {
+            Self::Follow { all } | Self::Pause { all } | Self::Filter { all, .. } => !all,
+            Self::Search { pattern, .. } => pattern.is_some(),
+            Self::Copy
+            | Self::Goto(_)
+            | Self::GotoTime(_)
+            | Self::GotoBy(_)
+            | Self::GotoMarker(_)
+            | Self::Sync
+            | Self::Stats(_)
+            | Self::Errors(_)
+            | Self::Markers
+            | Self::Write { .. } => true,
+            Self::Help
+            | Self::Quit
+            | Self::Clear
+            | Self::Close(_)
+            | Self::Group(_)
+            | Self::Reload
+            | Self::Merge(_)
+            | Self::Offset(_)
+            | Self::Add(_)
+            | Self::Edit(_)
+            | Self::Sources
+            | Self::Filters
+            | Self::Overview
+            | Self::Save(_)
+            | Self::Load(_)
+            | Self::New(_)
+            | Self::Rotated(_)
+            | Self::Report { .. }
+            | Self::Marker { .. }
+            | Self::ClearMarker(_) => false,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum ParseError {
     Unknown(String),

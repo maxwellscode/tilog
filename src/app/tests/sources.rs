@@ -801,3 +801,80 @@ fn a_name_too_long_for_its_tile_keeps_the_number_in_front() {
     assert!(text.contains(" offset -1h ─ follow "), "{text}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_command_typed_in_the_sources_box_is_about_the_highlighted_source() {
+    let (dir, paths) = logs("box-commands", 2);
+    // Tab 1 is open with its filter focused, and the box over it highlights the other source,
+    // which has a filter focused too.
+    let in_box = |command: &str| {
+        let mut app = App::new();
+        for path in &paths {
+            app.add_path(path).unwrap();
+        }
+        app.tab = 2;
+        app.run_command_line("filter other");
+        app.tab = 1;
+        app.run_command_line("filter one");
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while app.sources.iter().any(|source| source.total_lines() == 0) {
+            assert!(Instant::now() < deadline, "the lines never arrived");
+            app.pump_sources();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        press(&mut app, 'S');
+        press(&mut app, 'j');
+        press(&mut app, 'a');
+        // (With the space, the menu of commands is not in between.)
+        app.prompt.input.set(&format!("{command} "));
+        key(&mut app, KeyCode::Enter);
+        app
+    };
+    let filters = |app: &App, source: usize| -> Vec<String> {
+        let tiles = app.sources[source].tiles().skip(1);
+        tiles.map(|tile| tile.filter().unwrap().label()).collect()
+    };
+
+    let app = in_box("filter line");
+    assert_eq!((app.tab, app.overlays.top()), (2, None), "it is opened");
+    assert_eq!(filters(&app, 0), ["one"]);
+    assert_eq!(filters(&app, 1), ["other", "line"], "of the log");
+
+    let app = in_box("goto 1");
+    assert_eq!((app.tab, info_text(&app).as_str()), (2, "jumped to line 1"));
+    assert!(app.sources[1].main().jump_mark().is_some());
+
+    let app = in_box("stats");
+    let counted = app.overlays.stats_box().unwrap().scope.clone();
+    assert_eq!(counted.as_deref(), Some(app.sources[1].name()));
+
+    let saved = dir.join("saved.txt");
+    let app = in_box(&format!("write {}", saved.display()));
+    assert_eq!(error_text(&app), "");
+    let text = std::fs::read_to_string(&saved).unwrap();
+    assert_eq!(text, "2026-10-03 08:00:01 line from 1\n");
+
+    // What is done to a source leaves the box open, and the tab behind it.
+    let app = in_box("close");
+    assert_eq!((app.sources.len(), app.tab), (1, 1));
+    assert_eq!(filters(&app, 0), ["one"], "the tile behind the box stays");
+    assert_eq!(app.overlays.top(), Some(BoxKind::Sources));
+    let app = in_box("offset -1h");
+    assert_eq!(app.sources[1].clock_offset_ms(), -3_600_000);
+    assert_eq!((app.tab, app.overlays.top()), (1, Some(BoxKind::Sources)));
+
+    // The name suggested for a file is the source's, without the filter behind the box.
+    let mut app = in_box("offset 0");
+    assert!(
+        app.suggested_file().starts_with("log1-2"),
+        "{}",
+        app.suggested_file()
+    );
+    app.overlays.clear();
+    assert!(
+        app.suggested_file().starts_with("log0-one-"),
+        "{}",
+        app.suggested_file()
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
