@@ -312,6 +312,15 @@ mod tests {
             parse("stats 1d"),
             Ok(Command::Stats(StatsWindow::Last(86_400_000)))
         );
+        // Longer than any log is all of it, and nothing that overflows.
+        for long in [
+            "stats 99999d",
+            "stats 99999999999d",
+            "stats 9999999999999999h",
+        ] {
+            let all = StatsWindow::Last(crate::timestamp::LONGEST_MS);
+            assert_eq!(parse(long), Ok(Command::Stats(all)));
+        }
         assert!(parse("stats 5ms").is_err());
         assert_eq!(
             parse("stats #deploy"),

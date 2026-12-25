@@ -292,7 +292,8 @@ pub fn row_prefix_len(width: usize) -> usize {
     width + 3 // the label column, a space, the bar, a space
 }
 
-/// Parses a clock offset such as `+2h`, `-30m`, `+90s`, `+500ms` or `0` into milliseconds.
+/// Parses a clock offset such as `+2h`, `-30m`, `+90s`, `+500ms` or `0` into milliseconds. More
+/// than a hundred years is refused.
 pub fn parse_offset(text: &str) -> Result<i64> {
     let text = text.trim();
     if text == "0" {
@@ -317,7 +318,10 @@ pub fn parse_offset(text: &str) -> Result<i64> {
         "h" => 3_600_000,
         _ => bail!("an offset looks like +2h, -30m, +90s or +500ms"),
     };
-    Ok(sign * amount * unit_ms)
+    match amount.checked_mul(unit_ms) {
+        Some(ms) if ms <= timestamp::LONGEST_MS => Ok(sign * ms),
+        _ => bail!("an offset is at most a hundred years"),
+    }
 }
 
 /// An offset as text, the inverse of `parse_offset` for display: `+2h`, `-30m`, `0`.
@@ -616,6 +620,11 @@ mod tests {
         for bad in ["", "2", "+h", "1x", "abc", "+1.5h"] {
             assert!(parse_offset(bad).is_err(), "{bad:?} should be rejected");
         }
+        // Too long to add to a time, or even to count in milliseconds.
+        for long in ["+876001h", "9999999999999999h", "-9223372036854775807ms"] {
+            assert!(parse_offset(long).is_err(), "{long:?} should be rejected");
+        }
+        assert_eq!(parse_offset("-876000h").unwrap(), -timestamp::LONGEST_MS);
         for ms in [0, 7_200_000, -1_800_000, 90_000, 500, -3_600_000] {
             assert_eq!(parse_offset(&describe_offset(ms)).unwrap(), ms);
         }

@@ -7,7 +7,8 @@
 //! the log, whatever was wrapped.
 
 use super::frozen::Bounded;
-use super::{Tile, TileMut, TileRef, printable};
+use super::{Tile, TileMut, TileRef};
+use crate::line::printable;
 use crate::lines::Lines;
 use crate::short;
 

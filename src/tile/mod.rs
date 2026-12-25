@@ -38,6 +38,7 @@ use anyhow::Result;
 use crate::filter::Filter;
 use crate::filter_view::FilterView;
 use crate::group::GroupRule;
+use crate::line::printable;
 use crate::lines::Lines;
 use crate::log::Log;
 use crate::stream_filter::StreamFilterView;
@@ -250,17 +251,4 @@ impl TileRef<'_> {
         let rows = self.bounded().range(from_seq, count.min(MAX_COPY_ROWS));
         self.in_view(rows.iter().map(|row| printable(row)).collect())
     }
-}
-
-/// Makes a log line safe to draw. Tabs (stack traces) become spaces, and other control
-/// characters, such as the ESC of color codes, would garble the terminal, so they are shown
-/// as `·`.
-fn printable(line: &str) -> String {
-    line.chars()
-        .map(|c| match c {
-            '\t' => "    ".to_string(),
-            c if c.is_control() => "·".to_string(),
-            c => c.to_string(),
-        })
-        .collect()
 }

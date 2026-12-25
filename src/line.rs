@@ -228,6 +228,21 @@ pub fn strip_escapes(text: &[u8]) -> Cow<'_, [u8]> {
     Cow::Owned(out)
 }
 
+/// A log line made safe for a terminal, on the screen and in a report. Tabs (stack traces) become
+/// spaces, and other control characters, which would garble the terminal or steer it, are shown
+/// as `·`.
+pub fn printable(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    for c in line.chars() {
+        match c {
+            '\t' => out.push_str("    "),
+            c if c.is_control() => out.push('·'),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,6 +328,16 @@ mod tests {
         assert_eq!(strip(b"lone \x1b"), "lone ");
         // Text without escapes is not copied.
         assert!(matches!(strip_escapes(b"plain text"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn a_printable_line_has_no_control_characters() {
+        assert_eq!(printable("\tat a.B\r"), "    at a.B·");
+        assert_eq!(
+            printable("bell\u{7} back\u{8} csi\u{9b}31m"),
+            "bell· back· csi·31m"
+        );
+        assert_eq!(printable("größe 日本"), "größe 日本");
     }
 
     #[test]

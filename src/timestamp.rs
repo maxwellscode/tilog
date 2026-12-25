@@ -25,6 +25,10 @@ use regex::Regex;
 /// time the line was written.
 const SEARCH_CHARS: usize = 100;
 
+/// The longest duration taken from the user or a session, in milliseconds: a hundred years, more
+/// than any log covers, and far from where sums of times would overflow.
+pub const LONGEST_MS: i64 = 100 * 365 * 86_400_000;
+
 struct Formats {
     iso: Regex,
     tomcat: Regex,

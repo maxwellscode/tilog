@@ -21,6 +21,7 @@ use crate::session::{FilterTile, SourceState};
 use crate::spec::SourceSpec;
 use crate::split::Split;
 use crate::tile::{Tile, TileMut, TileRef, Window};
+use crate::timestamp::LONGEST_MS;
 
 /// Maximum number of lines a source keeps in memory.
 const MAX_LINES: usize = 10_000;
@@ -242,7 +243,7 @@ impl Source {
     pub fn from_state(state: &SourceState) -> Result<Self> {
         let mut source = Self::open_with(&state.path, state.name.as_deref(), state.rotated)?;
         source.group = GroupRule::parse(&state.group)?;
-        source.clock_offset_ms = state.offset_ms;
+        source.clock_offset_ms = state.offset_ms.clamp(-LONGEST_MS, LONGEST_MS);
         for tile in &state.filters {
             source.push_filter(Filter::from_specs(&tile.chain)?)?;
         }
@@ -621,6 +622,14 @@ mod tests {
             "SEVERE + b",
             "lowercase ignores case anyway: no (i)"
         );
+
+        // An offset that no `:offset` would take, from a session edited by hand.
+        let odd = SourceState {
+            offset_ms: i64::MIN,
+            ..state
+        };
+        let odd = Source::from_state(&odd).unwrap();
+        assert_eq!(odd.clock_offset_ms(), -LONGEST_MS);
 
         assert_eq!(source.close_filters(), 2);
         assert_eq!((source.tiles().len(), source.focus()), (1, 0));

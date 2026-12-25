@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use crate::timestamp::LONGEST_MS;
 use crate::when::When;
 
 /// The lines `:stats` counts.
@@ -128,6 +129,7 @@ pub(super) fn between(word: &str) -> Option<Between> {
 
 /// The window of `:stats 30m`: a positive amount and a unit, written short or long (`90s`,
 /// `30min`, `2h`, `1day`). No sign: it always reaches back from the newest line.
+/// More than a hundred years is a hundred years, which is all of any log.
 pub fn stats_window(text: &str) -> Option<i64> {
     let digits = text.find(|c: char| !c.is_ascii_digit())?;
     let (amount, unit) = text.split_at(digits);
@@ -139,5 +141,5 @@ pub fn stats_window(text: &str) -> Option<i64> {
         _ => return None,
     };
     let amount: i64 = amount.parse().ok().filter(|&n| n > 0)?;
-    amount.checked_mul(unit_ms)
+    Some(amount.saturating_mul(unit_ms).min(LONGEST_MS))
 }

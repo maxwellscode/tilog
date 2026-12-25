@@ -4,9 +4,10 @@
 use std::ops::Range;
 
 use crate::group::GroupRule;
+use crate::line::printable;
 use crate::lines::Lines;
 
-use super::{MAX_COPY_ROWS, TileRef, printable};
+use super::{MAX_COPY_ROWS, TileRef};
 
 /// Rows read per step while looking for where an entry starts or ends.
 const CHUNK: usize = 256;

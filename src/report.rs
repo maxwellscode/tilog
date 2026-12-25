@@ -21,7 +21,7 @@ use crate::cli::ReportArgs;
 use crate::command::stats_window;
 use crate::config;
 use crate::kinds::{ErrorSummary, Stamp, Tally, is_detail, stamp_of};
-use crate::line::CappedLine;
+use crate::line::{CappedLine, printable};
 use crate::number::{count, thousands};
 use crate::severity::{self, Level};
 use crate::spec::{self, SourceSpec};
@@ -181,10 +181,10 @@ impl Collector {
 }
 
 impl Report {
-    /// The report as text, for the terminal or a file.
+    /// The report as text, for the terminal or a file, without control characters from the log.
     pub fn text(&self) -> String {
         let stamp = |stamp: &Stamp| format!("{} {}", stamp.date, stamp.clock).trim().to_string();
-        let mut out = format!("tilog report · {}\n", self.what);
+        let mut out = format!("tilog report · {}\n", printable(&self.what));
         match (&self.first, &self.last) {
             (Some(first), Some(last)) => {
                 out += &format!("{} to {}\n", stamp(first), stamp(last));
@@ -211,7 +211,7 @@ impl Report {
                     thousands(kind.count),
                     stamp(&kind.first),
                     stamp(&kind.last),
-                    kind.message.clone(),
+                    printable(&kind.message),
                 ]
             })
             .collect();
@@ -457,6 +457,14 @@ mod tests {
                  2  2026-12-14 08:16:51  2026-12-20 05:02:13  PaymentService: Payment failed for order # · java.net.SocketTimeoutException: Read timed out\n    \
                  1  2026-12-21 06:00:00  2026-12-21 06:00:00  db: pool exhausted after #\n"
         );
+    }
+
+    #[test]
+    fn a_report_passes_no_control_characters_to_the_terminal() {
+        let line = "2026-12-14 08:00:00 ERROR bell\u{7} back\u{8} csi\u{9b}31m cr\rover";
+        let text = report_of(&[line], Span::default()).text();
+        assert!(text.contains("bell· back· csi·"), "{text}");
+        assert!(!text.contains(|c: char| c.is_control() && c != '\n'));
     }
 
     #[test]
