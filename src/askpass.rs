@@ -12,8 +12,10 @@
 //! ```
 //!
 //! The socket lives in a directory only the user can enter, and every request carries a random
-//! token. A password is kept in memory only, so that a reconnect need not ask again.
+//! token. A password is kept in memory only, so that a reconnect need not ask again, and only
+//! for the question it was typed for: behind a jump host, each host gets its own.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -105,8 +107,23 @@ impl fmt::Debug for Ask {
     }
 }
 
-/// The last password typed for a source, kept in memory so that a reconnect need not ask again.
-pub type Remembered = Arc<Mutex<Option<String>>>;
+/// The passwords typed for a source, by the question each one answered, kept in memory so that a
+/// reconnect need not ask again.
+pub type Remembered = Arc<Mutex<HashMap<String, String>>>;
+
+/// May the answer to `prompt` be given again by itself, to the same question of a later login?
+/// Only a password that says whose it is (`deploy@web1's password:`, `Enter passphrase for key
+/// '...':`). A bare `Password:` may come from the jump host or from the host behind it, and a
+/// one-time code is no good a second time.
+fn may_remember(prompt: &str) -> bool {
+    let prompt = prompt.to_lowercase();
+    let says_whose = prompt.contains('@') || prompt.contains("for key");
+    let password = prompt.contains("passw") || prompt.contains("passphrase");
+    let one_time = ["one-time", "one time", "otp", "code"]
+        .iter()
+        .any(|word| prompt.contains(word));
+    says_whose && password && !one_time
+}
 
 /// Listens for the questions of one run of `ssh`.
 pub struct Server {
@@ -121,8 +138,8 @@ pub struct Server {
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 impl Server {
-    /// Starts listening. Questions arrive as `TailMsg::Ask` on `tx`. `remembered` answers the
-    /// first password question of this run by itself, if a password was typed before.
+    /// Starts listening. Questions arrive as `TailMsg::Ask` on `tx`. `remembered` answers a
+    /// question that was answered in an earlier run by itself, once.
     pub fn start(tx: ScreenSender<TailMsg>, remembered: Remembered) -> io::Result<Self> {
         let dir = std::env::temp_dir().join(format!(
             "tilog-ask-{}-{}",
@@ -219,11 +236,12 @@ fn serve(
     stop: &AtomicBool,
     gave_up: &AtomicBool,
 ) {
-    let mut remembered_used = false;
+    // The questions answered from memory in this run.
+    let mut from_memory = HashSet::new();
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
-                let answered = handle(stream, token, tx, remembered, &mut remembered_used, stop);
+                let answered = handle(stream, token, tx, remembered, &mut from_memory, stop);
                 if matches!(answered, Ok(false)) {
                     gave_up.store(true, Ordering::SeqCst);
                 }
@@ -243,7 +261,7 @@ fn handle(
     token: &str,
     tx: &ScreenSender<TailMsg>,
     remembered: &Remembered,
-    remembered_used: &mut bool,
+    from_memory: &mut HashSet<String>,
     stop: &AtomicBool,
 ) -> io::Result<bool> {
     stream.set_nonblocking(false)?;
@@ -273,13 +291,16 @@ fn handle(
         return write_reply(&stream, Some(String::new())).map(|()| true);
     }
 
-    // The first password question of a run is answered with the last password typed, if any:
-    // a dropped connection reconnects by itself. If that was wrong, `ssh` asks again, and then
-    // the user is asked.
-    if kind == Kind::Secret && !*remembered_used {
-        *remembered_used = true;
-        let known = remembered.lock().ok().and_then(|held| held.clone());
+    // A question that was answered before gets the same answer, once: a dropped connection
+    // reconnects by itself. If that was wrong, `ssh` asks again, and then the user is asked.
+    let keep = kind == Kind::Secret && may_remember(&prompt);
+    if keep && !from_memory.contains(&prompt) {
+        let known = remembered
+            .lock()
+            .ok()
+            .and_then(|held| held.get(&prompt).cloned());
         if let Some(password) = known {
+            from_memory.insert(prompt);
             return write_reply(&stream, Some(password)).map(|()| true);
         }
     }
@@ -287,7 +308,7 @@ fn handle(
     let (reply, answers) = mpsc::sync_channel(1);
     if tx
         .send(TailMsg::Ask(Ask {
-            prompt,
+            prompt: prompt.clone(),
             kind,
             reply,
         }))
@@ -308,11 +329,11 @@ fn handle(
             Err(RecvTimeoutError::Timeout) => {}
         }
     };
-    if kind == Kind::Secret
+    if keep
         && let Some(password) = &answer
         && let Ok(mut held) = remembered.lock()
     {
-        *held = Some(password.clone());
+        held.insert(prompt, password.clone());
     }
     let answered = answer.is_some();
     write_reply(&stream, answer).map(|()| answered)
@@ -415,8 +436,8 @@ mod tests {
             Some("hunter 2\twith tab")
         );
         assert_eq!(
-            remembered.lock().unwrap().as_deref(),
-            Some("hunter 2\twith tab")
+            remembered.lock().unwrap()["deploy@web1's password: "],
+            "hunter 2\twith tab"
         );
     }
 
@@ -444,7 +465,7 @@ mod tests {
         drop(next_ask(&rx)); // the tile was closed
         assert_eq!(helper.join().unwrap().unwrap(), None);
         assert!(
-            remembered.lock().unwrap().is_none(),
+            remembered.lock().unwrap().is_empty(),
             "nothing was typed, nothing is kept"
         );
     }
@@ -452,19 +473,69 @@ mod tests {
     #[test]
     fn a_remembered_password_answers_once_then_the_user_is_asked_again() {
         let (server, rx, remembered) = server();
-        *remembered.lock().unwrap() = Some("old".to_string());
+        let prompt = "me@web1's password: ";
+        remembered
+            .lock()
+            .unwrap()
+            .insert(prompt.to_string(), "old".to_string());
 
         // The first question is answered from memory, without bothering the screen.
-        let helper = client(&server, Kind::Secret, "password: ");
+        let helper = client(&server, Kind::Secret, prompt);
         assert_eq!(helper.join().unwrap().unwrap().as_deref(), Some("old"));
         assert!(!server.gave_up());
         assert!(rx.try_recv().is_err());
 
         // `ssh` asks again (it was wrong): now the user is asked, and the new one is kept.
-        let helper = client(&server, Kind::Secret, "password: ");
+        let helper = client(&server, Kind::Secret, prompt);
         next_ask(&rx).answer(Some("new".into()));
         assert_eq!(helper.join().unwrap().unwrap().as_deref(), Some("new"));
-        assert_eq!(remembered.lock().unwrap().as_deref(), Some("new"));
+        assert_eq!(remembered.lock().unwrap()[prompt], "new");
+    }
+
+    #[test]
+    fn behind_a_jump_host_each_host_gets_its_own_password() {
+        let remembered = Remembered::default();
+        let hosts = [
+            ("me@bastion's password: ", "bastion-pw"),
+            ("me@prod's password: ", "prod-pw"),
+        ];
+        let start = || {
+            let (tx, rx) = crate::wake::channel(8);
+            (Server::start(tx, remembered.clone()).unwrap(), rx)
+        };
+        // The first login: both are typed.
+        let (server, rx) = start();
+        for (prompt, password) in hosts {
+            let helper = client(&server, Kind::Secret, prompt);
+            next_ask(&rx).answer(Some(password.into()));
+            helper.join().unwrap().unwrap();
+        }
+        // The reconnect: neither is asked, and neither host sees the password of the other.
+        let (server, rx) = start();
+        for (prompt, password) in hosts {
+            let helper = client(&server, Kind::Secret, prompt);
+            assert_eq!(helper.join().unwrap().unwrap().as_deref(), Some(password));
+        }
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn only_a_password_that_says_whose_it_is_is_remembered() {
+        for prompt in [
+            "me@web1's password: ",
+            "(me@web1) Password: ",
+            "(me@web1) Passwort: ",
+            "Enter passphrase for key '/home/me/.ssh/id_ed25519': ",
+        ] {
+            assert!(may_remember(prompt), "{prompt}");
+        }
+        for prompt in [
+            "Password: ", // which host asks?
+            "(me@web1) Verification code: ",
+            "(me@web1) One-time password (OATH) for `me': ",
+        ] {
+            assert!(!may_remember(prompt), "{prompt}");
+        }
     }
 
     #[test]
