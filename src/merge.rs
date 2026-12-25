@@ -24,6 +24,10 @@ const MIN_HOLD: Duration = Duration::from_millis(500);
 /// No line is held back longer than this, whatever the sources do.
 const MAX_HOLD: Duration = Duration::from_secs(3);
 
+/// The most memory the waiting lines may take. Beyond it the oldest are shown early: a flood of
+/// lines must not fill the memory while it waits for a source that is behind.
+const MAX_PENDING_BYTES: usize = 32 * 1024 * 1024;
+
 /// Longest source label shown in front of each line.
 const MAX_LABEL: usize = 16;
 
@@ -49,11 +53,18 @@ struct Pending {
     arrived: Instant,
 }
 
+impl Pending {
+    fn bytes(&self) -> usize {
+        self.text.len() + size_of::<Self>()
+    }
+}
+
 pub struct Merger {
     members: Vec<Member>,
     pending: Vec<Pending>,
     next_seq: u64,
-    /// The current time, for guessing the year of syslog lines.
+    /// The current time, for guessing the year of syslog lines. Kept up to date by `set_now`: a
+    /// timeline may be open over New Year.
     now_ms: i64,
 }
 
@@ -97,6 +108,11 @@ impl Merger {
         }
         let rows = merger.drain_sorted(|_| true);
         (merger, rows)
+    }
+
+    /// What time it is, for the lines fed from now on.
+    pub fn set_now(&mut self, now_ms: i64) {
+        self.now_ms = now_ms;
     }
 
     pub fn label(&self, member: usize) -> &str {
@@ -174,19 +190,41 @@ impl Merger {
             .filter_map(|m| m.last_key)
             .min();
 
-        self.drain_sorted(|line| {
+        let mut rows = self.drain_sorted(|line| {
             let age = now.saturating_duration_since(line.arrived);
             let turn_has_come = watermark.is_none_or(|mark| line.key <= mark);
             (age >= MIN_HOLD && turn_has_come) || age >= MAX_HOLD
-        })
+        });
+        rows.extend(self.release_overflow(MAX_PENDING_BYTES));
+        rows
+    }
+
+    /// If more than `most` bytes are waiting, the oldest lines, down to half of it (so that this
+    /// is not needed again at once).
+    fn release_overflow(&mut self, most: usize) -> Vec<(usize, String)> {
+        let mut waiting: usize = self.pending.iter().map(Pending::bytes).sum();
+        if waiting <= most {
+            return Vec::new();
+        }
+        self.pending
+            .sort_unstable_by_key(|line| (line.key, line.seq));
+        let early = self.pending.iter().take_while(|line| {
+            let over = waiting > most / 2;
+            waiting -= line.bytes().min(waiting);
+            over
+        });
+        let count = early.count();
+        self.pending
+            .drain(..count)
+            .map(|line| (line.member, line.text))
+            .collect()
     }
 
     /// Removes the pending lines that satisfy `ready`, and returns them in time order.
     fn drain_sorted(&mut self, ready: impl Fn(&Pending) -> bool) -> Vec<(usize, String)> {
-        let (mut out, keep): (Vec<Pending>, Vec<Pending>) = std::mem::take(&mut self.pending)
-            .into_iter()
-            .partition(|line| ready(line));
-        self.pending = keep;
+        // Taken out in place: a flood of lines would otherwise have the whole list copied to a
+        // new one each time.
+        let mut out: Vec<Pending> = self.pending.extract_if(.., |line| ready(line)).collect();
         out.sort_by_key(|line| (line.key, line.seq));
         out.into_iter()
             .map(|line| (line.member, line.text))
@@ -298,6 +336,7 @@ pub fn describe_offset(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::timestamp::{now_ms, parse};
 
     fn init(id: u64, label: &str, lines: &[&str]) -> MemberInit {
         MemberInit {
@@ -310,6 +349,47 @@ mod tests {
 
     fn texts(rows: &[(usize, String)]) -> Vec<&str> {
         rows.iter().map(|(_, text)| text.as_str()).collect()
+    }
+
+    #[test]
+    fn a_timeline_open_over_new_year_goes_on_in_the_new_year() {
+        let start = Instant::now();
+        let (mut merger, _) = Merger::start(vec![init(1, "web", &[]), init(2, "db", &[])]);
+        let at = |text: &str| parse(text, now_ms()).unwrap();
+        // Lines without a year, as syslog and journalctl write them.
+        merger.set_now(at("2026-12-31 23:59:59"));
+        merger.feed(1, "Dec 31 23:59:58 web: old", start);
+        merger.set_now(at("2027-01-01 00:00:01"));
+        merger.feed(2, "Jan  1 00:00:00 db: new", start);
+        merger.feed(1, "Dec 31 23:59:59 web: late", start);
+        let rows = merger.release(start + MAX_HOLD);
+        assert_eq!(
+            texts(&rows),
+            [
+                "Dec 31 23:59:58 web: old",
+                "Dec 31 23:59:59 web: late",
+                "Jan  1 00:00:00 db: new"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_flood_does_not_wait_beyond_the_memory_it_may_take() {
+        let start = Instant::now();
+        let (mut merger, _) = Merger::start(vec![init(1, "web", &[]), init(2, "db", &[])]);
+        let long = "x".repeat(1000);
+        for second in 0..60 {
+            merger.feed(1, &format!("2026-10-03 08:00:{second:02} {long}"), start);
+        }
+        assert!(merger.release_overflow(100_000).is_empty(), "it fits");
+        // Too much: the oldest go, in order, until half of it is left.
+        let early = merger.release_overflow(50_000);
+        assert!((30..45).contains(&early.len()), "{}", early.len());
+        assert!(texts(&early)[0].starts_with("2026-10-03 08:00:00"));
+        assert_eq!(early.len() + merger.pending.len(), 60);
+        assert!(early.is_sorted_by_key(|(_, text)| text.clone()));
+        let next = &merger.release(start + MAX_HOLD)[0].1;
+        assert!(next > &early.last().unwrap().1, "and the rest follows");
     }
 
     #[test]

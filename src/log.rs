@@ -272,6 +272,7 @@ impl Log {
     pub fn merge_in(&mut self, id: u64, lines: &[String]) {
         if let Feed::Merge { merger, .. } = &mut self.feed {
             let now = Instant::now();
+            merger.set_now(timestamp::now_ms());
             for line in lines {
                 merger.feed(id, line, now);
             }
