@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::{App, Areas, NO_SOURCE};
 use crate::background::{AT_ONCE, Background, Progress, Stop};
-use crate::command::{Command, StatsWindow};
+use crate::command::StatsWindow;
 use crate::filter::FilterSpec;
 use crate::kinds::{ErrorSummary, filter_text};
 use crate::source::Source;
@@ -295,11 +295,12 @@ impl App {
             .filter_map(|id| self.sources.iter().position(|source| source.id() == *id))
             .collect();
         match indices[..] {
-            _ if !overview => self.execute(Command::Filter { spec, all: false }),
+            // The errors of the whole log were counted, so it is searched, whatever tile is focused.
+            _ if !overview => self.filter_here(&spec, Source::open_root_filter),
             [] => self.error(NO_SOURCE),
             [index] => {
                 self.selected = index;
-                self.execute(Command::Filter { spec, all: false });
+                self.filter_here(&spec, Source::open_root_filter);
             }
             _ => self.filter_on(&indices, &spec),
         }

@@ -372,6 +372,18 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
         .collect();
     assert_eq!(filters, ["db: pool exhausted after"]);
 
+    // The box counts the whole log, so its filter does too, even when a tile that hides the
+    // error is focused.
+    app.run_command_line("filter all good");
+    // That one narrowed down the focused tile: nothing is in both.
+    assert_eq!(app.sources[0].focus(), 2);
+    key(&mut app, KeyCode::Char('E'));
+    key(&mut app, KeyCode::Char('j'));
+    key(&mut app, KeyCode::Enter);
+    let last = app.sources[0].tiles().last().unwrap();
+    let filter = last.filter().expect("a filter tile");
+    assert_eq!(filter.label(), "db: pool exhausted after");
+
     // A window: only the last 3 minutes.
     app.run_command_line("errors 3m");
     let open = app.overlays.errors_box().unwrap();

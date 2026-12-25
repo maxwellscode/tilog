@@ -9,6 +9,7 @@ use crate::filter::FilterSpec;
 use crate::glob;
 use crate::group::GroupRule;
 use crate::highlight::Highlight;
+use crate::source::Source;
 use crate::tile::Find;
 
 pub(super) mod files;
@@ -90,27 +91,7 @@ impl App {
             Command::GotoBy(ms) => self.goto_by(ms),
             Command::Clear => self.clear(),
             Command::Filter { spec, all: true } => self.filter_everywhere(&spec),
-            Command::Filter { spec, all: false } => {
-                // Filters live in a source's tab. From the overview, go to the selected
-                // source first, then filter there.
-                if self.tab == 0 {
-                    if self.selected >= self.sources.len() {
-                        self.error(NO_SOURCE);
-                        return;
-                    }
-                    self.open_selected();
-                }
-                let Some(source) = self.current_source_mut() else {
-                    return;
-                };
-                let result = source.open_filter(&spec);
-                match result {
-                    Ok(()) => {
-                        self.info("opened a filter tile (Tab switches tiles, :close closes it)")
-                    }
-                    Err(err) => self.error(format!("{err:#}")),
-                }
-            }
+            Command::Filter { spec, all: false } => self.filter_here(&spec, Source::open_filter),
             Command::Close(None) => self.close(),
             Command::Close(Some(word)) if word == "filters" => self.close_filters(),
             Command::Close(Some(word)) => match self.source_index(&word) {
@@ -213,6 +194,31 @@ impl App {
             .filter(|&index| !self.sources[index].is_merged())
             .collect();
         self.filter_on(&indices, spec);
+    }
+
+    /// Opens a filter tile in the tab's source with `open`: `Source::open_filter` narrows down
+    /// what the focused tile shows, `Source::open_root_filter` looks in the whole log.
+    ///
+    /// Filters live in a source's tab. From the overview, it goes to the selected source first.
+    pub(super) fn filter_here(
+        &mut self,
+        spec: &FilterSpec,
+        open: fn(&mut Source, &FilterSpec) -> anyhow::Result<()>,
+    ) {
+        if self.tab == 0 {
+            if self.selected >= self.sources.len() {
+                self.error(NO_SOURCE);
+                return;
+            }
+            self.open_selected();
+        }
+        let Some(source) = self.current_source_mut() else {
+            return;
+        };
+        match open(source, spec) {
+            Ok(()) => self.info("opened a filter tile (Tab switches tiles, :close closes it)"),
+            Err(err) => self.error(format!("{err:#}")),
+        }
     }
 
     /// A filter tile on each of the sources at `indices`, staying on the overview.

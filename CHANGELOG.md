@@ -77,7 +77,7 @@ The first public version.
   kind, the most frequent first, with how many and the first and last time. Ids, counts and
   other words with a digit are read as `#`, so `Payment failed for order 10501` and `...10502`
   are one kind; the exception under an entry is part of its kind. Same windows as `:stats`;
-  Enter opens a filter tile for the kind.
+  Enter opens a filter tile for the kind, on the whole log whichever tile is focused.
 - `tilog --report SOURCE`: a summary of the whole log, for the weekly review: its lines,
   warnings and errors by kind (as `E` groups them), with their first and last time. It reads
   the log once and keeps only counts, so a log of any size is read to the end. `--rotated 7`
