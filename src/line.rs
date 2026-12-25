@@ -134,7 +134,7 @@ impl CappedLine {
 
 /// Waits until `input` has something to read, or has ended, for at most `wait`. `false` if it
 /// stayed quiet.
-fn has_news_within(input: &impl AsFd, wait: Duration) -> bool {
+pub fn has_news_within(input: &impl AsFd, wait: Duration) -> bool {
     use std::os::fd::AsRawFd;
     let mut poll = libc::pollfd {
         fd: input.as_fd().as_raw_fd(),

@@ -16,6 +16,8 @@
 
 use anyhow::{Result, bail};
 
+use crate::overlap::Resends;
+
 mod argv;
 mod shell;
 
@@ -420,14 +422,14 @@ impl CommandSpec {
         )
     }
 
-    /// Whether a restart replays what was missed (`--since`, see `argv`), so that its first
-    /// lines may repeat what was already shown. A command on another host starts over when the
-    /// connection drops: `journalctl -n 1000 -f` sends its last lines again.
-    pub fn replays_since(&self) -> bool {
-        matches!(
-            self.kind,
-            Kind::Docker { .. } | Kind::Kube { .. } | Kind::Remote { .. }
-        )
+    /// What a restart sends of what was already shown (see `argv`). A command on another host
+    /// starts over when the connection drops: `journalctl -n 1000 -f` sends its last lines again.
+    pub fn resends(&self) -> Resends {
+        match self.kind {
+            Kind::Ssh { .. } | Kind::Rotated { .. } => Resends::LastLines,
+            Kind::Docker { .. } | Kind::Kube { .. } | Kind::Remote { .. } => Resends::Missed,
+            Kind::Raw { .. } | Kind::Compressed { .. } => Resends::Nothing,
+        }
     }
 
     pub fn restart(&self) -> Restart {
@@ -690,13 +692,13 @@ mod tests {
         assert!(remote.starts_with("sh -c '"), "{remote}");
         assert!(
             remote.ends_with(
-                r#"tail -n 1000 -F '\''/var/log/my app.log'\'' & p=$!; cat >/dev/null; kill $p'"#
+                r#"tail -n 1000 -F '\''/var/log/my app.log'\'' & p=$!; (cat <&3; kill $p 2>/dev/null) >/dev/null 2>&1 & { wait $p; } 2>/dev/null'"#
             ),
             "{remote}"
         );
-        // After a reconnect it continues from now instead of repeating 1000 lines.
+        // After a reconnect it sends them again, so what was written meanwhile is among them.
         let again = command("ssh:prod-1:/x").argv(1000, Some(Duration::from_secs(5)));
-        assert!(again.last().unwrap().contains("tail -n 0 -F"));
+        assert!(again.last().unwrap().contains("tail -n 1000 -F"));
     }
 
     #[test]
@@ -712,9 +714,11 @@ mod tests {
         assert!(!command("kube:p").merges_stderr());
         assert!(command("ssh:h:/p").keeps_stdin_open());
         assert!(!command("docker:api").keeps_stdin_open());
-        assert!(command("docker:api").replays_since() && command("kube:p").replays_since());
-        assert!(command("ssh:h:kube:p").replays_since());
-        assert!(!command("ssh:h:/p").replays_since() && !command("cmd:true").replays_since());
+        for since in ["docker:api", "kube:p", "ssh:h:kube:p"] {
+            assert_eq!(command(since).resends(), Resends::Missed);
+        }
+        assert_eq!(command("ssh:h:/p").resends(), Resends::LastLines);
+        assert_eq!(command("cmd:true").resends(), Resends::Nothing);
         assert_eq!(command("ssh:h:/p").restart(), Restart::Always);
         assert_eq!(command("cmd:true").restart(), Restart::OnFailure);
     }
@@ -979,7 +983,7 @@ b
         let spec = command("ssh:pi:cmd:journalctl -n 100 -f | cat; echo 'it is' $((1+1))");
         assert_eq!(spec.name(), "pi:journalctl");
         assert_eq!(spec.ssh_host(), Some("pi"));
-        assert!(spec.keeps_stdin_open() && spec.replays_since());
+        assert!(spec.keeps_stdin_open() && spec.resends() == Resends::Missed);
         // Finished is finished, as for a local command; a dropped connection is a failure.
         assert_eq!(spec.restart(), Restart::OnFailure);
         assert_eq!(spec.read_all_argv(0, true), None, "it may never end");
@@ -1039,6 +1043,22 @@ b
             }
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_remote_tail_that_ends_ends_the_connection() {
+        // Killed on the host (out of memory, a cleanup job): the shell must not stay, or the tile
+        // would say it follows while nothing comes. `run_remote` holds the connection open and
+        // waits for the shell; the stand-in for `tail` ends at once.
+        for (spec, lines) in [("ssh:web1:/x/app.log", "7"), ("ssh:web1:/x/it's.log", "9")] {
+            let spec = command(spec);
+            let path = spec.describe()["ssh:web1:".len()..].to_string();
+            let remote = spec.argv(lines.parse().unwrap(), None).pop().unwrap();
+            assert_eq!(
+                run_remote(&remote, "tail")[1..], // after the mark of a missing file
+                ["-n", lines, "-F", &path]
+            );
+        }
     }
 
     #[test]

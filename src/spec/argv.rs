@@ -15,8 +15,8 @@ impl CommandSpec {
     ///
     /// The first start asks for the last `initial_lines` lines. A *restart* passes `since`, how
     /// long the connection was gone, so docker and kubectl replay only what was missed (plus a
-    /// small margin, so none are lost; the repeats are left out by `overlap`). ssh and plain
-    /// commands can't do that, so after a restart they continue from now and the gap stays a gap.
+    /// small margin, so none are lost). `tail` knows no times, so it sends the last
+    /// `initial_lines` lines again. The repeats are left out by `overlap`.
     #[cfg(test)]
     pub fn argv(&self, initial_lines: usize, since: Option<Duration>) -> Vec<String> {
         self.argv_with(initial_lines, since, false)
@@ -33,8 +33,7 @@ impl CommandSpec {
         let words = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         match &self.kind {
             Kind::Ssh { host, path } => {
-                let lines = if since.is_some() { 0 } else { initial_lines };
-                ssh_argv(host, asking, remote_tail_command(path, lines))
+                ssh_argv(host, asking, remote_tail_command(path, initial_lines))
             }
             Kind::Remote { host, inner } => {
                 // The same command as on this machine, run there, replaying only what was missed
@@ -79,14 +78,14 @@ impl CommandSpec {
             Kind::Compressed { host, path, tool } => {
                 compressed_argv(host.as_deref(), path, tool, asking)
             }
-            // After a reconnect, only what is new: the older files were read the first time.
+            // After a reconnect only the log itself: the older files were read the first time.
             Kind::Rotated {
                 host: Some(host),
                 path,
                 older,
             } => {
                 let command = match since {
-                    Some(_) => remote_tail_command(path, 0),
+                    Some(_) => remote_tail_command(path, initial_lines),
                     None => remote_rotated_command(path, *older, initial_lines),
                 };
                 ssh_argv(host, asking, command)
@@ -96,7 +95,7 @@ impl CommandSpec {
                 path,
                 older,
             } => match since {
-                Some(_) => words(&["tail", "-n", "0", "-F", "--", path]),
+                Some(_) => words(&["tail", "-n", &initial_lines.to_string(), "-F", "--", path]),
                 None => {
                     let script = format!(
                         "{} exec tail -n {initial_lines} -F -- {}",

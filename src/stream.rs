@@ -21,7 +21,7 @@ use self::ending::{explain_exit, last_line_of, ssh_refusal};
 use crate::askpass::{Remembered, Server};
 use crate::batch::{self, Batcher};
 use crate::diag;
-use crate::line::CappedLine;
+use crate::line::{CappedLine, has_news_within};
 use crate::overlap::Overlap;
 use crate::spec::{CommandSpec, Restart, WAITING_MARK};
 use crate::tail::{Status, TailMsg};
@@ -151,8 +151,8 @@ fn supervise(
             Some(since) => format!("starting again, catching up {}s", since.as_secs()),
             None => "starting".to_string(),
         });
-        if since.is_some() && spec.replays_since() {
-            overlap.reconnected();
+        if since.is_some() {
+            overlap.reconnected(spec.resends());
         }
         let started = Instant::now();
 
@@ -456,6 +456,14 @@ fn forward_output(
         |batch: &mut Batcher, lines: Vec<String>| lines.into_iter().all(|text| batch.push(0, text));
     loop {
         line.clear();
+        // Lines held back as possible repeats: when nothing follows them, it is decided.
+        if reader.buffer().is_empty()
+            && let Some(patience) = overlap.patience()
+            && !has_news_within(reader.get_ref(), patience)
+            && !(send(&mut batch, overlap.settle()) && batch.flush())
+        {
+            return None;
+        }
         let read = line.read_from_pipe(&mut reader, |text| {
             // While lines are held back as possible repeats, this one waits with them. If the
             // screen is gone, sending the whole line tells.
@@ -486,9 +494,12 @@ fn forward_output(
                 if merged && !text.trim().is_empty() {
                     last_output.clone_from(&text);
                 }
-                if !send(&mut batch, overlap.take(text))
-                    || (reader.buffer().is_empty() && !batch.flush())
-                {
+                let shown = if line.is_complete() {
+                    overlap.take(text)
+                } else {
+                    overlap.cut_off(text)
+                };
+                if !send(&mut batch, shown) || (reader.buffer().is_empty() && !batch.flush()) {
                     return None;
                 }
             }
@@ -722,6 +733,41 @@ mod tests {
             .status()
             .unwrap()
             .success()
+    }
+
+    #[test]
+    fn what_was_written_while_the_connection_was_down_comes_after_it_once() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("tilog-gap-{}.log", std::process::id()));
+        std::fs::write(&path, "a\nb\n").unwrap();
+        // `tail` on this machine, started and started again as it is on another host.
+        let spec = SourceSpec::parse(path.to_str().unwrap()).unwrap();
+        let SourceSpec::Command(spec) = spec.with_rotated(1).unwrap() else {
+            unreachable!()
+        };
+        let (rx, guard) = spawn(spec, 100);
+        let mut rx = Unbatched::new(rx);
+        while next(&mut rx) != "line:b" {}
+
+        if let Some(child) = guard.shared.child.lock().unwrap().as_mut() {
+            kill_group(child); // the connection drops
+        }
+        while !next(&mut rx).starts_with("retrying") {}
+        let mut log = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        log.write_all(b"c\n").unwrap();
+        while !next(&mut rx).contains("connection lost") {}
+        while next(&mut rx) != "connected" {}
+        assert_eq!(
+            next(&mut rx),
+            "line:c",
+            "neither lost, nor after a and b again"
+        );
+        log.write_all(b"d\n").unwrap();
+        assert_eq!(next(&mut rx), "line:d");
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
