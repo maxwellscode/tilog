@@ -276,12 +276,16 @@ fn the_filter_of_an_error_shows_as_many_entries_as_the_box_counted() {
     for (row, count, why) in [(0, 6, "Read timed out"), (1, 3, "Connection refused")] {
         let (counted, label) = filter_of(&mut app, row);
         assert_eq!(counted, count);
-        assert!(label.starts_with("errors + Payment failed for order + "));
+        assert!(label.starts_with("<errors> + Payment failed for order + "));
         assert!(label.ends_with(why), "{label}");
         wait_until(&mut app, "not as many", |app| {
             matches(app) == Some(count as usize)
         });
     }
+
+    // It can go into a file name.
+    let file = app.suggested_file();
+    assert!(file.starts_with("app-errors-Payment-failed-for"), "{file}");
 
     // However long the filter, the title has the count.
     let title = app.sources[0].tiles().last().unwrap().title("", 45);
@@ -292,7 +296,7 @@ fn the_filter_of_an_error_shows_as_many_entries_as_the_box_counted() {
     app.run_command_line("close filters");
     app.run_command_line("group off");
     let (_, label) = filter_of(&mut app, 0);
-    assert_eq!(label, "errors + Payment failed for order");
+    assert_eq!(label, "<errors> + Payment failed for order");
     wait_until(&mut app, "it finds nothing", |app| matches(app) == Some(9));
     std::fs::remove_dir_all(&dir).unwrap();
 }

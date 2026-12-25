@@ -129,7 +129,8 @@ impl Filter {
         let label = format!(
             "{}{}{}{pattern}{}",
             if spec.exclude { "!" } else { "" },
-            if spec.errors { "errors" } else { "" },
+            // In brackets, as `<merged>`: a name of tilog's, not text that is looked for.
+            if spec.errors { "<errors>" } else { "" },
             if spec.regex { "re:" } else { "" },
             // Smart case ignores it for lowercase text anyway: `(i)` only says what is unusual.
             if spec.ignore_case && spec.pattern.chars().any(char::is_uppercase) {
