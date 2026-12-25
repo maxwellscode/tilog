@@ -41,7 +41,7 @@ use crate::log::Log;
 use crate::stream_filter::StreamFilterView;
 use crate::viewport::Viewport;
 
-pub use search::{Find, Link};
+pub use search::Find;
 
 use content::Content;
 use frozen::Bounded;

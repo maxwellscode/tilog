@@ -1,6 +1,7 @@
 //! Tiles fed by a command: stream filters, questions, and readers that end.
 
 use super::*;
+use crate::link::Link;
 use crate::tail::Status;
 
 #[test]

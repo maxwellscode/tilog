@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use crate::highlight::Highlight;
 use crate::lines::Lines;
+use crate::link::Link;
 use crate::severity;
 
 use super::{Tile, TileMut};
@@ -18,15 +19,6 @@ pub enum Find {
     Next,
     /// The match before the current one (or before the top).
     Previous,
-}
-
-/// Where an entry of a filter lies in the source it was made from.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Link {
-    /// A byte offset in a file.
-    Offset(u64),
-    /// The sequence number of a line of a command's output, or of a merged timeline.
-    Seq(u64),
 }
 
 /// Where `step_match` landed: the entry's place in the source.

@@ -6,8 +6,8 @@ use std::fs::File;
 use crate::buffer::RingBuffer;
 use crate::history;
 use crate::lines::Lines;
+use crate::link::Link;
 
-use super::search::Link;
 use super::{Content, Tile, TileMut};
 
 /// Lines loaded before a place that is jumped to, and after it (including the place itself).
@@ -92,6 +92,13 @@ impl TileMut<'_> {
     pub fn show_link(&mut self, at: Link, rows: usize, height: usize) -> bool {
         match at {
             Link::Offset(offset) => self.show_offset(offset, rows, height),
+            Link::Earlier(offset) => match self.log.lines().seq_before_rotation(offset) {
+                Some(seq) => {
+                    self.leave_window();
+                    self.show_seq(seq, rows, height)
+                }
+                None => false,
+            },
             Link::Seq(seq) => self.show_seq(seq, rows, height),
         }
     }

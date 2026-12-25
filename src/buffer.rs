@@ -217,6 +217,16 @@ impl RingBuffer {
             .map(|(index, _)| self.first_seq + index as u64)
     }
 
+    /// The same for a line of the file that was at the path before the last rotation.
+    pub fn seq_before_rotation(&self, offset: u64) -> Option<u64> {
+        let count = usize::try_from(self.rotated_at?.checked_sub(self.first_seq)?).ok()?;
+        let older = self.lines.iter().enumerate().take(count);
+        older
+            .rev()
+            .find(|(_, line)| line.offset == offset)
+            .map(|(index, _)| self.first_seq + index as u64)
+    }
+
     /// The byte offset stored with the line that has sequence number `seq`. (A stream filter
     /// stores there the sequence number its line has in the source.)
     pub fn offset_at(&self, seq: u64) -> Option<u64> {

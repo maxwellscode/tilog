@@ -1,6 +1,7 @@
 //! Filters, search, error keys, `:goto` and `:write` in one tile.
 
 use super::*;
+use crate::link::Link;
 
 #[test]
 fn stepping_through_a_filter_reports_each_match_with_its_place() {

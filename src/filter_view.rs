@@ -6,11 +6,16 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
+mod earlier;
+
+use self::earlier::{Earlier, EarlierEntry, Recent};
+
 use crate::entry_index::{EntryIndex, partition};
 use crate::filter::{EntryMatch, Filter};
 use crate::group::GroupRule;
 use crate::line::CappedLine;
 use crate::lines::Lines;
+use crate::link::Link;
 use crate::tail::{self, LineSink};
 use crate::wake::{self, ScreenSender};
 
@@ -38,8 +43,9 @@ pub enum ScanMsg {
     Matches(Vec<(u64, u32)>),
     /// The last entry was a line that was not finished, and now it is: what it really is follows.
     TakeBack,
-    /// The file was truncated: forget all entries, a new scan starts.
-    Reset,
+    /// The file was truncated or replaced: a new scan starts. Of the entries so far only these,
+    /// the newest, can still be shown.
+    Reset(Vec<EarlierEntry>),
     /// The scanner has read to the end of the file (and keeps following it).
     CaughtUp,
     /// More entries match than are kept: the rest is dropped.
@@ -81,6 +87,8 @@ struct FilterSink {
     /// The UI was told that the limit was reached.
     limit_told: bool,
     batch: Vec<(u64, u32)>,
+    /// The text of the newest matches, for when the file goes (see `earlier`).
+    recent: Recent,
     tx: ScreenSender<ScanMsg>,
 }
 
@@ -93,13 +101,17 @@ impl FilterSink {
         if !self.take_back() {
             return false;
         }
-        if self.state.is_match() {
+        if !self.state.is_match() {
+            self.recent.discard();
+        } else {
             if self.reported >= self.limit {
+                self.recent.discard();
                 // Over the limit: say so once, keep nothing more.
                 let first_time = !mem::replace(&mut self.limit_told, true);
                 return !first_time || self.tx.send(ScanMsg::Limit).is_ok();
             }
             self.reported += 1;
+            self.recent.keep(entry.offset);
             self.batch.push((entry.offset, entry.lines));
             if self.batch.len() >= BATCH {
                 return self.flush();
@@ -114,6 +126,7 @@ impl FilterSink {
             return true;
         }
         self.unfinished = None;
+        self.recent.pop();
         self.reported -= 1;
         self.flush() && self.tx.send(ScanMsg::TakeBack).is_ok()
     }
@@ -135,6 +148,7 @@ impl LineSink for FilterSink {
         self.held_since = None;
         if self.unfinished == Some(Unfinished::InEntry(offset)) {
             self.unfinished = None;
+            self.recent.complete_last(line);
             return true; // it is shown already
         }
 
@@ -152,6 +166,7 @@ impl LineSink for FilterSink {
             entry.lines = entry.lines.saturating_add(1);
         }
         self.state.feed(&self.filter, line);
+        self.recent.feed(line);
         true
     }
 
@@ -166,6 +181,7 @@ impl LineSink for FilterSink {
         {
             entry.lines = entry.lines.saturating_add(1);
             self.state.feed(&self.filter, line);
+            self.recent.feed(line);
             let before = self.reported;
             let sent = self.finish_entry() && self.flush();
             if self.reported > before {
@@ -179,6 +195,7 @@ impl LineSink for FilterSink {
         self.pending = Some(Pending { offset, lines: 1 });
         self.state.clear();
         self.state.feed(&self.filter, line);
+        self.recent.feed(line);
         let before = self.reported;
         let sent = self.finish_entry() && self.flush();
         if self.reported > before {
@@ -188,13 +205,15 @@ impl LineSink for FilterSink {
     }
 
     fn reset(&mut self) -> bool {
+        // The last entry can't grow any more: it counts, and stays with the others.
+        if !self.finish_entry() || !self.flush() {
+            return false;
+        }
         self.unfinished = None;
-        self.pending = None;
         self.held_since = None;
-        self.batch.clear();
         self.reported = 0;
         self.limit_told = false;
-        self.tx.send(ScanMsg::Reset).is_ok()
+        self.tx.send(ScanMsg::Reset(self.recent.take())).is_ok()
     }
 
     fn caught_up(&mut self) -> bool {
@@ -235,13 +254,19 @@ impl LineSink for FilterSink {
 /// `EntryIndex`) and no text. The text is read back from disk for the few rows on screen. So
 /// memory use stays small however large the lines, the entries or the file are.
 ///
+/// When the file is rotated or emptied, the newest matches stay (see `Earlier`), in front of
+/// those of the file that is there now.
+///
 /// Rows are what scrolls: a one-line entry is one row, a stack trace is as many rows as it has
 /// lines. `Lines` is expressed in rows, so the viewport needn't know about entries at all.
 pub struct FilterView {
     path: String,
     filter: Filter,
+    /// The matches of the files that were at the path before.
+    earlier: Earlier,
+    /// The matches of the file that is there now. Their rows begin at `earlier.end()`.
     entries: EntryIndex,
-    /// The match `n` / `N` stopped at last, as an index into `entries`.
+    /// The match `n` / `N` stopped at last, counted from the first of `earlier`.
     current: Option<usize>,
     scanning: bool,
     /// More entries matched than `MAX_MATCHES`: only the first ones are here.
@@ -264,6 +289,7 @@ impl FilterView {
             unfinished: None,
             held_since: None,
             batch: Vec::new(),
+            recent: Recent::default(),
             reported: 0,
             limit,
             limit_told: false,
@@ -273,6 +299,7 @@ impl FilterView {
         Ok(Self {
             path: path.to_string(),
             filter,
+            earlier: Earlier::default(),
             entries: EntryIndex::default(),
             current: None,
             scanning: true,
@@ -287,13 +314,14 @@ impl FilterView {
 
     /// Number of matching entries.
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.earlier.len() + self.entries.len()
     }
 
-    /// Where in the file the entry that row `row` is part of starts.
+    /// Where in its file the entry that row `row` is part of starts.
     pub fn offset_of_row(&self, row: u64) -> Option<u64> {
-        (row < self.entries.total_rows())
-            .then(|| self.entries.offset(self.entries.begun_by(row) - 1))
+        let held = (self.first_seq()..self.end_seq()).contains(&row);
+        held.then(|| self.entry(self.entry_of_row(row)?).0.offset())
+            .flatten()
     }
 
     /// Did more entries match than are kept?
@@ -320,13 +348,15 @@ impl FilterView {
                 Ok(ScanMsg::TakeBack) => {
                     taken += 1;
                     self.entries.pop();
-                    if self.current == Some(self.entries.len()) {
+                    if self.current == Some(self.len()) {
                         self.current = None;
                     }
                 }
-                Ok(ScanMsg::Reset) => {
+                Ok(ScanMsg::Reset(kept)) => {
+                    let (count, rows) = (self.entries.len(), self.entries.total_rows());
+                    let gone = self.earlier.file_gone(count, rows, kept);
                     self.entries.clear();
-                    self.current = None;
+                    self.current = self.current.and_then(|index| index.checked_sub(gone));
                     self.scanning = true;
                     self.limited = false;
                 }
@@ -346,33 +376,39 @@ impl FilterView {
     /// row at the top of the view: forward finds the first match at or below it, backward the
     /// last one above it.
     pub fn step(&mut self, forward: bool, anchor_row: u64) -> Option<(usize, bool)> {
-        let stepped = step_index(
-            self.entries.len(),
-            self.current,
-            forward,
-            anchor_row,
-            |index| self.entries.first_row(index),
-        )?;
+        let stepped = step_index(self.len(), self.current, forward, anchor_row, |index| {
+            self.first_row(index)
+        })?;
         self.current = Some(stepped.0);
         Some(stepped)
     }
 
     /// The match that contains display row `row`.
     pub fn entry_of_row(&self, row: u64) -> Option<usize> {
-        self.entries.begun_by(row).checked_sub(1)
+        match row.checked_sub(self.earlier.end()) {
+            None => self.earlier.index_of_row(row),
+            Some(row) => (self.earlier.len() + self.entries.begun_by(row)).checked_sub(1),
+        }
     }
 
-    /// Where match `index` starts in the file (a byte offset), and how many lines it has.
-    pub fn entry(&self, index: usize) -> (u64, usize) {
+    /// Where match `index` is in the source, and how many lines it has.
+    pub fn entry(&self, index: usize) -> (Link, usize) {
+        if let Some((_, entry)) = self.earlier.get(index) {
+            return (Link::Earlier(entry.offset), entry.lines.len());
+        }
+        let index = index - self.earlier.len();
         (
-            self.entries.offset(index),
+            Link::Offset(self.entries.offset(index)),
             usize::try_from(self.entries.rows_of(index)).unwrap_or(usize::MAX),
         )
     }
 
     /// The first display row of match `index`.
     pub fn first_row(&self, index: usize) -> u64 {
-        self.entries.first_row(index)
+        match self.earlier.get(index) {
+            Some((row, _)) => row,
+            None => self.earlier.end() + self.entries.first_row(index - self.earlier.len()),
+        }
     }
 
     /// Forgets the match `n` / `N` stopped at: the next step starts from the view again.
@@ -387,9 +423,9 @@ impl FilterView {
 
     /// The display rows of the current match.
     pub fn current_rows(&self) -> Option<std::ops::Range<u64>> {
-        let index = self.current.filter(|&index| index < self.entries.len())?;
-        let first = self.entries.first_row(index);
-        Some(first..first + self.entries.rows_of(index))
+        let index = self.current.filter(|&index| index < self.len())?;
+        let first = self.first_row(index);
+        Some(first..first + self.entry(index).1 as u64)
     }
 }
 
@@ -427,14 +463,21 @@ pub fn step_index(
 
 impl Lines for FilterView {
     fn first_seq(&self) -> u64 {
-        0
+        self.earlier.first()
     }
 
     fn end_seq(&self) -> u64 {
-        self.entries.total_rows()
+        self.earlier.end() + self.entries.total_rows()
     }
 
     fn range(&self, from_seq: u64, count: usize) -> Vec<String> {
+        let Some(from_seq) = from_seq.checked_sub(self.earlier.end()) else {
+            let mut rows = self.earlier.range(from_seq, count);
+            if rows.len() < count {
+                rows.extend(self.range(self.earlier.end(), count - rows.len()));
+            }
+            return rows;
+        };
         if from_seq >= self.entries.total_rows() || count == 0 {
             return Vec::new();
         }
@@ -582,6 +625,49 @@ mod tests {
         INFO f\n";
 
     #[test]
+    fn the_matches_stay_when_the_log_is_rotated_or_emptied() {
+        let path = temp_log("rotated", "ERROR a\n\tat x\nINFO b\nERROR c\n");
+        let mut view = start(&path, "ERROR", GroupRule::Auto);
+        pump_until(&mut view, |v| v.len() == 2 && !v.is_scanning());
+        view.step(false, 9); // `N`: on the last one
+        assert_eq!(view.current_index(), Some(1));
+
+        // Renamed away, and a new file in its place.
+        let old = path.with_extension("log.1");
+        std::fs::rename(&path, &old).unwrap();
+        std::fs::write(&path, "INFO d\nERROR e\n").unwrap();
+        pump_until(&mut view, |v| v.len() == 3 && !v.is_scanning());
+        assert_eq!(
+            view.range(0, 9),
+            ["ERROR a", "\tat x", "ERROR c", "ERROR e"]
+        );
+        assert_eq!(view.range(2, 1), ["ERROR c"], "the rows keep their numbers");
+        assert_eq!(
+            view.current_index(),
+            Some(1),
+            "`n` goes on from where it was"
+        );
+        assert_eq!(view.entry(1), (Link::Earlier(21), 1));
+        assert_eq!(view.step(true, 0), Some((2, false)));
+        assert_eq!(view.entry(2), (Link::Offset(7), 1));
+        assert_eq!(view.current_rows(), Some(3..4));
+
+        // Emptied and written again, as `copytruncate` does.
+        std::fs::write(&path, "").unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        std::fs::write(&path, "ERROR f\n").unwrap();
+        pump_until(&mut view, |v| v.len() == 4 && !v.is_scanning());
+        assert_eq!(view.range(2, 9), ["ERROR c", "ERROR e", "ERROR f"]);
+        assert_eq!(
+            (view.entry_of_row(1), view.entry_of_row(4)),
+            (Some(0), Some(3))
+        );
+
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&old).unwrap();
+    }
+
+    #[test]
     fn a_match_shows_the_whole_multi_line_entry() {
         let path = temp_log("trace", TRACE_LOG);
 
@@ -636,8 +722,14 @@ mod tests {
         assert_eq!(view.step(false, 0), Some((1, false)));
 
         // Where a match is in the file, and how many lines it has.
-        assert_eq!(view.entry(0), (text.find("SEVERE c").unwrap() as u64, 2));
-        assert_eq!(view.entry(1), (text.find("SEVERE e").unwrap() as u64, 1));
+        assert_eq!(
+            view.entry(0),
+            (Link::Offset(text.find("SEVERE c").unwrap() as u64), 2)
+        );
+        assert_eq!(
+            view.entry(1),
+            (Link::Offset(text.find("SEVERE e").unwrap() as u64), 1)
+        );
         assert_eq!(
             view.current_rows(),
             Some(view.first_row(1)..view.first_row(1) + 1)

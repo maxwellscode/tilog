@@ -4,7 +4,8 @@ use super::Prompt;
 use crate::app::{App, H_STEP, NO_SOURCE};
 use crate::command::StatsWindow;
 use crate::layout::rotate;
-use crate::tile::{Find, Link};
+use crate::link::Link;
+use crate::tile::Find;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 impl App {
@@ -155,6 +156,9 @@ impl App {
         if !shown {
             return self.error(match at {
                 Link::Offset(_) => "cannot show the match: the file is not readable",
+                Link::Earlier(_) => {
+                    "that line is no longer held: it was in the log before it was rotated"
+                }
                 Link::Seq(_) => "that line is no longer held: only the newest lines are kept",
             });
         }

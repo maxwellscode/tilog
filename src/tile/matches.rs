@@ -4,10 +4,10 @@
 //! source. The tile asks this, not which kind it holds.
 
 use super::content::Content;
-use super::search::Link;
 use crate::filter::Filter;
 use crate::filter_view::FilterView;
 use crate::lines::Lines;
+use crate::link::Link;
 use crate::stream_filter::StreamFilterView;
 use std::ops::Range;
 
@@ -58,8 +58,7 @@ impl Matches for FilterView {
         FilterView::entry_of_row(self, row)
     }
     fn entry_link(&self, index: usize) -> (Link, usize) {
-        let (offset, rows) = self.entry(index);
-        (Link::Offset(offset), rows)
+        self.entry(index)
     }
     fn first_row(&self, index: usize) -> u64 {
         FilterView::first_row(self, index)
