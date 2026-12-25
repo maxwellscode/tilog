@@ -169,7 +169,7 @@ impl App {
             }
         };
         let result = match purpose {
-            PromptFor::Adding => self.sources[source].open_root_filter(&spec),
+            PromptFor::Adding => self.sources[source].open_root_filter(&[spec]),
             PromptFor::Changing(tile) => self.sources[source].replace_filter(tile, &spec),
         };
         let tile = match purpose {

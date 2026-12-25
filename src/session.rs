@@ -289,6 +289,7 @@ mod tests {
                                 regex: false,
                                 ignore_case: false,
                                 exclude: false,
+                                errors: false,
                             }],
                             weight: Some(30),
                         },
@@ -299,12 +300,14 @@ mod tests {
                                     regex: false,
                                     ignore_case: false,
                                     exclude: false,
+                                    errors: false,
                                 },
                                 FilterSpec {
                                     pattern: r"order \d+".into(),
                                     regex: true,
                                     ignore_case: true,
                                     exclude: false,
+                                    errors: false,
                                 },
                             ],
                             weight: Some(10),
@@ -353,6 +356,19 @@ mod tests {
         assert_eq!(Session::load_from(&dir, "work").unwrap(), session);
         assert_eq!(list_in(&dir).unwrap(), ["work"]);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_filter_for_errors_is_kept_and_the_others_are_written_as_before() {
+        let mut session = sample();
+        let text = toml::to_string(&session).unwrap();
+        assert!(!text.contains("errors"), "{text}");
+        session.sources[0].filters[0]
+            .chain
+            .insert(0, FilterSpec::errors());
+        let text = toml::to_string(&session).unwrap();
+        assert!(text.contains("errors = true"), "{text}");
+        assert_eq!(toml::from_str::<Session>(&text).unwrap(), session);
     }
 
     #[test]

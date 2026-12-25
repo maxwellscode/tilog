@@ -611,6 +611,7 @@ mod tests {
             regex: false,
             ignore_case: false,
             exclude: true,
+            errors: false,
         }])
         .unwrap();
         std::fs::write(&path, "INFO a\nINFO he").unwrap();

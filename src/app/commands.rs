@@ -90,9 +90,11 @@ impl App {
             Command::Filter { spec, all: true } => self.filter_everywhere(&spec),
             // The overview shows the logs, not the tile that was focused in their tabs.
             Command::Filter { spec, all: false } if self.tab == 0 => {
-                self.filter_here(&spec, Source::open_root_filter);
+                self.filter_here(|source| source.open_root_filter(&[spec]));
             }
-            Command::Filter { spec, all: false } => self.filter_here(&spec, Source::open_filter),
+            Command::Filter { spec, all: false } => {
+                self.filter_here(|source| source.open_filter(&spec));
+            }
             Command::Close(None) => self.close(),
             Command::Close(Some(word)) if word == "filters" => self.close_filters(),
             Command::Close(Some(word)) => match self.source_index(&word) {
@@ -194,18 +196,14 @@ impl App {
         let indices: Vec<usize> = (0..self.sources.len())
             .filter(|&index| !self.sources[index].is_merged())
             .collect();
-        self.filter_on(&indices, spec);
+        self.filter_on(&indices, std::slice::from_ref(spec));
     }
 
     /// Opens a filter tile in the tab's source with `open`: `Source::open_filter` narrows down
     /// what the focused tile shows, `Source::open_root_filter` looks in the whole log.
     ///
     /// Filters live in a source's tab. From the overview, it goes to the selected source first.
-    pub(super) fn filter_here(
-        &mut self,
-        spec: &FilterSpec,
-        open: fn(&mut Source, &FilterSpec) -> anyhow::Result<()>,
-    ) {
+    pub(super) fn filter_here(&mut self, open: impl FnOnce(&mut Source) -> anyhow::Result<()>) {
         if self.tab == 0 {
             if self.selected >= self.sources.len() {
                 self.error(NO_SOURCE);
@@ -216,20 +214,20 @@ impl App {
         let Some(source) = self.current_source_mut() else {
             return;
         };
-        match open(source, spec) {
+        match open(source) {
             Ok(()) => self.info("opened a filter tile (Tab switches tiles, :close closes it)"),
             Err(err) => self.error(format!("{err:#}")),
         }
     }
 
     /// A filter tile on each of the sources at `indices`, staying on the overview.
-    pub(super) fn filter_on(&mut self, indices: &[usize], spec: &FilterSpec) {
+    pub(super) fn filter_on(&mut self, indices: &[usize], specs: &[FilterSpec]) {
         let (mut opened, mut failed) = (0, None);
         for &index in indices {
             let Some(source) = self.sources.get_mut(index) else {
                 continue;
             };
-            match source.open_root_filter(spec) {
+            match source.open_root_filter(specs) {
                 Ok(()) => opened += 1,
                 Err(err) => failed = failed.or(Some(format!("{err:#}"))),
             }

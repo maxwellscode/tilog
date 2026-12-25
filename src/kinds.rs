@@ -13,6 +13,7 @@
 //! first of those that is not a stack frame (the exception, usually) is part of the kind, so
 //! "failed" because of a timeout and "failed" because of a refusal are told apart.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -42,8 +43,12 @@ pub struct ErrorKind {
     /// entry has one, ` · ` and its exception.
     pub message: String,
     /// The message of the last one as written (ids and spacing as they are), which a filter
-    /// for the kind can look for: the kind's own text has them changed.
+    /// for the kind can look for: the kind's own text has them changed. What a JSON line says
+    /// besides its message is on lines of its own.
     pub example: String,
+    /// The line under the first one that says more, of one of them, as written. Empty if there
+    /// is none.
+    pub below: String,
     pub count: u64,
     /// The first and the last time, in milliseconds, and as written in the log. In a log without
     /// times, later and earlier than any other, so that the times of another source win.
@@ -165,7 +170,8 @@ impl Tally {
                 let stamp = stamp_of(line);
                 self.push(ErrorKind {
                     message: key.clone(),
-                    example: message_of(line).to_string(),
+                    example: example_of(line),
+                    below: detail.unwrap_or_default().to_string(),
                     count: 1,
                     first_ms: time.unwrap_or(i64::MAX),
                     last_ms: time.unwrap_or(i64::MIN),
@@ -188,7 +194,7 @@ impl Tally {
                 kind.first = stamp_of(line);
             } else {
                 kind.last = stamp_of(line);
-                kind.example = message_of(line).to_string();
+                kind.example = example_of(line);
             }
             line.clear();
         }
@@ -293,6 +299,16 @@ pub fn message_of(line: &str) -> &str {
     skip_prefix(message)
 }
 
+/// `ErrorKind::example` for an entry that starts with `line`.
+fn example_of(line: &str) -> String {
+    let mut example = message_of(line).to_string();
+    for detail in json_details(line) {
+        example.push('\n');
+        example.push_str(detail);
+    }
+    example
+}
+
 /// The message of a JSON line (`"msg"`, or else `"message"`), if it is one.
 fn json_message(line: &str) -> Option<&str> {
     if !line.trim_start().starts_with('{') {
@@ -304,24 +320,31 @@ fn json_message(line: &str) -> Option<&str> {
 /// What a JSON line says besides its message: the message of its error (`"err": {...}`), or
 /// else the request and its status, `GET /api/products/42 504`.
 fn json_detail(line: &str) -> Option<String> {
-    let message = json_message(line)?;
+    let parts = json_details(line);
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// The parts of `json_detail`, each as it is in the line.
+fn json_details(line: &str) -> Vec<&str> {
+    let Some(message) = json_message(line) else {
+        return Vec::new();
+    };
     let error = ["\"err\"", "\"error\""]
         .iter()
         .find_map(|key| line.find(key))
         .and_then(|at| json_text(&line[at..], "message"))
         .filter(|error| *error != message);
     if let Some(error) = error {
-        return Some(error.to_string());
+        return vec![error];
     }
-    let request: Vec<&str> = [
+    [
         json_text(line, "method"),
         json_text(line, "url"),
         json_number(line, "statusCode").or_else(|| json_number(line, "status")),
     ]
     .into_iter()
     .flatten()
-    .collect();
-    (!request.is_empty()).then(|| request.join(" "))
+    .collect()
 }
 
 /// The text of the first `"key": "..."` in `line`, as written (escapes and all).
@@ -422,23 +445,61 @@ pub fn stamp_of(line: &str) -> Stamp {
     })
 }
 
-/// The longest stretch of plain text in a kind's message as written: what a filter for the
-/// kind looks for. It stops at a word with a digit and at a run of spaces (padding that one
-/// line has and the next may not). `None` when there is too little (a message of mostly ids).
-pub fn filter_text(example: &str) -> Option<String> {
+/// What a filter for a kind looks for, from its message as written (and on further lines, what
+/// more there is to it): the longest stretch of plain text in it, and if that is in `others` (the
+/// other kinds) too, the stretches that tell it from them. Empty when there is too little (a
+/// message of mostly ids).
+pub fn filter_texts(example: &str, others: &[String]) -> Vec<String> {
+    let mut stretches = Vec::new();
+    for line in example.lines() {
+        let mut own = plain_stretches(line);
+        // A phrase says more about a kind than one long word (a logger's name, which its
+        // warnings have too).
+        own.sort_by_key(|text| Reverse((text.contains(' '), text.chars().count())));
+        stretches.append(&mut own);
+    }
+    let letters = |text: &str| text.chars().filter(|c| c.is_alphabetic()).count();
+    if stretches.first().is_none_or(|text| letters(text) < 4) {
+        return Vec::new();
+    }
+    let mut texts = vec![stretches.remove(0)];
+    let mut alike: Vec<&String> = others.iter().collect();
+    alike.retain(|other| other.contains(texts[0].as_str()));
+    while !alike.is_empty() {
+        // The stretch that the fewest of them have; if they have all of them, that is all.
+        let having = |text: &String| {
+            alike
+                .iter()
+                .filter(|other| other.contains(text.as_str()))
+                .count()
+        };
+        let Some(best) = stretches.iter().min_by_key(|text| having(text)) else {
+            break;
+        };
+        if having(best) == alike.len() {
+            break;
+        }
+        let best = best.clone();
+        alike.retain(|other| other.contains(best.as_str()));
+        texts.push(best);
+    }
+    texts
+}
+
+/// The parts of a message that are the same for all of its kind. They stop at a word with a digit
+/// and at a run of spaces (padding that one line has and the next may not).
+fn plain_stretches(example: &str) -> Vec<String> {
     let plain = VARYING.replace_all(example, "\0");
     plain
         // U+FFFD stands for bytes that are not text: the log has something else there.
         .split(['\0', '\t', '\u{fffd}'])
         .flat_map(|part| part.split("  "))
         .map(|part| part.trim_matches(|c: char| c.is_whitespace() || LEADING.contains(&c)))
-        // A phrase says more about a kind than one long word (a logger's name, which its
-        // warnings have too).
-        .max_by_key(|part| (part.contains(' '), part.chars().count()))
-        .filter(|part| part.chars().filter(|c| c.is_alphabetic()).count() >= 4)
+        .filter(|part| part.chars().any(char::is_alphabetic))
         // A very long line is cut where it is held: its start is enough to find it by.
         .map(|part| part.chars().take(MESSAGE_CHARS).collect::<String>())
         .map(|part| part.trim_end().to_string())
+        .collect()
 }
 
 #[cfg(test)]
@@ -586,16 +647,45 @@ mod tests {
     #[test]
     fn a_filter_looks_for_the_longest_plain_part() {
         assert_eq!(
-            filter_text("c.e.shop.service.PaymentService     : Payment failed for order id=11435")
-                .as_deref(),
-            Some("Payment failed for order id="),
+            filter_texts(
+                "c.e.shop.service.PaymentService     : Payment failed for order id=11435",
+                &[]
+            ),
+            ["Payment failed for order id="],
             "a phrase rather than the logger's name, and not into the id"
         );
         assert_eq!(
-            filter_text("c.e.Job : Export failed").as_deref(),
-            Some("c.e.Job : Export failed"),
+            filter_texts("c.e.Job : Export failed", &[]),
+            ["c.e.Job : Export failed"],
             "without padding, all of it"
         );
-        assert_eq!(filter_text("4711 0x1f 2026"), None);
+        assert!(filter_texts("4711 0x1f 2026", &[]).is_empty());
+    }
+
+    #[test]
+    fn a_filter_looks_for_more_only_to_tell_a_kind_from_another() {
+        let filter_texts = |example: &str, others: &[&str]| {
+            let others: Vec<String> = others.iter().map(|other| other.to_string()).collect();
+            super::filter_texts(example, &others)
+        };
+        let timeout = r#"msg="failed to write order" id=17 err="deadline exceeded""#;
+        let slots = r#"msg="failed to write order" id=18 err="no slots left""#;
+        let other = r#"msg="giving up" id=19"#;
+        let order = r#"msg="failed to write order" id="#;
+        assert_eq!(filter_texts(timeout, &[other]), [order]);
+        assert_eq!(
+            filter_texts(timeout, &[other, slots]),
+            [order, r#"err="deadline exceeded""#]
+        );
+        // Nothing in the message tells them apart (the exception under it does): one is enough.
+        assert_eq!(filter_texts(timeout, &[timeout]), [order]);
+        // With what is under the message, or in another field of a JSON line, it does.
+        assert_eq!(
+            filter_texts(
+                "export failed\nRead timed out",
+                &["export failed\nPool is empty"]
+            ),
+            ["export failed", "Read timed out"]
+        );
     }
 }

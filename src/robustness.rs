@@ -255,6 +255,7 @@ fn any_pattern_compiles_or_is_refused_and_matching_stays_quick() {
             regex,
             ignore_case,
             exclude: random.below(2) == 0,
+            errors: false,
         };
         let _ = Filter::with_spec(None, &spec);
     });

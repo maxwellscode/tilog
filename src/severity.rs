@@ -12,7 +12,7 @@ use crate::highlight::Highlight;
 
 /// Uppercase words must match exactly (`error` in prose is not an error line), while a level
 /// written as a field is matched in any case.
-const PATTERN: &str = concat!(
+pub const PATTERN: &str = concat!(
     r"\b(?:ERROR|SEVERE|FATAL|CRITICAL|PANIC)\b",
     r#"|(?i:\b(?:level|lvl|severity)["']?\s*[=:]\s*["']?(?:fatal|crit(?:ical)?|panic|emerg|alert|err(?:or)?)\b)"#,
     r"|\[(?:emerg|alert|crit|error)\]",

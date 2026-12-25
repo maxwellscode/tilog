@@ -17,9 +17,10 @@ impl Source {
         self.push_filter(filter)
     }
 
-    /// Like `open_filter`, but always from the whole log, whatever tile is focused.
-    pub fn open_root_filter(&mut self, spec: &FilterSpec) -> Result<()> {
-        self.push_filter(Filter::with_spec(None, spec)?)
+    /// Like `open_filter`, but always from the whole log, whatever tile is focused: what meets
+    /// all of `specs`.
+    pub fn open_root_filter(&mut self, specs: &[FilterSpec]) -> Result<()> {
+        self.push_filter(Filter::from_specs(specs)?)
     }
 
     /// Adds a tile for `filter` and focuses it.

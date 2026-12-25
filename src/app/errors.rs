@@ -14,7 +14,7 @@ use super::{App, Areas, NO_SOURCE};
 use crate::background::{AT_ONCE, Background, Progress, Stop};
 use crate::command::StatsWindow;
 use crate::filter::FilterSpec;
-use crate::kinds::{ErrorSummary, filter_text};
+use crate::kinds::{ErrorKind, ErrorSummary, filter_texts};
 use crate::source::Source;
 use crate::tile::ErrorsInFile;
 use std::time::Duration;
@@ -277,32 +277,49 @@ impl App {
         let Some(kind) = open.summary.kinds.get(open.selected) else {
             return;
         };
-        let Some(pattern) = filter_text(&kind.example) else {
-            self.error("too little text to filter for: this kind is mostly ids");
-            return;
-        };
         let found_in = kind.sources.clone();
         let overview = open.scope.is_none();
-        self.overlays.close(BoxKind::Errors);
-        let spec = FilterSpec {
-            ignore_case: false,
-            pattern,
-            regex: false,
-            exclude: false,
+        let sources: Vec<&Source> = match self.current_source() {
+            Some(source) => vec![source],
+            None => {
+                let all = self.sources.iter();
+                all.filter(|source| found_in.contains(&source.id()))
+                    .collect()
+            }
         };
+        // The line under the message is in the same entry, unless `:group` says otherwise.
+        let whole = |kind: &ErrorKind| {
+            let apart = |source: &&Source| source.group().starts_entry(kind.below.as_bytes());
+            if kind.below.is_empty() || sources.iter().any(apart) {
+                kind.example.clone()
+            } else {
+                format!("{}\n{}", kind.example, kind.below)
+            }
+        };
+        let others = open.summary.kinds.iter().filter(|other| *other != kind);
+        let others: Vec<String> = others.map(whole).collect();
+        let texts = filter_texts(&whole(kind), &others);
+        if texts.is_empty() {
+            self.error("too little text to filter for: this kind is mostly ids");
+            return;
+        }
+        self.overlays.close(BoxKind::Errors);
+        // The text alone may be in lines that are no errors: the same request, answered.
+        let mut specs = vec![FilterSpec::errors()];
+        specs.extend(texts.into_iter().map(FilterSpec::exact));
         let indices: Vec<usize> = found_in
             .iter()
             .filter_map(|id| self.sources.iter().position(|source| source.id() == *id))
             .collect();
         match indices[..] {
             // The errors of the whole log were counted, so it is searched, whatever tile is focused.
-            _ if !overview => self.filter_here(&spec, Source::open_root_filter),
+            _ if !overview => self.filter_here(|source| source.open_root_filter(&specs)),
             [] => self.error(NO_SOURCE),
             [index] => {
                 self.selected = index;
-                self.filter_here(&spec, Source::open_root_filter);
+                self.filter_here(|source| source.open_root_filter(&specs));
             }
-            _ => self.filter_on(&indices, &spec),
+            _ => self.filter_on(&indices, &specs),
         }
     }
 }

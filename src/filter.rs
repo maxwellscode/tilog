@@ -2,6 +2,8 @@ use anyhow::{Result, anyhow};
 use regex::bytes::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
+use crate::severity;
+
 /// What the user typed for one condition: the part of a filter that can be saved and rebuilt.
 /// A compiled `Regex` can't be written to a file, but the text it was built from can.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -14,9 +16,36 @@ pub struct FilterSpec {
     /// Keep the entries that do *not* match (`&!text`, like `grep -v`).
     #[serde(default)]
     pub exclude: bool,
+    /// Keep the error lines, as `]` and `:errors` know them; there is no `pattern` then.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub errors: bool,
+}
+
+/// Leaves `errors` out of the sessions that have no such filter.
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl FilterSpec {
+    /// Text to look for as it is, capital letters and all.
+    pub fn exact(text: String) -> Self {
+        Self {
+            pattern: text,
+            regex: false,
+            ignore_case: false,
+            exclude: false,
+            errors: false,
+        }
+    }
+
+    /// The error lines.
+    pub fn errors() -> Self {
+        Self {
+            errors: true,
+            ..Self::exact(String::new())
+        }
+    }
+
     /// The condition as it would be typed after `&`, so the prompt can start from it: the
     /// flags (`-r`, `-v`, and `-i` where smart case doesn't give it), then the text.
     pub fn as_typed(&self) -> String {
@@ -69,6 +98,7 @@ impl Filter {
             regex: is_regex,
             ignore_case,
             exclude: false,
+            errors: false,
         };
         Self::with_spec(parent, &spec)
     }
@@ -78,7 +108,9 @@ impl Filter {
     /// for literal text.
     pub fn with_spec(parent: Option<&Filter>, spec: &FilterSpec) -> Result<Self> {
         let pattern = &spec.pattern;
-        let source = if spec.regex {
+        let source = if spec.errors {
+            severity::PATTERN.to_string()
+        } else if spec.regex {
             pattern.clone()
         } else {
             regex::escape(pattern)
@@ -95,8 +127,9 @@ impl Filter {
             })?;
 
         let label = format!(
-            "{}{}{pattern}{}",
+            "{}{}{}{pattern}{}",
             if spec.exclude { "!" } else { "" },
+            if spec.errors { "errors" } else { "" },
             if spec.regex { "re:" } else { "" },
             // Smart case ignores it for lowercase text anyway: `(i)` only says what is unusual.
             if spec.ignore_case && spec.pattern.chars().any(char::is_uppercase) {
@@ -295,6 +328,7 @@ mod tests {
             regex: false,
             ignore_case: false,
             exclude: true,
+            errors: false,
         };
         Filter::with_spec(parent, &spec).unwrap()
     }

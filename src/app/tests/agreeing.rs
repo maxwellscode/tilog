@@ -2,7 +2,8 @@
 //! at the same lines, and "not found" says where it looked.
 
 use super::*;
-use crate::kinds::{Tally, filter_text};
+use crate::filter::{Filter, FilterSpec};
+use crate::kinds::{Tally, filter_texts};
 use crate::severity::{self, Level};
 use std::time::Duration;
 
@@ -40,7 +41,7 @@ const TIMED: &str = "2026-10-03 08:00:00 INFO all good\n\
                      2026-10-03 08:02:00 INFO all good\n";
 
 #[test]
-fn the_filter_of_every_kind_in_the_example_logs_finds_its_entries() {
+fn the_filter_of_every_kind_in_the_example_logs_finds_just_its_entries() {
     let mut kinds = 0;
     for entry in std::fs::read_dir("examples").unwrap() {
         let path = entry.unwrap().path();
@@ -48,22 +49,34 @@ fn the_filter_of_every_kind_in_the_example_logs_finds_its_entries() {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();
-        let errors: Vec<&str> = text
-            .lines()
-            .filter(|line| severity::level(line) == Some(Level::Error))
-            .collect();
+        let is_error = |line: &str| severity::level(line) == Some(Level::Error);
         let mut tally = Tally::default();
-        for line in &errors {
+        for line in text.lines().filter(|line| is_error(line)) {
             tally.add(line, None, 1, false);
         }
-        for kind in tally.finish().kinds {
-            let wanted = filter_text(&kind.example).expect("enough text");
-            let found = errors.iter().filter(|line| line.contains(&wanted)).count() as u64;
-            assert!(found >= kind.count, "{path:?}: {wanted} for {kind:?}");
+        let found = tally.finish().kinds;
+        for kind in &found {
+            let others = found.iter().filter(|other| *other != kind);
+            let others: Vec<String> = others.map(|other| other.example.clone()).collect();
+            let mut specs = vec![FilterSpec::errors()];
+            let texts = filter_texts(&kind.example, &others);
+            specs.extend(texts.into_iter().map(FilterSpec::exact));
+            let filter = Filter::from_specs(&specs).unwrap();
+            let matching = |line: &&str| {
+                let mut entry = filter.start_entry();
+                entry.feed(&filter, line.as_bytes());
+                entry.is_match()
+            };
+            let lines: Vec<&str> = text.lines().filter(matching).collect();
+            assert!(
+                lines.iter().all(|line| is_error(line)),
+                "{path:?}: {kind:?}"
+            );
+            assert_eq!(lines.len() as u64, kind.count, "{path:?}: {kind:?}");
             kinds += 1;
         }
     }
-    assert!(kinds > 30, "only {kinds} kinds were looked at");
+    assert!(kinds > 40, "only {kinds} kinds were looked at");
 }
 
 #[test]
@@ -229,4 +242,57 @@ fn a_time_is_found_past_a_long_dump_without_times() {
             assert!(line.contains(&format!("{minute}:00")), "{line}");
         }
     }
+}
+
+#[test]
+fn the_filter_of_an_error_shows_as_many_entries_as_the_box_counted() {
+    let entry = |n: u32, line: &str| format!("2026-10-03 08:00:{n:02} {line}\n");
+    let mut log = String::new();
+    for n in 0..9 {
+        log += &entry(n, &format!("ERROR Payment failed for order {n}"));
+        log += match n {
+            0..6 => "    java.net.SocketTimeoutException: Read timed out\n",
+            _ => "    java.net.ConnectException: Connection refused\n",
+        };
+        log += "        at com.example.GatewayClient.post(GatewayClient.java:42)\n";
+    }
+    // The same words, but no error.
+    log += &entry(
+        10,
+        "INFO Payment failed for order 3: Read timed out, trying again",
+    );
+    let (dir, mut app) = open_log("as-many", log.as_bytes());
+
+    let filter_of = |app: &mut App, row: usize| {
+        press(app, 'E');
+        for _ in 0..row {
+            press(app, 'j');
+        }
+        let count = app.overlays.errors_box().unwrap().summary.kinds[row].count;
+        key(app, KeyCode::Enter);
+        let filter = app.sources[0].tiles().last().unwrap().filter().cloned();
+        (count, filter.unwrap().label())
+    };
+    for (row, count, why) in [(0, 6, "Read timed out"), (1, 3, "Connection refused")] {
+        let (counted, label) = filter_of(&mut app, row);
+        assert_eq!(counted, count);
+        assert!(label.starts_with("errors + Payment failed for order + "));
+        assert!(label.ends_with(why), "{label}");
+        wait_until(&mut app, "not as many", |app| {
+            matches(app) == Some(count as usize)
+        });
+    }
+
+    // However long the filter, the title has the count.
+    let title = app.sources[0].tiles().last().unwrap().title("", 45);
+    assert!(title.ends_with("… · 3 matches "), "{title}");
+    assert!(title.chars().count() <= 45, "{title}");
+
+    // Each line on its own: the exception is not in the entry any more, and not looked for.
+    app.run_command_line("close filters");
+    app.run_command_line("group off");
+    let (_, label) = filter_of(&mut app, 0);
+    assert_eq!(label, "errors + Payment failed for order");
+    wait_until(&mut app, "it finds nothing", |app| matches(app) == Some(9));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

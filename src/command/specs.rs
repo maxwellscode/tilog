@@ -84,6 +84,7 @@ pub static SPECS: &[Spec] = &[
                     pattern,
                     regex: flags.regex,
                     exclude: exclude || flags.exclude,
+                    errors: false,
                 },
                 all: flags.all,
             })

@@ -477,6 +477,7 @@ mod tests {
                     regex: false,
                     ignore_case: true,
                     exclude: false,
+                    errors: false,
                 },
                 all: true
             })
@@ -678,6 +679,7 @@ mod tests {
                     regex,
                     ignore_case,
                     exclude: false,
+                    errors: false,
                 },
                 all: false,
             })

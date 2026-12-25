@@ -507,6 +507,7 @@ mod tests {
             regex,
             ignore_case,
             exclude: false,
+            errors: false,
         }
     }
 

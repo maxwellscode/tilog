@@ -70,15 +70,25 @@ impl TileRef<'_> {
                 let at = view.current_index().map_or(String::new(), |i| {
                     format!("{}/", crate::number::thousands(i as u64 + 1))
                 });
-                let title = format!(
-                    "filter: {} · {at}{}",
-                    view.filter().label(),
-                    matches(view.len())
-                );
+                let count = format!(" · {at}{}", matches(view.len()));
+                // The count is what one looks for, and whether it is final: a long filter is cut.
+                let taken = "filter: ".len() + count.chars().count() + scanning.chars().count() + 2;
+                let label = shorten(view.filter().label(), room.saturating_sub(taken));
+                let title = format!("filter: {label}{count}");
                 with_note(title, scanning)
             }
         }
     }
+}
+
+/// `text` cut at its end to `max` characters, but not to less than `NAME_MIN`.
+fn shorten(text: String, max: usize) -> String {
+    let max = max.max(NAME_MIN);
+    if text.chars().count() <= max {
+        return text;
+    }
+    let start: String = text.chars().take(max - 1).collect();
+    format!("{}…", start.trim_end())
 }
 
 /// `1 match`, `2 matches`, `1,509,307 matches`.
@@ -88,7 +98,14 @@ fn matches(count: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::matches;
+    use super::{matches, shorten};
+
+    #[test]
+    fn a_long_filter_is_cut_but_never_to_nothing() {
+        assert_eq!(shorten("errors + boom".into(), 13), "errors + boom");
+        assert_eq!(shorten("errors + boom".into(), 10), "errors +…");
+        assert_eq!(shorten("errors + boom".into(), 0), "errors…");
+    }
 
     #[test]
     fn match_counts_are_grouped_and_singular_or_plural() {

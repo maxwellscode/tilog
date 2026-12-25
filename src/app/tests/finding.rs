@@ -370,7 +370,7 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
         .tiles()
         .filter_map(|tile| tile.filter().map(|filter| filter.label().to_string()))
         .collect();
-    assert_eq!(filters, ["db: pool exhausted after"]);
+    assert_eq!(filters, ["errors + db: pool exhausted after"]);
 
     // The box counts the whole log, so its filter does too, even when a tile that hides the
     // error is focused.
@@ -382,7 +382,7 @@ fn the_errors_box_counts_kinds_and_enter_filters_for_one() {
     key(&mut app, KeyCode::Enter);
     let last = app.sources[0].tiles().last().unwrap();
     let filter = last.filter().expect("a filter tile");
-    assert_eq!(filter.label(), "db: pool exhausted after");
+    assert_eq!(filter.label(), "errors + db: pool exhausted after");
 
     // A window: only the last 3 minutes.
     app.run_command_line("errors 3m");

@@ -77,7 +77,7 @@ Mark each phase as it starts, then count or save just that part:
 
 ## The weekly review
 
-`E` lists the errors of a log by kind, the most frequent first; Enter opens a filter for one.
+`E` lists the errors of a log by kind, the most frequent first; Enter opens a filter for just those entries.
 For a whole week, rotated files included, a report reads everything once and prints a summary:
 
 ```sh
