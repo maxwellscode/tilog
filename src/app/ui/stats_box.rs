@@ -244,7 +244,7 @@ fn cells(row: &StatsRow, whole: u64) -> [String; 8] {
         "scanning: r"
     } else if stats.partial {
         "loaded part"
-    } else if stats.lines > 0 && stats.span_ms == 0 {
+    } else if stats.untimed {
         "no times"
     } else {
         ""

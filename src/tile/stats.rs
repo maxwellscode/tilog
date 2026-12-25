@@ -63,6 +63,8 @@ pub struct Stats {
     pub warnings: u64,
     /// Milliseconds the counted lines span; 0 when fewer than two times were found.
     pub span_ms: i64,
+    /// None of the lines has a time.
+    pub untimed: bool,
     /// Whether the counted lines hold only part of what was asked for: older lines aren't
     /// loaded, or the filter stopped at its limit of matches.
     pub partial: bool,
@@ -173,6 +175,7 @@ fn count(
     if let (Some(newest), Some(oldest)) = (newest_counted, oldest) {
         stats.span_ms = newest - oldest;
     }
+    stats.untimed = newest.is_none() && stats.lines > 0;
     Counted {
         stats,
         covered: false,
@@ -285,6 +288,11 @@ mod tests {
     fn without_times_there_is_no_span() {
         let stats = count(&Rows(vec!["a", "b"]), Window::All, seconds, severity::level).stats;
         assert_eq!((stats.lines, stats.bytes, stats.span_ms), (2, 4, 0));
+        assert!(stats.untimed);
+        // One time spans nothing either, but it is a time.
+        let one = Rows(vec!["7 a", "  at a"]);
+        let stats = count(&one, Window::All, seconds, severity::level).stats;
+        assert_eq!((stats.span_ms, stats.untimed), (0, false));
     }
 
     #[test]
