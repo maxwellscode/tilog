@@ -27,6 +27,7 @@ mod report;
 mod resize;
 mod run;
 pub use run::screen;
+mod searching;
 mod selection;
 mod sources;
 mod stats;
@@ -42,6 +43,7 @@ use self::overlay::Overlays;
 use self::recall::Recall;
 use self::report::ReportJob;
 use self::resize::Resize;
+use self::searching::Searching;
 use self::selection::MouseSelection;
 use crate::clock::Clock;
 use crate::config::NamedSource;
@@ -203,6 +205,8 @@ pub struct App {
     overlays: Overlays,
     /// A report being made (`:report`), until it is written.
     report_job: Option<ReportJob>,
+    /// A search of a whole file that is running.
+    searching: Option<Searching>,
     /// How far the help screen is scrolled.
     help_scroll: usize,
     quit: bool,
@@ -241,6 +245,7 @@ impl App {
             resize: Resize::default(),
             overlays: Overlays::default(),
             report_job: None,
+            searching: None,
             grid: Grid::default(),
             help_scroll: 0,
             quit: false,

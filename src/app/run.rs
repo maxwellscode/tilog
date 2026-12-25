@@ -69,6 +69,8 @@ impl App {
             input_seen |= self.expire_notice(Instant::now());
             input_seen |= self.follow_stats(Instant::now());
             input_seen |= self.check_report();
+            input_seen |= self.check_search();
+            input_seen |= self.check_errors();
             let mut drag_scrolled = false;
             if self.selection.is_dragging() {
                 let size = terminal.size()?;

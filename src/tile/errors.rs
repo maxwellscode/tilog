@@ -1,20 +1,26 @@
 //! `:errors` over a tile: its error entries by kind (see `kinds`), read from the newest line
 //! back, as `:stats` counts, in the same windows.
 
+use std::io;
+
+use crate::background::Stop;
+use crate::history::{self, TimeFound};
 use crate::kinds::{ErrorSummary, Tally, is_detail};
 use crate::lines::Lines;
+use crate::report::{Collector, Span};
 use crate::severity::{self, Level};
 use crate::timestamp;
 
 use super::TileRef;
-use super::stats::{CHUNK, Window, window_bounds};
+use super::stats::{CHUNK, Window};
+use super::time::NEWEST_ROWS;
 
 impl TileRef<'_> {
     /// The error entries of the tile in `window`, by kind.
     pub fn errors(self, window: Window) -> ErrorSummary {
         let now = timestamp::now_ms();
         let (mut summary, covered) =
-            summarize(self.lines(), window, |line| self.log.time_of(line, now));
+            summarize(self.held(), window, |line| self.log.time_of(line, now));
         let limited = self.content.matches().is_some_and(|view| view.is_limited());
         summary.scanning = self
             .content
@@ -22,6 +28,52 @@ impl TileRef<'_> {
             .is_some_and(|view| view.is_scanning());
         summary.partial = limited || (!self.holds_whole_log() && !covered);
         summary
+    }
+
+    /// The errors of the whole file in `window`, to be counted when what the tile holds is not
+    /// all of it. `None` if there is no file to read.
+    pub fn errors_in_file(self, window: Window) -> Option<ErrorsInFile> {
+        self.has_more_on_disk().then_some(ErrorsInFile {
+            path: self.log.path()?.to_string(),
+            floor: self.log.lines().floor(),
+            window,
+        })
+    }
+}
+
+/// A count of the errors of a file, from its first line to its last. (It reads all of it, or
+/// all from the start of the window on: about 3 seconds a GB.)
+pub struct ErrorsInFile {
+    path: String,
+    /// Lines before this byte don't count (`:clear`).
+    floor: u64,
+    window: Window,
+}
+
+impl ErrorsInFile {
+    /// Counts them. `stop` ends it early, with what was counted so far.
+    pub fn count(&self, stop: &Stop) -> io::Result<ErrorSummary> {
+        let now = timestamp::now_ms();
+        let time_of = |line: &str| timestamp::parse(line, now);
+        let end = history::tail_start(&self.path, 0)?;
+        let tail = history::read_before(&self.path, end, self.floor, NEWEST_ROWS)?;
+        let Some(newest) = tail.iter().rev().find_map(|(_, line)| time_of(line)) else {
+            return Ok(ErrorSummary::default()); // entries are known by their times
+        };
+        let (from, to) = self.window.bounds(newest);
+        let start = match from {
+            None => self.floor,
+            Some(from) => match history::find_time(&self.path, self.floor, from, time_of)? {
+                TimeFound::At { offset, .. } => offset,
+                TimeFound::AfterEnd { .. } | TimeFound::None => return Ok(ErrorSummary::default()),
+            },
+        };
+        let mut collector = Collector::new(String::new(), Span { from, to });
+        history::each_line(&self.path, start..u64::MAX, |_, line| {
+            collector.line(line);
+            !stop.is_asked()
+        })?;
+        Ok(collector.finish().errors)
     }
 }
 
@@ -53,7 +105,7 @@ fn summarize(
             };
             let detail = detail.take();
             let newest = *newest.get_or_insert(time);
-            let (start, stop) = window_bounds(window, newest);
+            let (start, stop) = window.bounds(newest);
             if start.is_some_and(|start| time < start) {
                 return (tally.finish(), true);
             }

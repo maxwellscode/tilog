@@ -11,9 +11,13 @@ use crate::app::overlay::{BoxKind, Overlay};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::{App, Areas, NO_SOURCE};
+use crate::background::{AT_ONCE, Background, Progress, Stop};
 use crate::command::{Command, StatsWindow};
 use crate::filter::FilterSpec;
 use crate::kinds::{ErrorSummary, filter_text};
+use crate::source::Source;
+use crate::tile::ErrorsInFile;
+use std::time::Duration;
 
 /// How many characters `h`/`l` scroll the kinds sideways.
 const SIDEWAYS: usize = 8;
@@ -31,6 +35,53 @@ pub(super) struct ErrorsBox {
     pub top: usize,
     /// How many characters the kinds are scrolled sideways.
     pub shift: usize,
+    /// While the whole files are being read: `summary` is of the parts that are loaded.
+    whole: Option<Counting>,
+}
+
+/// The errors of whole files being counted.
+struct Counting {
+    /// What was counted, by `Source::id`. A file that could not be read is left out.
+    job: Background<Vec<(u64, ErrorSummary)>>,
+    /// The errors of each source, as far as it is loaded.
+    parts: Vec<(u64, ErrorSummary)>,
+}
+
+fn count_files(files: Vec<(u64, ErrorsInFile)>, stop: &Stop) -> Vec<(u64, ErrorSummary)> {
+    let counted = files
+        .iter()
+        .filter_map(|(id, file)| Some((*id, file.count(stop).ok()?)));
+    counted.collect()
+}
+
+/// The errors of several sources in one list. `named`: each kind knows which sources it is in.
+fn together(parts: &[(u64, ErrorSummary)], named: bool) -> ErrorSummary {
+    let mut all = ErrorSummary::default();
+    for (id, own) in parts {
+        let mut own = own.clone();
+        if named {
+            for kind in &mut own.kinds {
+                kind.sources = vec![*id];
+            }
+        }
+        all.absorb(own);
+    }
+    all
+}
+
+impl ErrorsBox {
+    /// The highlighted kind, by its message: its place in the list may change.
+    fn selected_message(&self) -> Option<String> {
+        let kind = self.summary.kinds.get(self.selected)?;
+        Some(kind.message.clone())
+    }
+
+    fn select_message(&mut self, message: Option<String>) {
+        let mut kinds = self.summary.kinds.iter();
+        self.selected = message
+            .and_then(|message| kinds.position(|kind| kind.message == message))
+            .unwrap_or(0);
+    }
 }
 
 impl App {
@@ -43,48 +94,86 @@ impl App {
         let Some(tile_window) = self.tile_window(&window) else {
             return;
         };
-        let (scope, summary) = match self.current_source() {
-            Some(source) => (
-                Some(source.name().to_string()),
-                source.main().errors(source.in_own_clock(tile_window)),
-            ),
+        let scope = self
+            .current_source()
+            .map(|source| source.name().to_string());
+        let read = |source: &Source| {
+            let own = source.main().errors(source.in_own_clock(tile_window));
+            (source.id(), own)
+        };
+        let parts: Vec<(u64, ErrorSummary)> = match self.current_source() {
+            Some(source) => vec![read(source)],
+            // A merged timeline has nothing of its own: its lines are the other sources'.
             None => {
-                // A merged timeline holds its members' lines again: they are counted once, in
-                // their own source, which each kind remembers so Enter filters only there.
-                let mut summary = ErrorSummary::default();
-                for source in self.sources.iter().filter(|source| !source.is_merged()) {
-                    let mut own = source.main().errors(source.in_own_clock(tile_window));
-                    for kind in &mut own.kinds {
-                        kind.sources = vec![source.id()];
-                    }
-                    summary.absorb(own);
-                }
-                (None, summary)
+                let own = self.sources.iter().filter(|source| !source.is_merged());
+                own.map(read).collect()
             }
         };
-        // Counting again keeps the kind that was highlighted, if it is still there.
-        let previous = self.overlays.errors_box().and_then(|open| {
-            (open.window == window)
-                .then(|| open.summary.kinds.get(open.selected))
-                .flatten()
-                .map(|kind| kind.message.clone())
-        });
-        let selected = previous
-            .and_then(|message| {
-                summary
-                    .kinds
-                    .iter()
-                    .position(|kind| kind.message == message)
+        // Of a big file only a part is loaded: all of it is read on a thread of its own.
+        let files: Vec<(u64, ErrorsInFile)> = parts
+            .iter()
+            .filter(|(_, summary)| summary.partial)
+            .filter_map(|(id, _)| {
+                let source = self.sources.iter().find(|source| source.id() == *id)?;
+                let window = source.in_own_clock(tile_window);
+                Some((*id, source.main().errors_in_file(window)?))
             })
-            .unwrap_or(0);
-        self.overlays.open(Overlay::Errors(ErrorsBox {
+            .collect();
+        let mut summary = together(&parts, scope.is_none());
+        summary.counting = !files.is_empty();
+        let whole = summary.counting.then(|| Counting {
+            job: Background::start(move |stop| count_files(files, stop)),
+            parts,
+        });
+        // Read again (`r`), the box stays on the kind it was on.
+        let previous = self
+            .overlays
+            .errors_box()
+            .filter(|open| open.window == window)
+            .and_then(ErrorsBox::selected_message);
+        let mut errors_box = ErrorsBox {
             window,
             scope,
             summary,
-            selected,
+            whole,
+            selected: 0,
             top: 0,
             shift: 0,
-        }));
+        };
+        errors_box.select_message(previous);
+        self.overlays.open(Overlay::Errors(errors_box));
+        self.look_at_count(AT_ONCE);
+    }
+
+    /// From the main loop: whether the errors of the whole files are counted by now.
+    pub(super) fn check_errors(&mut self) -> bool {
+        self.look_at_count(Duration::ZERO)
+    }
+
+    /// If the whole files are read within `wait`, their errors take the place of those of the
+    /// loaded parts. Returns whether the box has changed.
+    fn look_at_count(&mut self, wait: Duration) -> bool {
+        let Some(open) = self.overlays.errors_box_mut() else {
+            return false;
+        };
+        let Some(Counting { job, .. }) = &open.whole else {
+            return false;
+        };
+        let counted = match job.progress(wait) {
+            Progress::Running => return false,
+            Progress::Done(counted) => counted,
+            Progress::Failed => Vec::new(),
+        };
+        let mut parts = open.whole.take().map_or(Vec::new(), |whole| whole.parts);
+        for (id, summary) in counted {
+            if let Some(part) = parts.iter_mut().find(|(part, _)| *part == id) {
+                part.1 = summary;
+            }
+        }
+        let selected = open.selected_message();
+        open.summary = together(&parts, open.scope.is_none());
+        open.select_message(selected);
+        true
     }
 
     /// Keys while the box is open: `j`/`k` and the arrows choose, Space and `b` (or the page

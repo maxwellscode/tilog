@@ -9,6 +9,9 @@ impl App {
     /// Returns whether the screen needs drawing again.
     pub(in crate::app) fn on_mouse(&mut self, mouse: MouseEvent, areas: &Areas) -> bool {
         self.select_open_tab();
+        if mouse.kind != MouseEventKind::Moved {
+            self.stop_search();
+        }
         // A click forgets a "press X again" question, as any other key does.
         if matches!(mouse.kind, MouseEventKind::Down(_)) {
             self.pending = None;

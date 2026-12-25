@@ -10,6 +10,7 @@
 mod content;
 mod entry;
 mod errors;
+pub use errors::ErrorsInFile;
 mod frozen;
 mod layout;
 mod matches;
@@ -41,7 +42,7 @@ use crate::log::Log;
 use crate::stream_filter::StreamFilterView;
 use crate::viewport::Viewport;
 
-pub use search::Find;
+pub use search::{Find, Found};
 
 use content::Content;
 use frozen::Bounded;
@@ -97,6 +98,15 @@ impl<'a> TileRef<'a> {
     /// The lines of the tile, all of them.
     fn lines(self) -> &'a dyn Lines {
         self.tile.content.lines(self.log)
+    }
+
+    /// The lines the tile holds of its log, wherever the view is: for the main tile the newest
+    /// ones, also while it shows another stretch of the file.
+    fn held(self) -> &'a dyn Lines {
+        match &self.tile.content {
+            Content::Main { .. } => self.log.lines(),
+            content => content.lines(self.log),
+        }
     }
 
     /// The lines of the tile as the view sees them (see `frozen`).

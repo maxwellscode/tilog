@@ -63,7 +63,7 @@ pub struct Stamp {
 }
 
 /// The kinds found.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ErrorSummary {
     /// The kinds, the most frequent first; of two as frequent, the one seen last first.
     pub kinds: Vec<ErrorKind>,
@@ -73,6 +73,8 @@ pub struct ErrorSummary {
     /// finding its matches.
     pub partial: bool,
     pub scanning: bool,
+    /// The whole file is being read: this is the part of it that is loaded.
+    pub counting: bool,
 }
 
 impl ErrorSummary {
@@ -91,6 +93,7 @@ impl ErrorSummary {
         self.others += other.others;
         self.partial |= other.partial;
         self.scanning |= other.scanning;
+        self.counting |= other.counting;
     }
 }
 

@@ -181,6 +181,9 @@ The first public version.
 - Colors and other terminal escape sequences in the logs are removed as lines are read.
 - Search with highlight, `]` / `[` between error lines, `:goto` a line, a time or a step back or ahead in time (`-5m`, `+30s`), `:write` lines to
   a file, `:pause` and `:follow` for one tile or all.
+- `/`, `n`/`N`, `]`/`[`, `E` and `g` cover the whole file, not only the lines that are loaded,
+  and scrolling up gets to its start. A search or a count of a very big file runs while the
+  screen goes on; Esc stops a search.
 - Reconnect with backoff for dropped commands; docker, kubectl and a file over ssh catch up on
   what was missed, without repeating lines. A `tail` that is killed on the host counts as a
   dropped connection too. Log rotation (also `copytruncate`), a source limit of nine.

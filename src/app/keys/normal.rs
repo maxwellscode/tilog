@@ -1,11 +1,13 @@
 //! Normal mode: every key navigates.
 
 use super::Prompt;
+use crate::app::searching::Goal;
 use crate::app::{App, H_STEP, NO_SOURCE};
 use crate::command::StatsWindow;
 use crate::layout::rotate;
 use crate::link::Link;
-use crate::tile::Find;
+use crate::severity;
+use crate::tile::{Find, Found};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 impl App {
@@ -169,20 +171,25 @@ impl App {
 
     /// `]` / `[`: jump to the next or previous error line of the focused tile.
     pub(super) fn next_error(&mut self, forward: bool, height: usize) {
-        let found = self.with_target(|tile| tile.find_error(forward, height));
+        let Some(found) = self.with_target(|tile| tile.find_error(forward, height)) else {
+            self.error(NO_SOURCE);
+            return;
+        };
         // On the overview, the errors of one source lead on to those of the next, so that
         // `]` alone walks through every log (the merged timeline has them in time order).
         if self.tab == 0
-            && matches!(found, Some(Some(true) | None))
+            && found != (Found::Here { wrapped: false })
             && self.error_in_next_source(forward, height)
         {
             return;
         }
         match found {
-            Some(Some(false)) => {}
-            Some(Some(true)) => self.info("error lines wrapped around"),
-            Some(None) => self.error("no error lines in what is loaded"),
-            None => self.error(NO_SOURCE),
+            Found::Here { wrapped: false } => {}
+            Found::Here { wrapped: true } => self.info("error lines wrapped around"),
+            Found::Beyond(beyond) => {
+                self.search_beyond(beyond, severity::errors().clone(), Goal::Error);
+            }
+            Found::Nothing => self.error("no error lines in what is loaded"),
         }
     }
 
@@ -209,16 +216,21 @@ impl App {
         false
     }
 
-    /// `n` / `N`: jump to the next or previous match of the search. `true` if there was one.
+    /// `n` / `N`: jump to the next or previous match of the search. `false` if there is none, as
+    /// far as is known yet (see `search_beyond`).
     pub(in crate::app) fn next_match(&mut self, direction: Find, height: usize) -> bool {
         let Some(highlight) = self.highlight.clone() else {
             self.error("nothing to search for: press / first");
             return false;
         };
         match self.with_target(|tile| tile.find_match(&highlight, height, direction)) {
-            Some(Some(false)) => return true,
-            Some(Some(true)) => self.info("search wrapped around"),
-            Some(None) => {
+            Some(Found::Here { wrapped: false }) => {}
+            Some(Found::Here { wrapped: true }) => self.info("search wrapped around"),
+            Some(Found::Beyond(beyond)) => {
+                let goal = Goal::Match(highlight.label().to_string());
+                self.search_beyond(beyond, highlight, goal);
+            }
+            Some(Found::Nothing) => {
                 self.error(format!("pattern not found: {}", highlight.label()));
                 return false;
             }

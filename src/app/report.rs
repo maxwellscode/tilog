@@ -2,23 +2,22 @@
 //! of its own while the screen goes on, and written to a file. For the weekly review from
 //! inside tilog: the rotated files the source reads (`:rotated`) are read whole.
 
-use std::sync::mpsc::{Receiver, TryRecvError};
-use std::thread;
+use std::time::Duration;
 
 use anyhow::Result;
 
 use super::commands::files::file_name_part;
 use super::ui::text::count;
 use super::{App, NO_SOURCE};
+use crate::background::{Background, Progress};
 use crate::command::StatsWindow;
 use crate::completion;
 use crate::report::{self, Span};
 use crate::timestamp;
-use crate::wake;
 
 /// A report being made: what the thread will send when it is done, and of which source.
 pub(super) struct ReportJob {
-    done: Receiver<Result<String>>,
+    job: Background<Result<String>>,
     name: String,
 }
 
@@ -79,9 +78,8 @@ impl App {
             self.error(format!("{shown} exists: give the report another name"));
             return;
         }
-        let (tx, done) = wake::channel(1);
-        thread::spawn(move || {
-            let written = report::run(&spec, rotated, span, false, |_| {}).and_then(|report| {
+        let job = Background::start(move |_| {
+            report::run(&spec, rotated, span, false, |_| {}).and_then(|report| {
                 std::fs::write(&path, report.text())?;
                 let found = match report.errors.entries() {
                     0 => "no errors".to_string(),
@@ -92,27 +90,26 @@ impl App {
                     ),
                 };
                 Ok(format!("wrote {shown} ({found})"))
-            });
-            let _ = tx.send(written);
+            })
         });
         self.info(format!(
             "reading {name} for the report (it says when it's written)"
         ));
-        self.report_job = Some(ReportJob { done, name });
+        self.report_job = Some(ReportJob { job, name });
     }
 
     /// From the main loop: whether a report was written (or failed) since the last look, so
     /// the screen says so.
     pub(super) fn check_report(&mut self) -> bool {
-        let Some(job) = &self.report_job else {
+        let Some(ReportJob { job, name }) = &self.report_job else {
             return false;
         };
-        let outcome = match job.done.try_recv() {
-            Ok(outcome) => outcome,
-            Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => Err(anyhow::anyhow!("it stopped")),
+        let outcome = match job.progress(Duration::ZERO) {
+            Progress::Running => return false,
+            Progress::Done(outcome) => outcome,
+            Progress::Failed => Err(anyhow::anyhow!("it stopped")),
         };
-        let name = job.name.clone();
+        let name = name.clone();
         self.report_job = None;
         match outcome {
             Ok(message) => self.info(message),

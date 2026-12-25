@@ -3,6 +3,7 @@
 use std::mem;
 use std::ops::Range;
 
+use crate::file_search::Beyond;
 use crate::highlight::Highlight;
 use crate::lines::Lines;
 use crate::link::Link;
@@ -19,6 +20,17 @@ pub enum Find {
     Next,
     /// The match before the current one (or before the top).
     Previous,
+}
+
+/// What came of a search.
+#[derive(Debug, PartialEq)]
+pub enum Found {
+    /// The view shows a match now; to find it, the search went round the end or the start.
+    Here { wrapped: bool },
+    /// There is no match in what is loaded, and this much more of the file to search.
+    Beyond(Beyond),
+    /// There is no match.
+    Nothing,
 }
 
 /// Where `step_match` landed: the entry's place in the source.
@@ -40,17 +52,13 @@ const SEARCH_LIMIT: u64 = 500_000;
 impl TileMut<'_> {
     /// Moves the view to a row containing a match of `highlight`.
     ///
-    /// Returns `None` (and moves nothing) if there is no match in what is loaded, otherwise
-    /// whether the search had to wrap around the start or end to find one.
+    /// The lines that are loaded are searched. Before it goes round the end or the start of
+    /// them, the rest of the file comes first, which the caller has to search (see `Beyond`,
+    /// and `show_hit`): that can take a while.
     ///
     /// While the view follows the end of a log, the first search finds the *newest* match,
     /// because that is what you are usually after; otherwise it looks down from the top row.
-    pub fn find_match(
-        &mut self,
-        highlight: &Highlight,
-        height: usize,
-        direction: Find,
-    ) -> Option<bool> {
+    pub fn find_match(&mut self, highlight: &Highlight, height: usize, direction: Find) -> Found {
         let bounded = self.by_ref().bounded();
         let lines: &dyn Lines = &bounded;
         let (first, end) = (lines.first_seq(), lines.end_seq());
@@ -61,36 +69,45 @@ impl TileMut<'_> {
             .match_row
             .filter(|row| (top..top + height as u64).contains(row));
 
-        let forward = |from: u64| match scan_forward(lines, highlight, from) {
-            Some(row) => Some((row, false)),
-            None => scan_forward(lines, highlight, first).map(|row| (row, true)), // wrap
-        };
-        let (row, wrapped) = match direction {
-            Find::First if self.view.is_following() => {
-                scan_backward(lines, highlight, end).map(|row| (row, false))?
+        let forward = |from: u64| scan_forward(lines, highlight, from);
+        let backward = |before: u64| scan_backward(lines, highlight, before);
+        let (is_forward, found) = match direction {
+            Find::First if following => (false, backward(end)),
+            Find::First => (true, forward(top)),
+            Find::Next => (true, forward(current.map_or(top, |row| row + 1))),
+            Find::Previous => {
+                let from = current.unwrap_or(if following { end } else { top });
+                (false, backward(from))
             }
-            Find::First => forward(top)?,
-            Find::Next => forward(current.map_or(top, |row| row + 1))?,
-            Find::Previous => match scan_backward(
-                lines,
-                highlight,
-                current.unwrap_or(if following { end } else { top }),
-            ) {
-                Some(row) => (row, false),
-                None => (scan_backward(lines, highlight, end)?, true), // wrap
-            },
+        };
+        let (row, wrapped) = match found {
+            Some(row) => (row, false),
+            None => {
+                if let Some(beyond) = self.by_ref().beyond_loaded(is_forward) {
+                    return Found::Beyond(beyond);
+                }
+                let around = if is_forward {
+                    forward(first)
+                } else {
+                    backward(end)
+                };
+                match around {
+                    Some(row) => (row, true),
+                    None => return Found::Nothing,
+                }
+            }
         };
 
         self.match_row = Some(row);
         self.marked = None; // the search's own marker takes over
         // A third of the way down, so there is context above the match.
         self.view.jump_to(row.saturating_sub(height as u64 / 3));
-        Some(wrapped)
+        Found::Here { wrapped }
     }
 
     /// Moves to the next (`forward`) or previous line that looks like an error and marks it.
     /// Same result as `find_match`.
-    pub fn find_error(&mut self, forward: bool, height: usize) -> Option<bool> {
+    pub fn find_error(&mut self, forward: bool, height: usize) -> Found {
         let direction = if forward { Find::Next } else { Find::Previous };
         // `find_match` continues from `match_row`: lend it the error position, then give the
         // search its own back.
@@ -98,9 +115,10 @@ impl TileMut<'_> {
         let search_row = mem::replace(&mut self.match_row, error_row);
         let found = self.find_match(severity::errors(), height, direction);
         self.error_row = mem::replace(&mut self.match_row, search_row);
-        let wrapped = found?;
-        self.marked = self.error_row.map(|row| row..row + 1);
-        Some(wrapped)
+        if matches!(found, Found::Here { .. }) {
+            self.marked = self.error_row.map(|row| row..row + 1);
+        }
+        found
     }
 
     /// Moves to the first error line held (`forward`) or the last, and marks it; `false`, and

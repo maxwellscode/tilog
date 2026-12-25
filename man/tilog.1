@@ -156,7 +156,8 @@ Page down and up (also \fBf\fR, PageDown, PageUp).
 Half a page down and up.
 .TP
 \fBg G\fR
-First line, and last line with following (also Home, End and \fBF\fR).
+First line, and last line with following (also Home, End and \fBF\fR). Of a file it is the
+first line of the file, however big it is.
 .TP
 \fBh l\fR, \fB\(<- \(->\fR
 Scroll sideways.
@@ -176,6 +177,10 @@ full line. Sessions and \fB\-\-continue\fR keep the choice.
 Search: mark the text in every tile and jump to the first match. Smart case, as for filters:
 text without a capital letter ignores case (\fBerror\fR finds \fBERROR\fR), with one it counts.
 \fB/\-r\fR and \fB/\-i\fR work as for \fB:search\fR.
+A file is searched whole, also the part that is not loaded: first what is, then on from there in
+the direction of the search, then round. In a very big file that takes a moment (about 1.5 s a
+GB); the status line says so, \fBEsc\fR stops it, and any other key stops it and does what it
+does. Of a command (ssh, docker, kube) the lines held are searched.
 .TP
 \fBn N\fR
 Next and previous search match. In a filter tile: the next and previous entry of the filter (or
@@ -185,7 +190,8 @@ from the top of what is shown.
 \fB] [\fR
 Next and previous error line (\fBERROR\fR, \fBlevel=error\fR, \fB[crit]\fR, HTTP 5xx, ...).
 On the overview, the last error of one source leads on to the first of the next, so they walk
-through every log; the merged timeline has them in time order.
+through every log; the merged timeline has them in time order. In the tab of a file they know
+every error of the file, as a search does.
 .TP
 .B #
 Jump to the newest marker (see \fB:marker\fR), pressed again to the one before it, and after the
@@ -396,7 +402,8 @@ refused connection are two kinds. It takes the same windows as \fB:stats\fR:
 (by tab number) each kind is in. \fBj\fR and \fBk\fR choose a kind, \fBSpace\fR and \fBb\fR
 a page at a time, \fBg\fR and \fBG\fR the first and the last; the wheel and a click choose
 too. \fBh\fR and \fBl\fR scroll a kind too long for the box sideways. \fBEnter\fR (or a second click) opens a filter tile for it, on the sources it is in, to
-read its entries; \fBr\fR re-evaluates and \fBq\fR closes the box. Over ssh, docker and kube, the errors are
+read its entries; \fBr\fR re-evaluates and \fBq\fR closes the box. A file is read whole: of a
+big one the box shows the part that is loaded until the rest is counted. Over ssh, docker and kube, the errors are
 those of the lines held (the newest 32 MiB); the title then says \fBloaded part\fR, as the
 log volume box does.
 .TP

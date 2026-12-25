@@ -16,7 +16,7 @@ const SCAN_CHUNK: usize = 512;
 const SCAN_LIMIT: u64 = 1_000_000;
 
 /// How many of the newest rows are looked at to find out what day the log is on.
-const NEWEST_ROWS: usize = 500;
+pub(super) const NEWEST_ROWS: usize = 500;
 
 /// How many rows are looked at to find one with a time: a long stack trace has none.
 const PROBE_LIMIT: u64 = 256;

@@ -14,6 +14,7 @@ mod markers;
 mod screen;
 mod sessions;
 mod sources;
+mod whole_file;
 
 /// The screen the helpers below press keys and click on.
 const SCREEN: Rect = Rect::new(0, 0, 120, 30);

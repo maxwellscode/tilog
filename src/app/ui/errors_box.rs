@@ -53,7 +53,9 @@ impl App {
         let summary = &errors_box.summary;
         let window = self.window_text(&errors_box.window);
         let scope = errors_box.scope.as_deref().unwrap_or("every source");
-        let note = if summary.scanning {
+        let note = if summary.counting {
+            " · loaded part, reading the rest…"
+        } else if summary.scanning {
             " · scanning: r"
         } else if summary.partial {
             " · loaded part"

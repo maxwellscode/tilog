@@ -76,7 +76,7 @@ impl TileRef<'_> {
     /// what is in memory too, but there is nothing more to get.
     pub fn holds_whole_log(self) -> bool {
         match &self.content {
-            Content::Main { window } => window.is_none() && !self.log.lines().has_older(),
+            Content::Main { .. } => !self.log.lines().has_older(),
             _ => true,
         }
     }

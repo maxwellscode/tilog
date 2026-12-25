@@ -137,7 +137,7 @@ the man page and Tab completion all read it.
   holds at most 4 batches, so what waits for the screen is around 512 KiB a source.
 - **Lines and input wake the loop** (`wake.rs`). The main loop sleeps on one `Inbox`. A small
   thread puts keys and the mouse there, and every `wake::channel` to the screen (lines, filter
-  matches, ssh questions, a finished `:report`) rings there when something is sent. Anything new
+  matches, ssh questions, the result of `Background` work) rings there when something is sent. Anything new
   that a thread tells the screen should go through such a channel.
 - **The loop paces itself** (`app/pace.rs`). New lines are drawn at most every 100 ms, the first
   one after a quiet moment and all input at once. Nothing to do: it looks at the clock and at
@@ -149,6 +149,12 @@ the man page and Tab completion all read it.
 - **A file filter keeps about 10 bytes a match** (`entry_index.rs`): the offset and a 16-bit line
   count, with a running row sum every 64 entries; the first row of an entry is worked out from
   those.
+- **A big file is only partly in memory**: its newest 10,000 lines, and up to 50,000 older ones
+  while the view is paused. Everything else is read when it is needed. The main tile shows it
+  through a `HistoryWindow` (up to 20,000 lines around a place, which moves on as you scroll), and
+  a search that finds nothing in memory says what is left (`file_search::Beyond`). That, the
+  errors of a whole file and `:report` are `Background` work (`background.rs`): on a thread of
+  its own, stopped when nobody waits for it any more.
 - **Readers of whole files use 64 KiB buffers** (`line::reader`), and line ends are found with
   `memchr`.
 

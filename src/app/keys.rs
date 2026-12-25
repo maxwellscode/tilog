@@ -85,6 +85,11 @@ impl App {
             return;
         }
         self.take_question();
+        // Any key ends a search that is still running; Esc does nothing else then.
+        if self.stop_search() && key.code == KeyCode::Esc {
+            self.info("search stopped");
+            return;
+        }
         if self.overlays.is_open(BoxKind::Help) {
             self.on_help_key(key, areas);
             return;
@@ -140,6 +145,7 @@ impl App {
     pub(super) fn on_paste(&mut self, text: &str) {
         self.select_open_tab();
         self.selection.clear();
+        self.stop_search();
         if self.prompt.open.is_some() {
             self.notice = None;
             self.prompt.recall.stop();
@@ -176,6 +182,7 @@ impl App {
             return;
         }
         self.selection.clear();
+        self.stop_search();
         self.session.answered();
         self.session.stop_waiting();
         // A prompt opened from a box goes first; the boxes with the next Ctrl+C.

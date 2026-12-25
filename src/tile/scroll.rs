@@ -83,8 +83,12 @@ impl TileMut<'_> {
         self.hscroll = (self.hscroll + n).min(self.by_ref().max_hscroll(height, width));
     }
 
+    /// `g`: the first line there is, of a file the first in it.
     pub fn jump_to_start(&mut self) {
         self.forget_step();
+        if self.show_start_of_file() {
+            return;
+        }
         self.tile.view.jump_to_start(&Bounded::of(
             &self.tile.content,
             self.log,
@@ -114,6 +118,7 @@ impl TileMut<'_> {
     /// tile (its end, for a big file), of the matches for a filter tile.
     pub fn jump_to_line(&mut self, line: u64) {
         self.forget_step();
+        self.leave_window(); // the numbers are those of the lines at the end
         let seq = match &self.content {
             Content::Main { .. } => self.log.lines().seq_of_line(line),
             Content::Filter(_) | Content::StreamFilter(_) => line.saturating_sub(1),

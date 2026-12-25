@@ -28,6 +28,17 @@ pub enum Window {
 }
 
 impl Window {
+    /// Where it starts and stops, given the newest time in the log: `None` for no limit.
+    pub fn bounds(self, newest: i64) -> (Option<i64>, Option<i64>) {
+        match self {
+            Self::All => (None, None),
+            Self::Last(ms) => (Some(newest - ms), None),
+            Self::Between(from, to) => {
+                (Some(from.resolve(newest)), to.map(|to| to.resolve(newest)))
+            }
+        }
+    }
+
     /// The window for a log whose clock needs `offset_ms` added: see `When::in_clock_of`.
     pub fn in_clock_of(self, offset_ms: i64) -> Self {
         match self {
@@ -64,7 +75,7 @@ impl TileRef<'_> {
     pub fn stats(self, window: Window) -> Stats {
         let now = timestamp::now_ms();
         let Counted { mut stats, covered } = count(
-            self.lines(),
+            self.held(),
             window,
             |line| self.log.time_of(line, now),
             severity::level,
@@ -124,7 +135,7 @@ fn count(
                 continue;
             };
             let newest = *newest.get_or_insert(time);
-            let (start, stop) = window_bounds(window, newest);
+            let (start, stop) = window.bounds(newest);
             // The newest time that counts: the end of the window, or the newest line.
             let top = stop.map_or(newest, |stop| stop.min(newest));
             if let Some(start) = start.filter(|&start| time < start) {
@@ -165,15 +176,6 @@ fn count(
     Counted {
         stats,
         covered: false,
-    }
-}
-
-/// Where `window` starts and stops, given the newest time in the tile: `None` for no limit.
-pub(super) fn window_bounds(window: Window, newest: i64) -> (Option<i64>, Option<i64>) {
-    match window {
-        Window::All => (None, None),
-        Window::Last(ms) => (Some(newest - ms), None),
-        Window::Between(from, to) => (Some(from.resolve(newest)), to.map(|to| to.resolve(newest))),
     }
 }
 

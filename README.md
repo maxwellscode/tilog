@@ -45,7 +45,7 @@ tilog --continue                             # what was open when tilog last qui
 | Key | |
 |---|---|
 | `j k Space b g G` | scroll, as in `less` |
-| `/text`, `n N` | search, next and previous match |
+| `/text`, `n N` | search the whole file, next and previous match |
 | `&text` | a filter tile with the matching lines; in it, `n N` show each match in its place in the log |
 | `] [` | next and previous error |
 | `#` | the newest marker (`:marker deploy`), then the ones before it |
@@ -115,6 +115,7 @@ Measured with a release build on a MacBook (most of it by `cargo bench`):
 | Binary | about 3 MB, no runtime |
 | A 1 GB file | first lines on screen in under 20 ms (it opens at the end), 15 MB of memory |
 | A filter over it | 8 million lines searched in 0.5 s; 4 million matches (the most kept) in 42 MB |
+| A search of all of it | `/` and `n N` past the loaded lines: 1.5 s, and the screen stays usable |
 | A report of it | `tilog --report`: 8 million lines in 2.6 s, 12 MB of memory |
 | Idle | 0.1 % CPU: nothing is redrawn when nothing changed |
 | Throughput | 5 million log lines of 120 bytes through a pipe in 0.4 s; a new line shows within 20 ms on a quiet log |

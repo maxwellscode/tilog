@@ -353,11 +353,6 @@ impl Log {
         }
     }
 
-    /// As many older lines are held as may be: scrolling up loads no more.
-    pub fn history_is_full(&self) -> bool {
-        self.lines.len() >= self.capacity + HISTORY_MAX
-    }
-
     /// The command's state, `None` for a file (unless it was waited for).
     pub fn status(&self) -> Option<&Status> {
         self.status.as_ref()

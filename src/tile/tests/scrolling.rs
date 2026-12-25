@@ -236,3 +236,30 @@ fn a_huge_line_is_cut_and_the_lines_after_it_are_still_found() {
     assert_eq!(rows[2], "last");
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn scrolling_up_goes_on_past_what_the_buffer_may_hold() {
+    // A log of 100 loaded lines may hold 50,000 more, and a window of the file 20,000.
+    let (path, _) = numbered_file("farup", 90_000);
+    let mut tile = Alone::file(&path, 100).unwrap();
+    wait_for_lines(&mut tile, 100);
+    let mut shown = 90_000;
+    while shown > 0 {
+        tile.on_mut().scroll_up(10, 300);
+        tile.pump();
+        let top: u32 = tile.on().visible(10)[0]["line ".len()..].parse().unwrap();
+        assert!(top < shown && shown - top <= 310, "{shown} to {top}");
+        shown = top;
+    }
+    // And down again the same way, to the live end.
+    while !tile.is_following() {
+        tile.on_mut().scroll_down(10, 300);
+        tile.pump();
+        let top: u32 = tile.on().visible(10)[0]["line ".len()..].parse().unwrap();
+        assert!(top > shown && top - shown <= 300, "{shown} to {top}");
+        shown = top;
+    }
+    assert_eq!(shown, 89_990);
+    assert!(!tile.is_history_view());
+    std::fs::remove_file(&path).unwrap();
+}

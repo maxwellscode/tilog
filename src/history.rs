@@ -5,6 +5,7 @@
 
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::ops::Range;
 
 use crate::line::CappedLine;
 
@@ -31,14 +32,11 @@ pub fn start_of_last_lines(file: &mut File, end: u64, n: usize) -> io::Result<u6
 
         // The n lines are ended by the 1st..n-th newline counted from the back; the line before
         // them is ended by the (n+1)-th, and our start is the byte right after that one.
-        for (i, byte) in buf[..len as usize].iter().enumerate().rev() {
-            if *byte == b'\n' {
-                newlines += 1;
-                if newlines == n + 1 {
-                    return Ok(chunk_start + i as u64 + 1);
-                }
-            }
+        let mut ends = memchr::memrchr_iter(b'\n', &buf[..len as usize]);
+        if let Some(i) = ends.by_ref().nth(n - newlines) {
+            return Ok(chunk_start + i as u64 + 1);
         }
+        newlines += memchr::memchr_iter(b'\n', &buf[..len as usize]).count();
         remaining = chunk_start;
     }
     Ok(0)
@@ -61,6 +59,35 @@ pub fn read_lines(file: &mut File, start: u64, end: u64) -> io::Result<Vec<(u64,
         lines.push((offset, line.to_text()));
         offset += read as u64;
     }
+}
+
+/// Shows every complete line of `path` that starts in `range` (from the start of a line) to
+/// `look`, with its byte offset, for as long as that returns `true`. Nothing is kept, so a file of
+/// any size can be read through.
+pub fn each_line(
+    path: &str,
+    range: Range<u64>,
+    mut look: impl FnMut(u64, &str) -> bool,
+) -> io::Result<()> {
+    if range.is_empty() {
+        return Ok(());
+    }
+    let mut reader = crate::line::reader(File::open(path)?);
+    reader.seek(SeekFrom::Start(range.start))?;
+    let mut offset = range.start;
+    let mut line = CappedLine::new();
+    while offset < range.end {
+        line.clear();
+        let read = line.read_from(&mut reader)?;
+        if read == 0 || !line.is_complete() {
+            break;
+        }
+        if !look(offset, &String::from_utf8_lossy(&line.text())) {
+            break;
+        }
+        offset += read as u64;
+    }
+    Ok(())
 }
 
 /// Up to `n` complete lines starting at byte offset `start` (the start of a line), each with its

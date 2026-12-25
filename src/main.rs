@@ -1,5 +1,6 @@
 mod app;
 mod askpass;
+mod background;
 mod batch;
 mod buffer;
 mod cli;
@@ -10,6 +11,7 @@ mod completion;
 mod config;
 mod diag;
 mod entry_index;
+mod file_search;
 mod filter;
 mod filter_view;
 mod glob;

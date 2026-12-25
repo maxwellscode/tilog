@@ -4,11 +4,12 @@
 use std::fs::File;
 
 use crate::buffer::RingBuffer;
+use crate::file_search::Beyond;
 use crate::history;
 use crate::lines::Lines;
 use crate::link::Link;
 
-use super::{Content, Tile, TileMut};
+use super::{Content, Tile, TileMut, TileRef};
 
 /// Lines loaded before a place that is jumped to, and after it (including the place itself).
 const CONTEXT_BEFORE: usize = 200;
@@ -17,6 +18,10 @@ const CONTEXT_AFTER: usize = 400;
 /// Lines read more when scrolling reaches the edge of such a window, and the most it may hold.
 const WINDOW_CHUNK: usize = 400;
 const WINDOW_CAPACITY: usize = 20_000;
+
+/// The sequence number of the line a new window is made for. High up, as there are lines before
+/// it.
+const WINDOW_ORIGIN: u64 = 1 << 40;
 
 /// A stretch of a file that is not its live end: what the main tile shows after jumping to a
 /// match far back in the file. The live end keeps filling in behind it; `G` drops the window.
@@ -27,15 +32,17 @@ pub(super) struct HistoryWindow {
 }
 
 /// Reads the stretch of `path` around byte `offset` (the start of a line): some lines before it
-/// and many after. `None` if the file can't be read.
-fn load_window(path: &str, offset: u64, floor: u64) -> Option<HistoryWindow> {
+/// and many after. The line at `offset` gets the sequence number `seq`, so that a window that
+/// goes on from other lines numbers them as they were. `None` if the file can't be read.
+fn load_window(path: &str, offset: u64, floor: u64, seq: u64) -> Option<HistoryWindow> {
     let mut file = File::open(path).ok()?;
     let start = history::start_of_last_lines(&mut file, offset, CONTEXT_BEFORE)
         .ok()?
         .max(floor);
     let (found, next_offset) =
         history::read_from(path, start, CONTEXT_BEFORE + CONTEXT_AFTER).ok()?;
-    let mut lines = RingBuffer::new(WINDOW_CAPACITY);
+    let before = found.iter().take_while(|(at, _)| *at < offset).count();
+    let mut lines = RingBuffer::with_origin(WINDOW_CAPACITY, seq - before as u64);
     for (offset, text) in found {
         lines.push(offset, text);
     }
@@ -43,8 +50,33 @@ fn load_window(path: &str, offset: u64, floor: u64) -> Option<HistoryWindow> {
 }
 
 impl TileMut<'_> {
-    /// Reads a chunk of older lines from disk and puts it in front of the loaded ones.
+    /// Reads a chunk of older lines from disk and puts it in front of the loaded ones. When no
+    /// more fit there, the view goes on in a window around the oldest of them, so scrolling up
+    /// gets to the start of any file.
     pub(super) fn load_older(&mut self) {
+        let first = self.by_ref().lines().first_seq();
+        self.prepend_older();
+        if self.by_ref().lines().first_seq() < first {
+            return;
+        }
+        let (Some(path), Content::Main { window }) = (self.log.path(), &mut self.tile.content)
+        else {
+            return;
+        };
+        let floor = self.log.lines().floor();
+        let front = match window {
+            Some(window) => window.lines.front_offset(),
+            None => self.log.lines().front_offset(),
+        };
+        if self.log.lines().has_older()
+            && let Some(front) = front.filter(|&front| front > floor)
+            && let Some(loaded) = load_window(path, front, floor, first)
+        {
+            *window = Some(loaded);
+        }
+    }
+
+    fn prepend_older(&mut self) {
         match &mut self.tile.content {
             Content::Main { window: None } => self.log.load_older(),
             Content::Main {
@@ -119,44 +151,125 @@ impl TileMut<'_> {
     /// context above it, and marks it. Uses the loaded lines when it is among them, otherwise
     /// reads that stretch of the file from disk into a window. `false` if there is no file.
     pub fn show_offset(&mut self, offset: u64, rows: usize, height: usize) -> bool {
-        let Some(path) = self.log.path() else {
+        let Some(seq) = self.bring_in(offset) else {
             return false;
-        };
-        let Content::Main { window } = &mut self.tile.content else {
-            return false;
-        };
-        let seq = match window {
-            Some(window) => window.lines.seq_of_offset(offset),
-            None => self.log.lines().seq_of_offset(offset),
-        };
-        let seq = match seq {
-            Some(seq) => seq,
-            None => {
-                let floor = self.log.lines().floor();
-                let Some(loaded) = load_window(path, offset, floor) else {
-                    return false;
-                };
-                let seq = loaded.lines.seq_of_offset(offset);
-                *window = Some(loaded);
-                let Some(seq) = seq else { return false };
-                seq
-            }
         };
         self.reveal(seq);
         self.marked = Some(seq..seq + rows as u64);
         self.view.jump_to(seq.saturating_sub(height as u64 / 3));
         true
     }
+
+    /// Makes the line at byte `offset` one of the lines of the main tile, and returns its
+    /// sequence number: at the live end if it is loaded there, else in the window there is, or
+    /// in a new one.
+    fn bring_in(&mut self, offset: u64) -> Option<u64> {
+        let path = self.log.path()?;
+        let Content::Main { window } = &mut self.tile.content else {
+            return None;
+        };
+        if let Some(seq) = self.log.lines().seq_of_offset(offset) {
+            self.tile.leave_window();
+            return Some(seq);
+        }
+        if let Some(seq) = window
+            .as_ref()
+            .and_then(|window| window.lines.seq_of_offset(offset))
+        {
+            return Some(seq);
+        }
+        let loaded = load_window(path, offset, self.log.lines().floor(), WINDOW_ORIGIN)?;
+        let seq = loaded.lines.seq_of_offset(offset)?;
+        self.tile.content = Content::Main {
+            window: Some(loaded),
+        };
+        self.tile.forget_rows();
+        Some(seq)
+    }
+
+    /// `g` on the main tile of a file: its first line, which may not be loaded. `false` if there
+    /// is no more of the file than what is loaded.
+    pub(super) fn show_start_of_file(&mut self) -> bool {
+        if !self.by_ref().has_more_on_disk() {
+            return false;
+        }
+        let Some(first) = self.bring_in(self.log.lines().floor()) else {
+            return false;
+        };
+        self.marked = None;
+        self.view.jump_to(first);
+        true
+    }
+
+    /// Shows the line a search beyond the loaded lines found (see `Beyond`): an error line is
+    /// marked, as `]` does, a match of the search is not. `false` if it can't be shown.
+    pub fn show_hit(&mut self, offset: u64, is_error: bool) -> bool {
+        if !self.show_offset(offset, 1, self.height()) {
+            return false;
+        }
+        let row = self.marked.as_ref().map(|rows| rows.start);
+        if is_error {
+            self.error_row = row;
+        } else {
+            self.match_row = row;
+            self.marked = None;
+        }
+        true
+    }
+}
+
+impl TileRef<'_> {
+    /// Is there a part of the file that the tile doesn't hold (but could read)?
+    pub(super) fn has_more_on_disk(self) -> bool {
+        matches!(self.content, Content::Main { .. })
+            && self.log.path().is_some()
+            && self.log.lines().has_older()
+    }
+
+    /// What there is to search of the file once the loaded lines, from the view on in the
+    /// direction of the search, have been. `None` if they are all there is.
+    pub(super) fn beyond_loaded(self, forward: bool) -> Option<Beyond> {
+        if !self.has_more_on_disk() {
+            return None;
+        }
+        let floor = self.log.lines().floor();
+        // Where the loaded lines begin, and where they end.
+        let (front, end) = match &self.content {
+            Content::Main {
+                window: Some(window),
+            } => (window.lines.front_offset()?, window.next_offset),
+            _ => (self.log.lines().front_offset()?, u64::MAX),
+        };
+        let (ahead, around) = if forward {
+            (end..u64::MAX, floor..end)
+        } else {
+            (floor..front, front..u64::MAX)
+        };
+        Some(Beyond {
+            path: self.log.path()?.to_string(),
+            forward,
+            ahead,
+            around,
+        })
+    }
 }
 
 impl Tile {
-    /// Drops the history window (and what was marked in it): the tile shows the live end again.
+    /// Drops the history window: the tile shows the live end again.
     pub(super) fn leave_window(&mut self) {
         if let Content::Main { window } = &mut self.content
             && window.take().is_some()
         {
-            self.marked = None;
+            self.forget_rows();
         }
+    }
+
+    /// The tile holds other lines from now on, so what it knew by their rows means nothing.
+    fn forget_rows(&mut self) {
+        self.marked = None;
+        self.match_row = None;
+        self.error_row = None;
+        self.frozen_end = None;
     }
 
     /// The log was emptied: what the main tile showed of its past is gone too.

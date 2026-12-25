@@ -45,29 +45,29 @@ fn searching_moves_to_the_next_and_previous_match() {
     // Following the end of the log, the first search finds the newest match.
     assert_eq!(
         tile.on_mut().find_match(&pattern, 6, Find::First),
-        Some(false)
+        Found::Here { wrapped: false }
     );
     assert_eq!(at(&tile), Some(59));
     // `n` continues downwards: nothing below, so it wraps around to the first one.
     assert_eq!(
         tile.on_mut().find_match(&pattern, 6, Find::Next),
-        Some(true)
+        Found::Here { wrapped: true }
     );
     assert_eq!(at(&tile), Some(50));
     assert_eq!(
         tile.on_mut().find_match(&pattern, 6, Find::Next),
-        Some(false)
+        Found::Here { wrapped: false }
     );
     assert_eq!(at(&tile), Some(51));
     // `N` goes back up, and wraps from the first match to the last.
     assert_eq!(
         tile.on_mut().find_match(&pattern, 6, Find::Previous),
-        Some(false)
+        Found::Here { wrapped: false }
     );
     assert_eq!(at(&tile), Some(50));
     assert_eq!(
         tile.on_mut().find_match(&pattern, 6, Find::Previous),
-        Some(true)
+        Found::Here { wrapped: true }
     );
     assert_eq!(at(&tile), Some(59));
 
@@ -75,7 +75,7 @@ fn searching_moves_to_the_next_and_previous_match() {
     tile.on_mut().jump_to_start();
     assert_eq!(
         tile.on_mut().find_match(&pattern, 6, Find::First),
-        Some(false)
+        Found::Here { wrapped: false }
     );
     assert_eq!(at(&tile), Some(50));
     assert!(tile.on().visible(6).contains(&"line 050".to_string()));
@@ -83,12 +83,12 @@ fn searching_moves_to_the_next_and_previous_match() {
     assert_eq!(
         tile.on_mut()
             .find_match(&Highlight::literal("absent"), 6, Find::First),
-        None
+        Found::Nothing
     );
     assert_eq!(
         tile.on_mut()
             .find_match(&Highlight::literal("absent"), 6, Find::Previous),
-        None
+        Found::Nothing
     );
     std::fs::remove_file(&path).unwrap();
 }
@@ -107,7 +107,10 @@ fn error_keys_jump_between_error_lines_and_mark_them() {
     wait_for_lines(&mut tile, 300);
 
     // Following the end, `[` finds the newest error first, then the one before it.
-    assert_eq!(tile.on_mut().find_error(false, 10), Some(false));
+    assert_eq!(
+        tile.on_mut().find_error(false, 10),
+        Found::Here { wrapped: false }
+    );
     assert!(
         tile.on()
             .visible(10)
@@ -119,7 +122,10 @@ fn error_keys_jump_between_error_lines_and_mark_them() {
         tile.on().text_between(marked.start, marked.end - 1),
         ["2026-10-03 08:00:00 ERROR boom 250"]
     );
-    assert_eq!(tile.on_mut().find_error(false, 10), Some(false));
+    assert_eq!(
+        tile.on_mut().find_error(false, 10),
+        Found::Here { wrapped: false }
+    );
     assert!(
         tile.on()
             .visible(10)
@@ -127,14 +133,20 @@ fn error_keys_jump_between_error_lines_and_mark_them() {
             .any(|row| row.ends_with("boom 150"))
     );
     // `]` goes forward again, and wraps past the last one.
-    assert_eq!(tile.on_mut().find_error(true, 10), Some(false));
+    assert_eq!(
+        tile.on_mut().find_error(true, 10),
+        Found::Here { wrapped: false }
+    );
     assert!(
         tile.on()
             .visible(10)
             .iter()
             .any(|row| row.ends_with("boom 250"))
     );
-    assert_eq!(tile.on_mut().find_error(true, 10), Some(true));
+    assert_eq!(
+        tile.on_mut().find_error(true, 10),
+        Found::Here { wrapped: true }
+    );
     assert!(
         tile.on()
             .visible(10)

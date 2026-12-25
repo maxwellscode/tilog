@@ -70,7 +70,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ("d u", "half a page down / up"),
             (
                 "g G",
-                "first line / last line and follow (also Home, End, F)",
+                "first line (of the whole file) / last line and follow (also Home, End, F)",
             ),
             ("h l ← →", "scroll sideways"),
             (
@@ -88,7 +88,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
         &[
             (
                 "/text",
-                "search: mark text everywhere, jump to the first match (smart case: error finds ERROR; -r regex, -i ignore case)",
+                "search: mark text everywhere, jump to the first match (smart case: error finds ERROR; -r regex, -i ignore case). A file is searched whole; Esc stops that",
             ),
             (
                 "n N",
