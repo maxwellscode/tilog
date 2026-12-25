@@ -173,7 +173,7 @@ const KEYS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "mouse",
-                "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); double click copies a line with its stack trace; wheel scrolls, with Shift sideways; a click on ◂ 2 offsets in the title of the merged timeline lists them",
+                "click selects a tile or tab; drag selects text and copies it (held past the edge of the tile, it scrolls on, faster the longer it is held); double click copies a line with its stack trace; wheel scrolls, with Shift sideways; a click on ▸ 2 offsets in the title of the merged timeline lists them",
             ),
         ],
     ),
@@ -208,7 +208,11 @@ const MIN_TEXT: usize = 20;
 /// The help screen for a window `inner_width` columns wide: what this is, the keys, and every
 /// command. Long descriptions are wrapped, never cut off.
 pub(in crate::app) fn help_lines(inner_width: usize) -> Vec<Line<'static>> {
-    let mut lines = vec![Line::from(format!("{NAME} v{VERSION}")).bold().cyan()];
+    let mut title = Line::from(format!("{NAME} v{VERSION}").bold().cyan());
+    if let Some(commit) = cli::COMMIT {
+        title.push_span(format!(" ({commit})").dark_gray());
+    }
+    let mut lines = vec![title];
     lines.extend(
         wrap_words(cli::DESCRIPTION, inner_width.max(MIN_TEXT))
             .into_iter()
@@ -244,6 +248,16 @@ pub(in crate::app) fn help_lines(inner_width: usize) -> Vec<Line<'static>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_starts_with_the_version_and_the_commit_if_that_is_known() {
+        let title = help_lines(80)[0].to_string();
+        let version = format!("tilog v{VERSION}");
+        match cli::COMMIT {
+            Some(commit) => assert_eq!(title, format!("{version} ({commit})")),
+            None => assert_eq!(title, version),
+        }
+    }
 
     /// The headings of the man page's KEYS entries (the line after each `.TP`), as plain
     /// words: `\fBj k\fR, \fB\(ua \(da\fR` is `j k ↑ ↓`.

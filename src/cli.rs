@@ -5,6 +5,8 @@ use anyhow::{Result, bail};
 // `env!` reads these from Cargo.toml *at compile time*, so they can never go out of date.
 pub const NAME: &str = env!("CARGO_PKG_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The commit this was built from, if the build could tell (see `build.rs`).
+pub const COMMIT: Option<&str> = option_env!("TILOG_COMMIT");
 pub const DESCRIPTION: &str = env!("CARGO_PKG_DESCRIPTION");
 
 #[derive(Debug, PartialEq)]

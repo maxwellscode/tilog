@@ -575,13 +575,13 @@ fn a_merged_timeline_is_named_so_and_the_sources_box_says_its_tabs() {
         cells.iter().map(|cell| cell.symbol()).collect()
     };
     let shown = text(&mut app);
-    assert!(shown.contains("┌ <merged 1: 3:> ─"), "its tile: {shown}");
+    assert!(shown.contains("┌ <merged 1 3> ─"), "its tile: {shown}");
     app.tab = 0;
     let shown = text(&mut app);
-    assert!(shown.contains("┌ 4: <merged 1: 3:> ─"), "{shown}");
+    assert!(shown.contains("┌ 4: <merged 1 3> ─"), "{shown}");
     app.run_command_line("sources");
     let text = text(&mut app);
-    assert!(text.contains("4 <merged 1: 3:>  "), "{text}");
+    assert!(text.contains("4 <merged 1 3>  "), "{text}");
     key(&mut app, KeyCode::Esc);
 
     // Moved with J/K, a source takes its tab number along; the timeline keeps it.
@@ -643,7 +643,7 @@ fn a_click_on_the_offsets_of_the_merged_timeline_lists_them() {
         }
     };
     let (counted, listed) = (
-        " ◂ 2 offsets ─ follow ┐",
+        " ▸ 2 offsets ─ follow ┐",
         " ▾ 2: offset -1h, 3: offset -2h ─ follow ┐",
     );
     for tab in [4, 0] {

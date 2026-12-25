@@ -109,7 +109,7 @@ impl App {
     }
 
     /// `name_of` where there is room for the tabs the merged timeline is made of, a tile's title
-    /// and the sources box: `<merged 1: 2: 4:>`, numbered as the tabs are.
+    /// and the sources box: `<merged 1 2 4>`, as `:merge 1 2 4` has them.
     pub(super) fn title_of(&self, source: &Source) -> String {
         if !source.is_merged() {
             return self.name_of(source);
@@ -117,7 +117,7 @@ impl App {
         let tabs: String = self
             .member_tabs(source)
             .iter()
-            .map(|tab| format!(" {tab}:"))
+            .map(|tab| format!(" {tab}"))
             .collect();
         format!("<{}{tabs}>", source.name())
     }

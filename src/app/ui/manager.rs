@@ -114,7 +114,7 @@ impl App {
 /// What a source reads, in `width` columns: its path (`ssh:web1:/var/log/app.log`), which holds
 /// the name of its tab. A name from the config is not in the path, so it comes first. A path
 /// too long is cut at the start, where it is the same for many sources. (A merged timeline is
-/// said with its tabs, `<merged 1: 2: 4:>`, by the app.)
+/// said with its tabs, `<merged 1 2 4>`, by the app.)
 fn described(source: &Source, width: usize) -> String {
     if source.is_stdin() {
         return "standard input".to_string();

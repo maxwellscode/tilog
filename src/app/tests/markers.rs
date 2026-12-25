@@ -513,7 +513,7 @@ fn a_marker_set_now_is_the_same_moment_in_a_log_with_a_clock_offset() {
         .chunks(100)
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect();
-    assert!(merged[1].starts_with("┌ <merged 1: 2:> ─") && merged[1].contains(" ◂ 1 offset ─ "));
+    assert!(merged[1].starts_with("┌ <merged 1 2> ─") && merged[1].contains(" ▸ 1 offset ─ "));
     let labelled: Vec<&String> = merged.iter().filter(|r| r.contains(" #deploy ")).collect();
     // (The tab bar has it as well.)
     assert_eq!(
