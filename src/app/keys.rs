@@ -15,6 +15,7 @@ mod prompt;
 use crate::app::confirm::Confirm;
 use crate::app::overlay::{BoxKind, Overlay};
 use crate::app::{App, Areas, INFO_SECONDS};
+use crate::input::one_line;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::time::{Duration, Instant};
 
@@ -131,6 +132,35 @@ impl App {
             }
         }
         self.refresh_preview();
+    }
+
+    /// Pasted text is text, never keys: `:add ...` and a line break on the clipboard would
+    /// otherwise run as a command. It goes into the open prompt or the answer to a question of
+    /// `ssh`, and Enter is still up to the user. Anywhere else there is no place for it.
+    pub(super) fn on_paste(&mut self, text: &str) {
+        self.select_open_tab();
+        self.selection.clear();
+        if self.prompt.open.is_some() {
+            self.notice = None;
+            self.prompt.recall.stop();
+            self.prompt.input.insert(text);
+            self.prompt.menu_selected = 0;
+            self.prompt.candidates.clear();
+            self.offer_markers();
+            self.refresh_preview();
+            return;
+        }
+        let nothing_in_front = self.overlays.top().is_none() && self.session.question().is_none();
+        if nothing_in_front
+            && let Some(index) = self.asking_index()
+            && let Some(source) = self.sources.get_mut(index)
+        {
+            for c in one_line(text).chars() {
+                source.log_mut().type_char(c);
+            }
+            return;
+        }
+        self.show_error("nothing to paste into: open a prompt first (: / &)");
     }
 
     /// Ctrl+C is easy to press by accident, so one alone does not quit: it backs out of what is

@@ -38,6 +38,15 @@ impl InputBox {
         self.cursor = self.chars.len();
     }
 
+    /// Puts `text` in at the cursor, as if it had been typed. The box has one line, so a line
+    /// break (or a tab) in it becomes a space.
+    pub fn insert(&mut self, text: &str) {
+        let typed: Vec<char> = one_line(text).chars().collect();
+        let end = self.cursor + typed.len();
+        self.chars.splice(self.cursor..self.cursor, typed);
+        self.cursor = end;
+    }
+
     pub fn clear(&mut self) {
         self.chars.clear();
         self.cursor = 0;
@@ -100,6 +109,13 @@ impl InputBox {
     }
 }
 
+/// Pasted `text` as one line: without the line breaks around it, and with every other control
+/// character as a space.
+pub fn one_line(text: &str) -> String {
+    let inner = text.trim_matches(['\r', '\n']);
+    inner.replace("\r\n", " ").replace(char::is_control, " ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +164,19 @@ mod tests {
         assert_eq!(input.cursor(), 3);
         assert_eq!(input.take(), "/goto");
         assert_eq!(input.text(), "");
+    }
+
+    #[test]
+    fn pasted_text_goes_in_at_the_cursor_on_one_line() {
+        let mut input = InputBox::default();
+        input.set("add .gz");
+        for _ in 0..3 {
+            press(&mut input, KeyCode::Left);
+        }
+        input.insert("/var/log/a\r\nb\tc\n");
+        assert_eq!(input.text(), "add /var/log/a b c.gz");
+        press(&mut input, KeyCode::Char('!')); // the cursor is after what was pasted
+        assert_eq!(input.text(), "add /var/log/a b c!.gz");
     }
 
     #[test]

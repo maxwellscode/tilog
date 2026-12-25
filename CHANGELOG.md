@@ -181,11 +181,15 @@ The first public version.
 - Colors and other terminal escape sequences in the logs are removed as lines are read.
 - Search with highlight, `]` / `[` between error lines, `:goto` a line, a time or a step back or ahead in time (`-5m`, `+30s`), `:write` lines to
   a file, `:pause` and `:follow` for one tile or all.
-- Reconnect with backoff for dropped commands; docker and kubectl catch up on what was missed,
-  without repeating lines. Log rotation (also `copytruncate`), a source limit of nine.
+- Reconnect with backoff for dropped commands; docker, kubectl and a file over ssh catch up on
+  what was missed, without repeating lines. A `tail` that is killed on the host counts as a
+  dropped connection too. Log rotation (also `copytruncate`), a source limit of nine.
+- A filter keeps the matches it had found when the log is rotated or emptied.
+- Pasted text is text: it goes into the open prompt, on one line, and never runs as keys.
 - A closed terminal or `kill` stops the commands tilog started, as `q` does. Ctrl+C quits when it
   is pressed twice.
 - SSH login questions (password, passphrase, code, host key) answered in the tile of the source.
+  A password is kept in memory for a reconnect, and only for the question it was typed for.
 - Level coloring for common formats (Java, logfmt, JSON, nginx, klog, ...), configurable in TOML;
   `NO_COLOR` is honored. Mouse selection and copy.
 - A manual page (`man/tilog.1`), which the program carries: `tilog --print-man`.

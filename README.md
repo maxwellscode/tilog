@@ -114,7 +114,7 @@ Measured with a release build on a MacBook (most of it by `cargo bench`):
 |---|---|
 | Binary | about 3 MB, no runtime |
 | A 1 GB file | first lines on screen in under 20 ms (it opens at the end), 15 MB of memory |
-| A filter over it | 8 million lines searched in 0.5 s; 4 million matches (the most kept) in 41 MB |
+| A filter over it | 8 million lines searched in 0.5 s; 4 million matches (the most kept) in 42 MB |
 | A report of it | `tilog --report`: 8 million lines in 2.6 s, 12 MB of memory |
 | Idle | 0.1 % CPU: nothing is redrawn when nothing changed |
 | Throughput | 5 million log lines of 120 bytes through a pipe in 0.4 s; a new line shows within 20 ms on a quiet log |
@@ -122,7 +122,8 @@ Measured with a release build on a MacBook (most of it by `cargo bench`):
 
 Memory is bounded whatever comes in: a line is cut at 64 KiB, a source keeps at most 32 MiB of
 text, a filter at most 4 million matches, and lines on their way to the screen take at most
-512 KiB a source.
+512 KiB a source. Lines that wait for their turn in a merged timeline take at most 32 MiB: with
+two sources writing 1.3 million lines a second together, tilog stays at 85 MB.
 
 ## More
 

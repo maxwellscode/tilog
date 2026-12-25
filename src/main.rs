@@ -53,29 +53,33 @@ use std::env;
 use std::io::{self, IsTerminal};
 
 use anyhow::{Result, bail};
-use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
+use crossterm::event::{
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+};
 use crossterm::execute;
 
 use crate::app::{Added, App, MAX_SOURCES};
 use crate::cli::{Cli, NAME, VERSION};
 
-/// Turns mouse reporting on, and off again when dropped.
+/// Turns on what the terminal reports besides keys, and off again when dropped: the mouse, and
+/// pasted text as such. (Without that, a paste arrives as key presses, and every letter of it
+/// would be taken for a command.)
 ///
 /// `Drop` runs when a value goes out of scope, *including* while unwinding from a panic, so the
 /// terminal can't be left sending mouse escape codes into your shell. This pattern is called
 /// RAII.
-struct MouseCapture;
+struct Reports;
 
-impl MouseCapture {
+impl Reports {
     fn enable() -> Result<Self> {
-        execute!(io::stdout(), EnableMouseCapture)?;
+        execute!(io::stdout(), EnableMouseCapture, EnableBracketedPaste)?;
         Ok(Self)
     }
 }
 
-impl Drop for MouseCapture {
+impl Drop for Reports {
     fn drop(&mut self) {
-        let _ = execute!(io::stdout(), DisableMouseCapture);
+        let _ = execute!(io::stdout(), DisableBracketedPaste, DisableMouseCapture);
     }
 }
 
@@ -158,7 +162,7 @@ fn main() -> Result<()> {
             // The screen is drawn through a terminal of our own on the same output, buffered.
             let result = ratatui::run(|_| {
                 diag::install_panic_hook();
-                let _mouse = MouseCapture::enable()?; // dropped when this closure ends
+                let _reports = Reports::enable()?; // dropped when this closure ends
                 app.run(&mut app::screen()?)
             });
             // Ended by a signal: the terminal may be gone, so whatever failed while letting go

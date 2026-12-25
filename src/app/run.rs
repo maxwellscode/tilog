@@ -117,6 +117,10 @@ impl App {
                         true
                     }
                     Event::Mouse(mouse) => self.on_mouse(mouse, &areas),
+                    Event::Paste(text) => {
+                        self.on_paste(&text);
+                        true
+                    }
                     _ => true,
                 };
             }

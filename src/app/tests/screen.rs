@@ -54,6 +54,49 @@ fn typing_answers_the_question_of_the_selected_tile_on_the_overview() {
 }
 
 #[test]
+fn pasted_text_is_text_and_never_keys() {
+    use crate::askpass::{Ask, Kind};
+    let mut app = App::new();
+    let (_dir, paths) = logs("paste", 1);
+    app.add_path(&paths[0]).unwrap();
+
+    // Over the log: nothing runs, nothing opens, and it is said why.
+    app.on_paste(":add cmd:touch PWNED\n");
+    assert_eq!((app.sources.len(), app.prompt.open.is_none()), (1, true));
+    assert!(
+        app.notice
+            .as_ref()
+            .unwrap()
+            .text
+            .contains("open a prompt first")
+    );
+
+    // In a prompt it is typed in where the cursor is. Its line break is no Enter.
+    press(&mut app, ':');
+    type_text(&mut app, "add ");
+    app.on_paste("/var/log/app.log\n");
+    assert_eq!(app.prompt.input.text(), "add /var/log/app.log");
+    assert_eq!(app.sources.len(), 1);
+    key(&mut app, KeyCode::Esc);
+
+    // A search shows what it finds, as when it is typed.
+    press(&mut app, '/');
+    app.on_paste("line");
+    assert!(app.prompt.preview.is_some());
+    key(&mut app, KeyCode::Esc);
+
+    // A password: Enter is still up to the user.
+    app.sources.push(Source::fake_stdin());
+    app.selected = 1;
+    let (ask, answers) = Ask::for_test("me@web1's password: ", Kind::Secret);
+    app.sources[1].log_mut().ask_for_test(ask);
+    app.on_paste("hunter2\n");
+    assert!(answers.try_recv().is_err(), "not sent yet");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(answers.recv().unwrap().as_deref(), Some("hunter2"));
+}
+
+#[test]
 fn tiles_of_a_source_tab_resize_with_keys_and_mouse_and_keep_their_size_in_a_session() {
     use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
