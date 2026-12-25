@@ -1,14 +1,36 @@
-//! The commands about time: `:goto` a time or a step in time, `:sync`, `:merge` and `:offset`.
+//! The commands about time: `:goto` a time or a step in time (or a line), `:sync`, `:merge` and
+//! `:offset`.
 
 use super::no_such_source;
+use crate::app::searching::Goal;
 use crate::app::{App, NO_SOURCE};
 use crate::merge::describe_offset;
 use crate::number::count;
 use crate::source::Source;
+use crate::tile::{LineJump, Reach};
 use crate::timestamp;
 use crate::when::When;
 
 impl App {
+    /// `:goto 1200`: that line of the log, or of a filter tile's matches.
+    pub(in crate::app) fn goto_line(&mut self, line: u64) {
+        match self.with_target(|tile| tile.jump_to_line(line)) {
+            Some(LineJump::Shown) => self.info(format!("jumped to line {line}")),
+            Some(LineJump::InFile(there)) => {
+                self.search_file(Goal::Line(line), move |stop| there.find(stop));
+            }
+            Some(LineJump::PastEnd { lines }) => self.error(format!(
+                "no line {line}: there {} {}",
+                if lines == 1 { "is" } else { "are" },
+                count(lines, "line", "lines")
+            )),
+            Some(LineJump::Dropped { first }) => self.error(format!(
+                "line {line} is no longer held: the first one is {first}"
+            )),
+            None => self.error(NO_SOURCE),
+        }
+    }
+
     /// `:goto -5m`: the moment that far from the first line shown, which needs a time.
     pub(in crate::app) fn goto_by(&mut self, ms: i64) {
         let from = self.target().map(|tile| tile.shown_time());
@@ -111,10 +133,16 @@ impl App {
     /// `:goto <time>`: the focused tile shows the line at or after that moment.
     pub(in crate::app) fn goto_time(&mut self, when: &When) {
         match self.with_target(|tile| tile.jump_to_time(when)) {
-            Some(Ok(landed)) if landed.past_end => self.info(format!(
-                "after the last line: showing the last one with a time, {}",
-                timestamp::utc_clock(landed.time)
-            )),
+            Some(Ok(landed)) if landed.past_end => {
+                let last = match self.reach() {
+                    Reach::Filter => "after the last line of this filter",
+                    _ => "after the last line",
+                };
+                self.info(format!(
+                    "{last}: showing the last one with a time, {}",
+                    timestamp::utc_clock(landed.time)
+                ));
+            }
             Some(Ok(landed)) => {
                 self.info(format!("jumped to {}", timestamp::utc_clock(landed.time)));
             }

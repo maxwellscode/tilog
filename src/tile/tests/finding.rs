@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::link::Link;
+use crate::tile::LineJump;
 
 #[test]
 fn stepping_through_a_filter_reports_each_match_with_its_place() {
@@ -236,7 +237,10 @@ fn goto_time_works_in_a_filter_and_says_when_there_are_no_times() {
         .on_mut()
         .jump_to_time(&When::parse("08:00").unwrap())
         .unwrap_err();
-    assert_eq!(err.to_string(), "no timestamps in this tile");
+    assert_eq!(
+        err.to_string(),
+        "nothing in this filter to go to: Tab to the log first"
+    );
     std::fs::remove_file(&path).unwrap();
 }
 
@@ -300,10 +304,11 @@ fn goto_line_marks_the_row_with_context_above_it() {
         ["line 00039"]
     );
 
-    // Past the end: nothing to mark, the view just goes to the end.
-    tile.on_mut().jump_to_line(10_000);
-    assert!(tile.marked_rows().is_none());
-    assert_eq!(tile.on().visible(12).last().unwrap(), "line 00099");
+    // Past the end there is nothing to go to: the view stays, and it is said.
+    let past = tile.on_mut().jump_to_line(10_000);
+    assert_eq!(past, LineJump::PastEnd { lines: 100 });
+    assert_eq!(tile.marked_rows(), Some(marked));
+    assert_eq!(tile.on().visible(12), rows);
     std::fs::remove_file(&path).unwrap();
 }
 

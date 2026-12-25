@@ -12,7 +12,7 @@ use std::ops::Range;
 
 use super::App;
 use crate::command::{Between, Moment};
-use crate::tile::span_text;
+use crate::tile::{Reach, span_text};
 use crate::timestamp;
 use crate::when::When;
 
@@ -152,7 +152,10 @@ impl App {
             .filter(|marker| self.can_go_to(marker))
             .collect();
         if there.is_empty() {
-            self.error("no marker has a line here: :markers shows their times");
+            self.error(match self.reach() {
+                Reach::Filter => "no marker has a line in this filter: Tab to the log, then #",
+                _ => "no marker has a line here: :markers shows their times",
+            });
             return;
         }
         let last = self.markers.last_jump().filter(|_| !following);

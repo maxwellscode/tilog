@@ -311,7 +311,8 @@ Back to the overview of all sources (\fB0\fR).
 New tile with the entries that match. \fB\-a\fR opens it on every source, \fB\-r\fR reads the text
 as a regular expression, \fB\-i\fR ignores case even with capital letters (lowercase text
 ignores it anyway), and \fB\-v\fR (or a text starting with \fB!\fR) keeps the entries that do
-not match. A filter opened in a filter tile narrows it down further.
+not match. A filter opened in a filter tile narrows it down further; one opened on the overview
+is of the whole log.
 .TP
 .B :filters
 Open the filters box: the filter tiles of the source (of the open tab, or selected on the
@@ -322,13 +323,14 @@ and size), \fBd d\fR closes one, and \fBJ\fR / \fBK\fR move it down or up. \fBf\
 sources box opens it for the source highlighted there.
 .TP
 \fB:search\fR [\fB\-r\fR] [\fB\-i\fR] [\fItext\fR]
-Find the text in every tile and jump to it, as \fB/\fR does: \fB\-r\fR reads it as a regular
+Jump to the text in the focused tile and mark it in every tile, as \fB/\fR does. In a filter tile
+only its matches are searched: \fB\-r\fR reads it as a regular
 expression, \fB\-i\fR ignores case even with capital letters. Without text it clears the search.
 There is no \fB\-a\fR or \fB\-v\fR: a search is in every tile already, and marks what is there. \fB:highlight\fR
 and \fB:hl\fR are its old names.
 .TP
 \fB:goto\fR \fIline\fR|\fItime\fR|\fB\-5m\fR|\fB#\fImarker\fR
-Jump to a line number, to a marker (\fB:goto #deploy\fR, see \fB:marker\fR), or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
+Jump to a line number (of the whole file, or of a filter's matches), to a marker (\fB:goto #deploy\fR, see \fB:marker\fR), or to a time such as \fB08:16\fR or \fB2026\-10\-03 08:16:50\fR. The line at
 or after that time is shown. On the overview, a time or a marker moves every source there (as
 \fB:sync\fR would, with clock offsets for a moment with a date). With a sign, the jump is from the line you are looking at (the
 marked one, else the first shown): \fB\-5m\fR goes five minutes back, \fB+30s\fR thirty seconds
@@ -399,7 +401,7 @@ address) is read as \fB#\fR: \fBPayment failed for order #\fR. The first line un
 that is not a stack frame, usually the exception, is part of the kind, so a timeout and a
 refused connection are two kinds. It takes the same windows as \fB:stats\fR:
 \fB:errors 24h\fR, \fB:errors #deploy..\fR. On the overview a column says which sources
-(by tab number) each kind is in. \fBj\fR and \fBk\fR choose a kind, \fBSpace\fR and \fBb\fR
+(by tab number) each kind is in. In a log without times each line is an entry of its own. \fBj\fR and \fBk\fR choose a kind, \fBSpace\fR and \fBb\fR
 a page at a time, \fBg\fR and \fBG\fR the first and the last; the wheel and a click choose
 too. \fBh\fR and \fBl\fR scroll a kind too long for the box sideways. \fBEnter\fR (or a second click) opens a filter tile for it, on the
 sources it is in and on the whole log whichever tile is focused, to read its entries; \fBr\fR re-evaluates and \fBq\fR closes the box. A file is read whole: of a

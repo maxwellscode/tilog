@@ -2,6 +2,8 @@
 
 use super::frozen::Bounded;
 use super::{Content, Tile, TileMut, TileRef};
+use crate::buffer::ORIGIN;
+use crate::file_search::LineInFile;
 use crate::lines::Lines;
 
 impl TileRef<'_> {
@@ -46,6 +48,22 @@ impl TileRef<'_> {
             .max();
         longest.unwrap_or(0).saturating_sub(width)
     }
+}
+
+/// What came of `:goto` a line.
+#[derive(Debug, PartialEq)]
+pub enum LineJump {
+    Shown,
+    /// Only a part of the file is loaded: its lines have to be counted.
+    InFile(LineInFile),
+    /// There are only this many.
+    PastEnd {
+        lines: u64,
+    },
+    /// It was there, but only the lines from this one on are still held.
+    Dropped {
+        first: u64,
+    },
 }
 
 impl TileMut<'_> {
@@ -114,23 +132,39 @@ impl TileMut<'_> {
         self.view.jump_to_end();
     }
 
-    /// 1-based line number, as users count: of the part of the file first loaded for the main
-    /// tile (its end, for a big file), of the matches for a filter tile.
-    pub fn jump_to_line(&mut self, line: u64) {
+    /// Shows line `line`, counted from 1 as users do: of the log for the main tile (after
+    /// `:clear`, from there on), of the matches for a filter tile. Of a file that isn't loaded
+    /// whole, the caller has to count the lines (see `LineInFile`). The view stays where it is
+    /// if there is no such line.
+    pub fn jump_to_line(&mut self, line: u64) -> LineJump {
+        let line = line.max(1);
+        if let Some(there) = self.by_ref().line_in_file(line) {
+            return LineJump::InFile(there);
+        }
+        let (first, end) = {
+            let lines = self.by_ref().lines();
+            (lines.first_seq(), lines.end_seq())
+        };
+        // Where line 1 is, or was: a command's oldest lines are dropped, a file's are all here.
+        let origin = match &self.content {
+            Content::Main { .. } if self.log.path().is_some() => first,
+            Content::Main { .. } => ORIGIN,
+            Content::Filter(_) | Content::StreamFilter(_) => 0,
+        };
+        let seq = origin.saturating_add(line - 1);
+        if seq >= end {
+            let lines = end.saturating_sub(origin);
+            return LineJump::PastEnd { lines };
+        }
+        if seq < first {
+            let first = first - origin + 1;
+            return LineJump::Dropped { first };
+        }
         self.forget_step();
         self.leave_window(); // the numbers are those of the lines at the end
-        let seq = match &self.content {
-            Content::Main { .. } => self.log.lines().seq_of_line(line),
-            Content::Filter(_) | Content::StreamFilter(_) => line.saturating_sub(1),
-        };
-        let lines = self.by_ref().lines();
-        if (lines.first_seq()..lines.end_seq()).contains(&seq) {
-            let height = self.height();
-            self.show_row(seq, height);
-        } else {
-            self.marked = None;
-            self.view.jump_to(seq); // past either end: the view is clamped to the nearest edge
-        }
+        let height = self.height();
+        self.show_row(seq, height);
+        LineJump::Shown
     }
 }
 

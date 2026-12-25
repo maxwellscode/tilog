@@ -78,10 +78,7 @@ impl App {
                 Some(()) => self.info("paused (F or :follow resumes)"),
                 None => self.error(NO_SOURCE),
             },
-            Command::Goto(line) => match self.with_target(|tile| tile.jump_to_line(line)) {
-                Some(()) => self.info(format!("jumped to line {line}")),
-                None => self.error(NO_SOURCE),
-            },
+            Command::Goto(line) => self.goto_line(line),
             Command::Write {
                 path,
                 force,
@@ -91,6 +88,10 @@ impl App {
             Command::GotoBy(ms) => self.goto_by(ms),
             Command::Clear => self.clear(),
             Command::Filter { spec, all: true } => self.filter_everywhere(&spec),
+            // The overview shows the logs, not the tile that was focused in their tabs.
+            Command::Filter { spec, all: false } if self.tab == 0 => {
+                self.filter_here(&spec, Source::open_root_filter);
+            }
             Command::Filter { spec, all: false } => self.filter_here(&spec, Source::open_filter),
             Command::Close(None) => self.close(),
             Command::Close(Some(word)) if word == "filters" => self.close_filters(),

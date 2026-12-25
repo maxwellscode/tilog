@@ -99,7 +99,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         names: &["search", "highlight", "hl"],
         usage: ":search [-r] [-i] [text]",
-        help: "find text in every tile and jump to it (/); none clears it. e.g. order-4711 · -r 5\\d\\d",
+        help: "jump to text in this tile and mark it in all (/); none clears it. e.g. order-4711 · -r 5\\d\\d",
         takes: Takes::Nothing,
         build: |args| {
             let (flags, rest) = split_flags(args);

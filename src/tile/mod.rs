@@ -17,6 +17,7 @@ mod matches;
 pub use layout::{Layout, Look};
 pub use stats::{Stats, Window, bytes_text, span_text};
 mod scroll;
+pub use scroll::LineJump;
 mod search;
 mod stats;
 #[cfg(test)]
@@ -42,7 +43,7 @@ use crate::log::Log;
 use crate::stream_filter::StreamFilterView;
 use crate::viewport::Viewport;
 
-pub use search::{Find, Found};
+pub use search::{Find, Found, Reach};
 
 use content::Content;
 use frozen::Bounded;

@@ -3,13 +3,14 @@
 use std::mem;
 use std::ops::Range;
 
+use crate::buffer::ORIGIN;
 use crate::file_search::Beyond;
 use crate::highlight::Highlight;
 use crate::lines::Lines;
 use crate::link::Link;
 use crate::severity;
 
-use super::{Tile, TileMut};
+use super::{Tile, TileMut, TileRef};
 
 /// Where a search starts, relative to the view.
 #[derive(Clone, Copy, PartialEq)]
@@ -33,6 +34,17 @@ pub enum Found {
     Nothing,
 }
 
+/// What a search in a tile looks through, to say so when it finds nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Reach {
+    /// All of the log.
+    Log,
+    /// The lines of a command's output that are held; the ones before are gone.
+    Held,
+    /// The matches of a filter, not the log.
+    Filter,
+}
+
 /// Where `step_match` landed: the entry's place in the source.
 pub struct MatchStep {
     pub at: Link,
@@ -43,11 +55,10 @@ pub struct MatchStep {
     pub wrapped: bool,
 }
 
-/// Rows read per step while searching.
-const SEARCH_CHUNK: usize = 256;
-
-/// A search gives up after looking at this many rows, so one key press can't hang the screen.
-const SEARCH_LIMIT: u64 = 500_000;
+/// Rows read in the first step of a search, which is often enough, and in the later ones: a
+/// filter reads its rows from disk, many at a time in little more time than a few.
+const FIRST_CHUNK: usize = 256;
+const MOST_ROWS: usize = 1024;
 
 impl TileMut<'_> {
     /// Moves the view to a row containing a match of `highlight`.
@@ -168,6 +179,18 @@ impl TileMut<'_> {
     }
 }
 
+impl TileRef<'_> {
+    pub fn reach(self) -> Reach {
+        if self.is_filter() {
+            Reach::Filter
+        } else if self.log.path().is_none() && self.log.lines().first_seq() > ORIGIN {
+            Reach::Held
+        } else {
+            Reach::Log
+        }
+    }
+}
+
 impl Tile {
     /// The row the last search jumped to (it may be off screen, or from an older search).
     pub fn match_row(&self) -> Option<u64> {
@@ -212,15 +235,15 @@ impl Tile {
 /// The first row at or after `start` that contains a match.
 fn scan_forward(lines: &dyn Lines, highlight: &Highlight, start: u64) -> Option<u64> {
     let end = lines.end_seq();
-    let start = start.max(lines.first_seq());
-    let mut seq = start;
-    while seq < end && seq - start < SEARCH_LIMIT {
-        let count = SEARCH_CHUNK.min(usize::try_from(end - seq).unwrap_or(SEARCH_CHUNK));
+    let (mut seq, mut chunk) = (start.max(lines.first_seq()), FIRST_CHUNK);
+    while seq < end {
+        let count = chunk.min(usize::try_from(end - seq).unwrap_or(chunk));
         let rows = lines.range(seq, count);
         if let Some(i) = rows.iter().position(|row| highlight.is_match(row)) {
             return Some(seq + i as u64);
         }
         seq += count as u64;
+        chunk = (chunk * 2).min(MOST_ROWS);
     }
     None
 }
@@ -228,16 +251,50 @@ fn scan_forward(lines: &dyn Lines, highlight: &Highlight, start: u64) -> Option<
 /// The last row *before* `before` that contains a match.
 fn scan_backward(lines: &dyn Lines, highlight: &Highlight, before: u64) -> Option<u64> {
     let first = lines.first_seq();
-    let mut to = before.min(lines.end_seq());
-    let mut scanned = 0;
-    while to > first && scanned < SEARCH_LIMIT {
-        let from = to.saturating_sub(SEARCH_CHUNK as u64).max(first);
-        let rows = lines.range(from, usize::try_from(to - from).unwrap_or(SEARCH_CHUNK));
+    let (mut to, mut chunk) = (before.min(lines.end_seq()), FIRST_CHUNK);
+    while to > first {
+        let from = to.saturating_sub(chunk as u64).max(first);
+        let rows = lines.range(from, usize::try_from(to - from).unwrap_or(chunk));
         if let Some(i) = rows.iter().rposition(|row| highlight.is_match(row)) {
             return Some(from + i as u64);
         }
-        scanned += to - from;
         to = from;
+        chunk = (chunk * 2).min(MOST_ROWS);
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// More rows than any limit there was, made up as they are asked for.
+    struct Many;
+
+    impl Lines for Many {
+        fn first_seq(&self) -> u64 {
+            0
+        }
+        fn end_seq(&self) -> u64 {
+            700_000
+        }
+        fn range(&self, from: u64, count: usize) -> Vec<String> {
+            let to = (from + count as u64).min(self.end_seq());
+            let row = |seq| if seq == 600_000 { "needle" } else { "row" };
+            (from..to).map(|seq| row(seq).to_string()).collect()
+        }
+    }
+
+    #[test]
+    fn a_search_looks_at_every_row_however_many_there_are() {
+        let needle = Highlight::literal("needle");
+        assert_eq!(scan_forward(&Many, &needle, 0), Some(600_000));
+        assert_eq!(scan_forward(&Many, &needle, 600_001), None);
+        assert_eq!(scan_backward(&Many, &needle, 700_000), Some(600_000));
+        assert_eq!(scan_backward(&Many, &needle, 600_000), None);
+        assert_eq!(
+            scan_backward(&Many, &Highlight::literal("nowhere"), 700_000),
+            None
+        );
+    }
 }

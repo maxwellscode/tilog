@@ -1,9 +1,9 @@
-//! Searching a file beyond the lines that are loaded: from where they end, in the direction of
+//! Searching a file (or counting its lines, to go to one) beyond the lines that are loaded: from where they end, in the direction of
 //! the search, and then round the end (or the start) of the file. `less` does the same; it only
 //! doesn't let you go on meanwhile.
 
 use std::fs::File;
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
 
 use crate::background::Stop;
@@ -12,6 +12,9 @@ use crate::history;
 
 /// Lines read per step while searching backwards.
 const STEP: usize = 8192;
+
+/// Bytes read per step while counting lines.
+const COUNT_CHUNK: usize = 1 << 20;
 
 /// What is left to search of a file.
 #[derive(Debug, Clone, PartialEq)]
@@ -92,9 +95,85 @@ fn last_match(
     Ok(None)
 }
 
+/// A line of a file by its number, where only a part of the file is loaded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineInFile {
+    pub path: String,
+    /// Line 1 starts at this byte (0, or where `:clear` cut).
+    pub floor: u64,
+    pub line: u64,
+}
+
+impl LineInFile {
+    /// Where the line starts. `None` if the file has fewer lines, or `stop` was asked for.
+    pub fn find(&self, stop: &Stop) -> io::Result<Option<Hit>> {
+        let mut file = File::open(&self.path)?;
+        file.seek(SeekFrom::Start(self.floor))?;
+        let (mut at, mut left) = (self.floor, self.line.saturating_sub(1));
+        let mut chunk = vec![0; COUNT_CHUNK];
+        while !stop.is_asked() {
+            let read = file.read(&mut chunk)?;
+            if read == 0 {
+                break;
+            }
+            // The line starts here, and there is something of it.
+            if left == 0 {
+                return Ok(Some(Hit {
+                    offset: at,
+                    wrapped: false,
+                }));
+            }
+            let bytes = &chunk[..read];
+            let ends = memchr::memchr_iter(b'\n', bytes).count() as u64;
+            if ends < left {
+                left -= ends;
+                at += read as u64;
+                continue;
+            }
+            let last = usize::try_from(left - 1).unwrap_or(usize::MAX);
+            let end = memchr::memchr_iter(b'\n', bytes).nth(last).unwrap_or(0);
+            at += end as u64 + 1;
+            left = 0;
+            file.seek(SeekFrom::Start(at))?;
+        }
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_is_found_by_its_number() {
+        let path = numbered("number", 200_000); // more than one chunk
+        let find = |line, floor| {
+            let there = LineInFile {
+                path: path.clone(),
+                floor,
+                line,
+            };
+            let hit = there.find(&Stop::asked(false)).unwrap();
+            hit.map(|hit| hit.offset)
+        };
+        let len = std::fs::metadata(&path).unwrap().len();
+        assert_eq!(find(1, 0), Some(0));
+        assert_eq!(find(8, 0), Some(70));
+        assert_eq!(find(1, 70), Some(70), "counted from the floor");
+        assert_eq!(find(3, 70), Some(90));
+        assert_eq!(
+            find(200_000, 0),
+            Some(len - 12),
+            "`line 199999` and its end"
+        );
+        assert_eq!(find(200_001, 0), None);
+        // Chunk borders: every line around the first one.
+        for line in 95_000..95_400 {
+            let offset = 10_000 * 10 + (line - 10_001) * 11;
+            assert_eq!(find(line, 0), Some(offset), "line {line}");
+        }
+        std::fs::remove_file(&path).unwrap();
+    }
 
     /// A file of `count` lines, 10 bytes each: `line 0000`, `line 0001`, ...
     fn numbered(tag: &str, count: usize) -> String {

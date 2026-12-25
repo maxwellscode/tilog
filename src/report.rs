@@ -68,6 +68,12 @@ struct Pending {
 pub struct Collector {
     report: Report,
     tally: Tally,
+    /// The errors and warnings above the first time. Each line is an entry of its own there, which
+    /// is all there is in a log without times.
+    untimed: Tally,
+    untimed_warnings: u64,
+    /// A line had a time.
+    timed: bool,
     pending: Option<Pending>,
     /// The first line of the newest entry inside the span: its time is stamped at the end,
     /// not for every entry on the way.
@@ -86,6 +92,9 @@ impl Collector {
                 ..Report::default()
             },
             tally: Tally::default(),
+            untimed: Tally::default(),
+            untimed_warnings: 0,
+            timed: false,
             pending: None,
             last_line: String::new(),
             spare: String::new(),
@@ -97,6 +106,7 @@ impl Collector {
     pub fn line(&mut self, line: &str) {
         match timestamp::parse(line, self.now) {
             Some(time) => {
+                self.timed = true;
                 self.flush();
                 let mut buffer = std::mem::take(&mut self.spare);
                 buffer.clear();
@@ -117,7 +127,16 @@ impl Collector {
                 }
                 // Above the first time: part of an entry whose start isn't in the log. It counts
                 // only when the report starts at the beginning.
-                None if self.report.span.from.is_none() => self.report.lines += 1,
+                None if self.report.span.from.is_none() => {
+                    self.report.lines += 1;
+                    if !self.timed {
+                        match severity::level(line) {
+                            Some(Level::Error) => self.untimed.add(line, None, None, false),
+                            Some(Level::Warning) => self.untimed_warnings += 1,
+                            None => {}
+                        }
+                    }
+                }
                 None => {}
             },
         }
@@ -149,6 +168,12 @@ impl Collector {
         self.flush();
         if self.report.first.is_some() {
             self.report.last = Some(stamp_of(&self.last_line));
+        }
+        let whole = self.report.span.from.is_none() && self.report.span.to.is_none();
+        if !self.timed && whole {
+            self.report.errors = self.untimed.finish();
+            self.report.warnings = self.untimed_warnings;
+            return self.report;
         }
         self.report.errors = self.tally.finish();
         self.report
@@ -391,6 +416,24 @@ mod tests {
         "    java.net.SocketTimeoutException: Read timed out",
         "2026-12-21 06:00:00 ERROR db: pool exhausted after 30s",
     ];
+
+    #[test]
+    fn a_log_without_times_has_an_entry_per_line() {
+        let untimed = [
+            "starting",
+            "ERROR job 1 failed",
+            "WARN slow",
+            "ERROR job 2 failed",
+        ];
+        let report = report_of(&untimed, Span::default());
+        assert_eq!((report.lines, report.warnings), (4, 1));
+        assert_eq!(report.errors.kinds[0].message, "job # failed");
+        assert_eq!(report.errors.entries(), 2);
+        // Above the first time of a log that has some, they are the end of an entry that is gone.
+        let cut = [&untimed[..], LOG].concat();
+        let report = report_of(&cut, Span::default());
+        assert_eq!((report.errors.entries(), report.warnings), (3, 1));
+    }
 
     #[test]
     fn a_report_counts_kinds_from_the_oldest_line_on() {

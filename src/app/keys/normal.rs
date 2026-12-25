@@ -7,7 +7,7 @@ use crate::command::StatsWindow;
 use crate::layout::rotate;
 use crate::link::Link;
 use crate::severity;
-use crate::tile::{Find, Found};
+use crate::tile::{Find, Found, Reach};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 impl App {
@@ -189,8 +189,18 @@ impl App {
             Found::Beyond(beyond) => {
                 self.search_beyond(beyond, severity::errors().clone(), Goal::Error);
             }
-            Found::Nothing => self.error("no error lines in what is loaded"),
+            Found::Nothing => self.error(match self.reach() {
+                _ if self.tab == 0 => "no error lines in what is loaded",
+                Reach::Log => "no error lines in this log",
+                Reach::Held => "no error lines in the lines held",
+                Reach::Filter => "no error lines in this filter: Tab to the log, then ]",
+            }),
         }
+    }
+
+    /// What a search in the focused tile looks through.
+    pub(in crate::app) fn reach(&self) -> Reach {
+        self.target().map_or(Reach::Log, |tile| tile.reach())
     }
 
     /// Selects the next source (`forward`, else the previous) that has an error line, and shows
@@ -231,7 +241,14 @@ impl App {
                 self.search_beyond(beyond, highlight, goal);
             }
             Some(Found::Nothing) => {
-                self.error(format!("pattern not found: {}", highlight.label()));
+                let text = highlight.label();
+                self.error(match self.reach() {
+                    Reach::Log => format!("pattern not found: {text}"),
+                    Reach::Held => format!("pattern not found in the lines held: {text}"),
+                    Reach::Filter => {
+                        format!("{text} is not in this filter: Tab to the log, then n")
+                    }
+                });
                 return false;
             }
             None => {

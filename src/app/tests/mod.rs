@@ -7,6 +7,7 @@ use crate::app::ask::Replace;
 use crate::timestamp;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
+mod agreeing;
 mod commands;
 mod copy;
 mod finding;
@@ -66,6 +67,13 @@ fn logs(tag: &str, count: usize) -> (std::path::PathBuf, Vec<String>) {
         })
         .collect();
     (dir, paths)
+}
+
+/// Draws the screen, so that the tiles know their sizes.
+fn lay_out(app: &mut App) {
+    let backend = ratatui::backend::TestBackend::new(SCREEN.width, SCREEN.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
 }
 
 fn error_text(app: &App) -> String {

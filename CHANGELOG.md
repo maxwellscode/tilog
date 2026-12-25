@@ -77,7 +77,8 @@ The first public version.
   kind, the most frequent first, with how many and the first and last time. Ids, counts and
   other words with a digit are read as `#`, so `Payment failed for order 10501` and `...10502`
   are one kind; the exception under an entry is part of its kind. Same windows as `:stats`;
-  Enter opens a filter tile for the kind, on the whole log whichever tile is focused.
+  Enter opens a filter tile for the kind, on the whole log whichever tile is focused. In a log without
+  times each line is an entry of its own.
 - `tilog --report SOURCE`: a summary of the whole log, for the weekly review: its lines,
   warnings and errors by kind (as `E` groups them), with their first and last time. It reads
   the log once and keeps only counts, so a log of any size is read to the end. `--rotated 7`
@@ -181,9 +182,11 @@ The first public version.
 - Colors and other terminal escape sequences in the logs are removed as lines are read.
 - Search with highlight, `]` / `[` between error lines, `:goto` a line, a time or a step back or ahead in time (`-5m`, `+30s`), `:write` lines to
   a file, `:pause` and `:follow` for one tile or all.
-- `/`, `n`/`N`, `]`/`[`, `E` and `g` cover the whole file, not only the lines that are loaded,
+- `/`, `n`/`N`, `]`/`[`, `E`, `g` and `:goto 1200` cover the whole file, not only the lines that are loaded,
   and scrolling up gets to its start. A search or a count of a very big file runs while the
   screen goes on; Esc stops a search.
+- When nothing is found it says where it looked: `boom is not in this filter: Tab to the log, then n`.
+  A line that is not there is not jumped to: `no line 99: there are 60 lines`.
 - Reconnect with backoff for dropped commands; docker, kubectl and a file over ssh catch up on
   what was missed, without repeating lines. A `tail` that is killed on the host counts as a
   dropped connection too. Log rotation (also `copytruncate`), a source limit of nine.

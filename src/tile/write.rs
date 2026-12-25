@@ -4,7 +4,7 @@ use std::fs::OpenOptions;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
-use super::time::newest_time;
+use super::time::{NEWEST_ROWS, newest_time};
 use super::{Content, TileRef};
 use crate::timestamp;
 use crate::when::When;
@@ -39,8 +39,8 @@ impl TileRef<'_> {
         // The moments, read like `:goto` reads them: a time without a date on the day of the
         // newest line.
         let range = between.map(|(from, to)| {
-            let newest = newest_time(lines, WRITE_CHUNK as u64, &|row| self.log.time_of(row, now))
-                .unwrap_or(now);
+            let newest =
+                newest_time(lines, NEWEST_ROWS, &|row| self.log.time_of(row, now)).unwrap_or(now);
             (from.resolve(newest), to.map(|to| to.resolve(newest)))
         });
         let (mut seq, end) = (lines.first_seq(), lines.end_seq());

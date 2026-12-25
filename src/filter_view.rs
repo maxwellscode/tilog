@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{BufReader, Seek, SeekFrom};
+use std::io::BufReader;
 use std::mem;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -493,20 +493,28 @@ impl Lines for FilterView {
         let mut reader = BufReader::new(file);
         let mut line = CappedLine::new();
         let mut rows = Vec::with_capacity(count);
+        let mut at = 0; // where the reader is
 
         // Entries are not next to each other in the file (the ones in between didn't match),
         // so each entry is read from its own offset.
         'entries: for index in first_entry..self.entries.len() {
-            if let Err(e) = reader.seek(SeekFrom::Start(self.entries.offset(index))) {
+            // Relative, so that what is in the reader's buffer already is not read again.
+            let offset = self.entries.offset(index);
+            if let Err(e) = reader.seek_relative(offset.cast_signed() - at) {
                 rows.push(format!("<read error: {e}>"));
                 break;
             }
+            at = offset.cast_signed();
             for row in 0..self.entries.rows_of(index) {
                 line.clear();
                 match line.read_from(&mut reader) {
                     Ok(0) => break, // the file got shorter underneath us
-                    Ok(_) if row < skip => {}
-                    Ok(_) => rows.push(line.to_text()),
+                    Ok(read) => {
+                        at += read as i64;
+                        if row >= skip {
+                            rows.push(line.to_text());
+                        }
+                    }
                     Err(e) => {
                         rows.push(format!("<read error: {e}>"));
                         break 'entries;

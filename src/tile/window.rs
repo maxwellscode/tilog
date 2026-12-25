@@ -4,7 +4,7 @@
 use std::fs::File;
 
 use crate::buffer::RingBuffer;
-use crate::file_search::Beyond;
+use crate::file_search::{Beyond, LineInFile};
 use crate::history;
 use crate::lines::Lines;
 use crate::link::Link;
@@ -201,6 +201,11 @@ impl TileMut<'_> {
         true
     }
 
+    /// Shows and marks the line at byte `offset`. `false` if it can't be shown.
+    pub fn show_line(&mut self, offset: u64) -> bool {
+        self.show_offset(offset, 1, self.height())
+    }
+
     /// Shows the line a search beyond the loaded lines found (see `Beyond`): an error line is
     /// marked, as `]` does, a match of the search is not. `false` if it can't be shown.
     pub fn show_hit(&mut self, offset: u64, is_error: bool) -> bool {
@@ -224,6 +229,15 @@ impl TileRef<'_> {
         matches!(self.content, Content::Main { .. })
             && self.log.path().is_some()
             && self.log.lines().has_older()
+    }
+
+    /// Line `line` of the file, to be found by counting, when what is loaded is not all of it.
+    pub(super) fn line_in_file(self, line: u64) -> Option<LineInFile> {
+        self.has_more_on_disk().then_some(LineInFile {
+            path: self.log.path()?.to_string(),
+            floor: self.log.lines().floor(),
+            line,
+        })
     }
 
     /// What there is to search of the file once the loaded lines, from the view on in the

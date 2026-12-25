@@ -45,7 +45,8 @@ pub struct ErrorKind {
     /// for the kind can look for: the kind's own text has them changed.
     pub example: String,
     pub count: u64,
-    /// The first and the last time, in milliseconds, and as written in the log.
+    /// The first and the last time, in milliseconds, and as written in the log. In a log without
+    /// times, later and earlier than any other, so that the times of another source win.
     pub first_ms: i64,
     pub last_ms: i64,
     pub first: Stamp,
@@ -134,9 +135,16 @@ impl From<ErrorSummary> for Tally {
 }
 
 impl Tally {
-    /// An error entry: its first line, the line under it that says more, and its time. With
-    /// `newest_first`, the entries come from the end of the log back (as the box reads).
-    pub fn add(&mut self, line: &str, detail: Option<&str>, time: i64, newest_first: bool) {
+    /// An error entry: its first line, the line under it that says more, and its time
+    /// (if the log has times). With `newest_first`, the entries come from the end of the log back (as the box reads).
+    pub fn add(
+        &mut self,
+        line: &str,
+        detail: Option<&str>,
+        time: impl Into<Option<i64>>,
+        newest_first: bool,
+    ) {
+        let time = time.into();
         self.newest_first = newest_first;
         let mut key = std::mem::take(&mut self.key);
         kind_into(line, detail, &mut key);
@@ -145,9 +153,9 @@ impl Tally {
                 let kind = &mut self.summary.kinds[at];
                 kind.count += 1;
                 if newest_first {
-                    kind.first_ms = time;
+                    kind.first_ms = time.unwrap_or(i64::MAX);
                 } else {
-                    kind.last_ms = time;
+                    kind.last_ms = time.unwrap_or(i64::MIN);
                 }
                 let moving = &mut self.moving[at];
                 moving.clear();
@@ -159,8 +167,8 @@ impl Tally {
                     message: key.clone(),
                     example: message_of(line).to_string(),
                     count: 1,
-                    first_ms: time,
-                    last_ms: time,
+                    first_ms: time.unwrap_or(i64::MAX),
+                    last_ms: time.unwrap_or(i64::MIN),
                     first: stamp.clone(),
                     last: stamp,
                     sources: Vec::new(),
@@ -420,14 +428,17 @@ pub fn stamp_of(line: &str) -> Stamp {
 pub fn filter_text(example: &str) -> Option<String> {
     let plain = VARYING.replace_all(example, "\0");
     plain
-        .split(['\0', '\t'])
+        // U+FFFD stands for bytes that are not text: the log has something else there.
+        .split(['\0', '\t', '\u{fffd}'])
         .flat_map(|part| part.split("  "))
         .map(|part| part.trim_matches(|c: char| c.is_whitespace() || LEADING.contains(&c)))
         // A phrase says more about a kind than one long word (a logger's name, which its
         // warnings have too).
         .max_by_key(|part| (part.contains(' '), part.chars().count()))
         .filter(|part| part.chars().filter(|c| c.is_alphabetic()).count() >= 4)
-        .map(str::to_string)
+        // A very long line is cut where it is held: its start is enough to find it by.
+        .map(|part| part.chars().take(MESSAGE_CHARS).collect::<String>())
+        .map(|part| part.trim_end().to_string())
 }
 
 #[cfg(test)]

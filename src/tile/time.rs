@@ -1,6 +1,6 @@
 //! `:goto <time>` and `:goto -5m`: jumping to a moment in the log.
 
-use std::fs;
+use std::{fs, io};
 
 use anyhow::{Context, Result, bail};
 
@@ -9,17 +9,17 @@ use crate::lines::Lines;
 use crate::timestamp;
 use crate::when::When;
 
-use super::{Content, TileMut, TileRef};
+use super::{Content, Reach, TileMut, TileRef};
 
-/// Rows read per step while scanning, and the most rows a scan looks at.
-const SCAN_CHUNK: usize = 512;
-const SCAN_LIMIT: u64 = 1_000_000;
+/// Rows read per step while scanning.
+const SCAN_CHUNK: usize = 1024;
 
-/// How many of the newest rows are looked at to find out what day the log is on.
-pub(super) const NEWEST_ROWS: usize = 500;
+/// How many of the newest rows are looked at for one with a time, which tells what day the log
+/// is on. Mostly it is the last one, but a thread dump has thousands of lines without.
+pub(super) const NEWEST_ROWS: u64 = 50_000;
 
-/// How many rows are looked at to find one with a time: a long stack trace has none.
-const PROBE_LIMIT: u64 = 256;
+/// Lines of a file read per step, going back from its end.
+const STEP_BACK: usize = 500;
 
 /// Where `jump_to_time` landed.
 #[derive(Debug, PartialEq)]
@@ -56,7 +56,7 @@ type TimeOf<'a> = dyn Fn(&str) -> Option<i64> + 'a;
 /// so the rows are read one, two, four ... at a time.
 fn first_timed(lines: &dyn Lines, from: u64, to: u64, time_of: &TimeOf) -> Option<(u64, i64)> {
     let (mut seq, mut count) = (from, 1);
-    while seq < to.min(from + PROBE_LIMIT) {
+    while seq < to {
         let rows = lines.range(seq, count.min((to - seq) as usize));
         let mut timed = (seq..)
             .zip(&rows)
@@ -65,7 +65,7 @@ fn first_timed(lines: &dyn Lines, from: u64, to: u64, time_of: &TimeOf) -> Optio
             return Some(found);
         }
         seq += count as u64;
-        count *= 2;
+        count = (count * 2).min(SCAN_CHUNK);
     }
     None
 }
@@ -82,9 +82,27 @@ pub(super) fn newest_time(lines: &dyn Lines, most: u64, time_of: &TimeOf) -> Opt
             return time;
         }
         end = from;
-        count *= 2;
+        count = (count * 2).min(SCAN_CHUNK as u64);
     }
     None
+}
+
+/// The time of the newest line of a file that has one, among its last `NEWEST_ROWS`.
+pub(super) fn newest_in_file(
+    path: &str,
+    floor: u64,
+    time_of: impl Fn(&str) -> Option<i64>,
+) -> io::Result<Option<i64>> {
+    let mut end = fs::metadata(path)?.len();
+    for _ in 0..NEWEST_ROWS / STEP_BACK as u64 {
+        let rows = history::read_before(path, end, floor, STEP_BACK)?;
+        let time = rows.iter().rev().find_map(|(_, line)| time_of(line));
+        match rows.first() {
+            Some((start, _)) if time.is_none() => end = *start,
+            _ => return Ok(time),
+        }
+    }
+    Ok(None)
 }
 
 /// The first row at or after `target`. Row `low` is before it.
@@ -125,7 +143,7 @@ impl TileRef<'_> {
                 let searched =
                     untimed.filter(|(row, at)| *row < end && offset_of(*row) == Some(*at));
                 let from = searched.map_or(first, |(row, _)| row);
-                let time = newest_time(&lines, PROBE_LIMIT.min(end - from), &time_of);
+                let time = newest_time(&lines, NEWEST_ROWS.min(end - from), &time_of);
                 // The last row is looked at again: it may be a line that is still being written.
                 *untimed = match (time, end.checked_sub(1)) {
                     (None, Some(last)) => offset_of(last).map(|at| (last, at)),
@@ -175,7 +193,7 @@ impl TileRef<'_> {
     /// The time of the newest line of the log, whatever the tile shows of it.
     pub fn newest_in_log(self) -> Option<i64> {
         let now = timestamp::now_ms();
-        newest_time(self.log.lines(), PROBE_LIMIT, &|row| {
+        newest_time(self.log.lines(), NEWEST_ROWS, &|row| {
             self.log.time_of(row, now)
         })
     }
@@ -195,10 +213,13 @@ impl TileRef<'_> {
         };
         let target = when.resolve(newest);
         let time_of = |row: &str| self.log.time_of(row, now);
-        let first = history::read_from(path, self.log.lines().floor(), PROBE_LIMIT as usize)
-            .ok()
-            .and_then(|(rows, _)| rows.iter().find_map(|(_, row)| time_of(row)));
-        first.is_some_and(|first| first < target) && target <= newest
+        let mut first = None;
+        let all = self.log.lines().floor()..u64::MAX;
+        let read = history::each_line(path, all, |_, row| {
+            first = time_of(row);
+            first.is_none()
+        });
+        read.is_ok() && first.is_some_and(|first| first < target) && target <= newest
     }
 
     /// Where `:goto -5m` counts from: the time of the marked line (where a jump, `]` or `n`
@@ -245,12 +266,8 @@ impl TileMut<'_> {
     ) -> Result<Landed> {
         let cannot_read = || format!("cannot read {path}");
         let floor = self.log.lines().floor();
-        let len = fs::metadata(path).with_context(cannot_read)?.len();
-        let tail = history::read_before(path, len, floor, NEWEST_ROWS).with_context(cannot_read)?;
-        let newest = tail
-            .iter()
-            .rev()
-            .find_map(|(_, text)| timestamp::parse(text, now))
+        let newest = newest_in_file(path, floor, |line| timestamp::parse(line, now))
+            .with_context(cannot_read)?
             .context("no timestamps in this log")?;
         let target = when.resolve(newest);
 
@@ -273,17 +290,17 @@ impl TileMut<'_> {
         let time_of = |row: &str| self.log.time_of(row, now);
 
         // The newest time tells which day a bare `08:16` means.
-        let newest_from = end.saturating_sub(NEWEST_ROWS as u64).max(first);
-        let newest = lines
-            .range(newest_from, NEWEST_ROWS)
-            .iter()
-            .rev()
-            .find_map(|row| time_of(row))
-            .context("no timestamps in this tile")?;
+        let newest =
+            newest_time(lines, NEWEST_ROWS, &time_of).context(match self.by_ref().reach() {
+                Reach::Filter if first == end => {
+                    "nothing in this filter to go to: Tab to the log first"
+                }
+                _ => "no timestamps in this tile",
+            })?;
         let target = when.resolve(newest);
 
         let (mut seq, mut last) = (first, None);
-        while seq < end && seq - first < SCAN_LIMIT {
+        while seq < end {
             let rows = lines.range(seq, SCAN_CHUNK);
             for (i, row) in rows.iter().enumerate() {
                 let Some(time) = time_of(row) else { continue };

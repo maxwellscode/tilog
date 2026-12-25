@@ -5,7 +5,7 @@ use crate::lines::Lines;
 
 /// Where sequence numbers start. Far above zero on purpose: lines loaded from *before* the
 /// first one get smaller numbers, and a `u64` can't go below zero.
-const ORIGIN: u64 = 1 << 40;
+pub const ORIGIN: u64 = 1 << 40;
 
 /// The most text one buffer holds, in bytes, however many lines that is. Lines are cut at
 /// `line::MAX_LINE_BYTES`, but thousands of long ones would still add up. The oldest lines go
@@ -233,11 +233,6 @@ impl RingBuffer {
         let index = usize::try_from(seq.checked_sub(self.first_seq)?).ok()?;
         self.lines.get(index).map(|line| line.offset)
     }
-
-    /// Sequence number of line `n` (counting from 1) of the part of the file first loaded.
-    pub fn seq_of_line(&self, n: u64) -> u64 {
-        ORIGIN + n.saturating_sub(1)
-    }
 }
 
 // The ring buffer is one way to provide lines to a tile.
@@ -425,14 +420,6 @@ mod tests {
         let mut buf = buffer(5);
         buf.push(0, "first".into());
         assert!(!buf.has_older());
-    }
-
-    #[test]
-    fn line_numbers_count_from_one() {
-        let buf = RingBuffer::new(5);
-        assert_eq!(buf.seq_of_line(1), buf.first_seq());
-        assert_eq!(buf.seq_of_line(0), buf.first_seq());
-        assert_eq!(buf.seq_of_line(11), buf.first_seq() + 10);
     }
 
     #[test]

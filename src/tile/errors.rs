@@ -13,7 +13,7 @@ use crate::timestamp;
 
 use super::TileRef;
 use super::stats::{CHUNK, Window};
-use super::time::NEWEST_ROWS;
+use super::time::newest_in_file;
 
 impl TileRef<'_> {
     /// The error entries of the tile in `window`, by kind.
@@ -55,12 +55,12 @@ impl ErrorsInFile {
     pub fn count(&self, stop: &Stop) -> io::Result<ErrorSummary> {
         let now = timestamp::now_ms();
         let time_of = |line: &str| timestamp::parse(line, now);
-        let end = history::tail_start(&self.path, 0)?;
-        let tail = history::read_before(&self.path, end, self.floor, NEWEST_ROWS)?;
-        let Some(newest) = tail.iter().rev().find_map(|(_, line)| time_of(line)) else {
-            return Ok(ErrorSummary::default()); // entries are known by their times
+        let newest = newest_in_file(&self.path, self.floor, time_of)?;
+        let (from, to) = match newest {
+            Some(newest) => self.window.bounds(newest),
+            None if matches!(self.window, Window::All) => (None, None),
+            None => return Ok(ErrorSummary::default()), // a window needs times
         };
-        let (from, to) = self.window.bounds(newest);
         let start = match from {
             None => self.floor,
             Some(from) => match history::find_time(&self.path, self.floor, from, time_of)? {
@@ -87,6 +87,8 @@ fn summarize(
     let (first, mut end) = (lines.first_seq(), lines.end_seq());
     let mut tally = Tally::default();
     let mut newest = None::<i64>;
+    // As long as no line has a time, each may be an entry of its own: a log without times.
+    let mut untimed = Tally::default();
     // The first line below the entry's own that is not a stack frame. Lines are read upwards,
     // so the last one seen before the entry's line is the first below it.
     let mut detail: Option<String> = None;
@@ -98,6 +100,9 @@ fn summarize(
         }
         for row in rows.iter().rev() {
             let Some(time) = time_of(row) else {
+                if newest.is_none() && severity::level(row) == Some(Level::Error) {
+                    untimed.add(row, None, None, true);
+                }
                 if is_detail(row) {
                     detail = Some(row.clone());
                 }
@@ -117,6 +122,10 @@ fn summarize(
             }
         }
         end = from;
+    }
+    // A window needs times to tell what is in it.
+    if newest.is_none() && matches!(window, Window::All) {
+        return (untimed.finish(), false);
     }
     (tally.finish(), false)
 }

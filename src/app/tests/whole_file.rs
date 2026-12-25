@@ -39,12 +39,6 @@ fn big_log(tag: &str) -> (std::path::PathBuf, App) {
     (dir, app)
 }
 
-fn lay_out(app: &mut App) {
-    let backend = ratatui::backend::TestBackend::new(SCREEN.width, SCREEN.height);
-    let mut terminal = ratatui::Terminal::new(backend).unwrap();
-    terminal.draw(|frame| app.draw(frame)).unwrap();
-}
-
 /// Waits for a search or a count that took longer than the key press.
 fn settle(app: &mut App) {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -202,5 +196,22 @@ fn a_key_ends_a_search_that_is_still_running() {
     press(&mut app, 'k');
     assert!(app.searching.is_none(), "another key stops it, and works");
     assert!(!app.tile_ref(0).unwrap().is_following());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_line_is_counted_from_the_start_of_the_file() {
+    let (dir, mut app) = big_log("goto-line");
+    for line in [1, 6, 9_001, 25_001, 30_000] {
+        app.run_command_line(&format!("goto {line}"));
+        settle(&mut app);
+        assert_eq!(info_text(&app), format!("jumped to line {line}"));
+        // The lines count from 0.
+        assert_eq!(marked(&app), Some((line - 1).to_string()));
+    }
+    app.run_command_line("goto 30001");
+    settle(&mut app);
+    assert_eq!(error_text(&app), "no line 30001: the log is shorter");
+    assert_eq!(marked(&app), Some("29999".to_string()), "the view stays");
     std::fs::remove_dir_all(&dir).unwrap();
 }
