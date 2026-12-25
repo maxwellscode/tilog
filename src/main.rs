@@ -92,7 +92,7 @@ fn main() -> Result<()> {
     }
     match cli::parse(env::args().skip(1))? {
         Cli::Help => println!("{}", cli::usage()),
-        Cli::Version => println!("{NAME} {VERSION}"),
+        Cli::Version => println!("{}", cli::version()),
         Cli::PrintConfig => print!("{}", config::DEFAULT_CONFIG),
         Cli::PrintMan => print!("{}", cli::MAN_PAGE),
         Cli::Report(args) => report::from_command_line(&args)?,
@@ -111,7 +111,7 @@ fn main() -> Result<()> {
                 );
             }
             diag::init();
-            diag::log(&format!("{NAME} {VERSION} started"));
+            diag::log(&format!("{} started", cli::version()));
             signals::install();
             let mut app = App::new();
             // The config first: named sources must be known before paths are opened. A problem

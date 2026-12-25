@@ -104,7 +104,7 @@ The first public version.
   A tile's number on the overview is never cut off.
 - A merged timeline is named `<merged>` in its tab, as it is no file of that name; its title
   and `:sources` say which tabs it is made of: `<merged 1 2 4>`.
-- The help (`?`) says which commit it was built from, after the version, if the build knows.
+- The help (`?`) and `tilog --version` say which commit it was built from, if the build knows.
 - `:new deploy-0322` starts a session of that name, which `:save` then keeps; the status line
   says the session's name, or `unnamed session`.
 - `:edit` on the merged timeline starts from its tabs (`1 3`) and builds it again from the tabs

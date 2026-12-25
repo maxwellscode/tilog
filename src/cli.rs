@@ -9,6 +9,14 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const COMMIT: Option<&str> = option_env!("TILOG_COMMIT");
 pub const DESCRIPTION: &str = env!("CARGO_PKG_DESCRIPTION");
 
+/// `tilog 0.1.0 (954fbd1)`, for `--version` and the log for bug reports.
+pub fn version() -> String {
+    match COMMIT {
+        Some(commit) => format!("{NAME} {VERSION} ({commit})"),
+        None => format!("{NAME} {VERSION}"),
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Cli {
     Run {

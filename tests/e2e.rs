@@ -312,8 +312,15 @@ fn tilog_log_records_what_happened_but_no_log_lines() {
     assert_eq!(tilog.wait_exit().code(), Some(0));
 
     let text = fs::read_to_string(&log).unwrap();
+    // The log starts with what `--version` says, as bug reports have either.
+    let version = std::process::Command::new(env!("CARGO_BIN_EXE_tilog"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    let version = String::from_utf8(version.stdout).unwrap();
+    assert!(version.starts_with(concat!("tilog ", env!("CARGO_PKG_VERSION"))));
     for expected in [
-        "tilog 0.1.0 started",
+        format!("{} started", version.trim_end()).as_str(),
         ": starting",
         "ended: exit 3",
         "trying again in",
